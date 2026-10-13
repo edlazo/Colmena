@@ -9,6 +9,24 @@ import { ElectronMielSession } from './miel-session'
 
 const MIEL_URL = 'https://miel.unlam.edu.ar'
 
+/**
+ * En desarrollo, `MIEL_BASE_URL` apunta la app a un MIeL falso en esta PC
+ * (ver `scripts/fake-miel.mjs`) para probar sin tocar el sitio real.
+ */
+function resolveBaseUrl(): { url: string; fake: boolean } {
+  const override = process.env['MIEL_BASE_URL']
+  if (!override || app.isPackaged) return { url: MIEL_URL, fake: false }
+  const parsed = new URL(override)
+  if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
+    throw new Error('MIEL_BASE_URL solo acepta un servidor de pruebas local')
+  }
+  return { url: parsed.origin, fake: true }
+}
+
+const miel = resolveBaseUrl()
+// Las pruebas contra el MIeL falso no comparten datos con la cuenta real.
+if (miel.fake) app.setPath('userData', `${app.getPath('userData')} (pruebas)`)
+
 let mainWindow: BrowserWindow | null = null
 
 function createWindow(): void {
@@ -62,7 +80,7 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     const userData = app.getPath('userData')
-    const session = new ElectronMielSession(MIEL_URL, new EncryptedFile(join(userData, 'sesion.bin')))
+    const session = new ElectronMielSession(miel.url, new EncryptedFile(join(userData, 'sesion.bin')))
     const credentials = new FileCredentialStore(new EncryptedFile(join(userData, 'credenciales.bin')))
     const auth = new AuthService(new MielClient(session), session, credentials)
 
