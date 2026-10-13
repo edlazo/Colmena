@@ -1,5 +1,11 @@
 import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'node:path'
+import { AuthService } from '../core/auth/auth-service'
+import { MielClient } from '../core/miel/client'
+import { FileCredentialStore } from './credential-store'
+import { EncryptedFile } from './encrypted-file'
+import { registerIpc } from './ipc'
+import { ElectronMielSession } from './miel-session'
 
 const MIEL_URL = 'https://miel.unlam.edu.ar'
 
@@ -15,6 +21,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     title: app.getName(),
     webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false
@@ -54,7 +61,14 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   void app.whenReady().then(() => {
+    const userData = app.getPath('userData')
+    const session = new ElectronMielSession(MIEL_URL, new EncryptedFile(join(userData, 'sesion.bin')))
+    const credentials = new FileCredentialStore(new EncryptedFile(join(userData, 'credenciales.bin')))
+    const auth = new AuthService(new MielClient(session), session, credentials)
+
+    registerIpc(auth, () => mainWindow)
     createWindow()
+    void auth.resume()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
