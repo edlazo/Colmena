@@ -64,6 +64,17 @@ describe('signIn', () => {
     expect(store.saved).toBeNull()
   })
 
+  it('si la portada no carga, no envía el formulario', async () => {
+    const { miel, store, auth } = setup()
+    miel.pageStatus = 503
+
+    const state = await auth.signIn('alumno', 'correcta')
+
+    expect(state).toEqual({ status: 'signedOut', detalle: 'La portada de MIeL respondió 503' })
+    expect(miel.logins).toHaveLength(0)
+    expect(store.saved).toBeNull()
+  })
+
   it('no manda dos inicios de sesión a la vez', async () => {
     const { miel, auth } = setup()
 
@@ -81,14 +92,24 @@ describe('resume', () => {
     expect(miel.requests).toHaveLength(0)
   })
 
-  it('reutiliza la sesión si sigue viva, sin volver a entrar', async () => {
+  it('al reabrir la app reutiliza la sesión viva: abre la portada y consulta, sin volver a entrar', async () => {
     const { miel, auth } = setup()
     await auth.signIn('alumno', 'correcta')
-    miel.requests.length = 0
+    miel.reopenApp()
 
     const state = await auth.resume()
 
     expect(state).toEqual({ status: 'signedIn', usuario: 'alumno' })
+    expect(miel.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /', 'GET /principal/event/isLogged/'])
+  })
+
+  it('con la portada ya abierta no la vuelve a cargar', async () => {
+    const { miel, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.requests.length = 0
+
+    await auth.resume()
+
     expect(miel.requests.map((r) => r.path)).toEqual(['/principal/event/isLogged/'])
   })
 
@@ -96,12 +117,16 @@ describe('resume', () => {
     const { miel, auth } = setup()
     await auth.signIn('alumno', 'correcta')
     miel.expire()
-    miel.requests.length = 0
+    miel.reopenApp()
 
     const state = await auth.resume()
 
     expect(state).toEqual({ status: 'signedIn', usuario: 'alumno' })
-    expect(miel.logins).toHaveLength(1)
+    expect(miel.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /',
+      'GET /principal/event/isLogged/',
+      'POST /principal/event/login/'
+    ])
   })
 
   it('si MIeL rechaza las credenciales guardadas, las borra y no reintenta nunca', async () => {
@@ -127,6 +152,22 @@ describe('resume', () => {
     expect(store.saved).not.toBeNull()
 
     miel.down = false
+    expect(await auth.resume()).toEqual({ status: 'signedIn', usuario: 'alumno' })
+  })
+
+  it('si la portada no carga al reabrir, no consulta ni vuelve a entrar, y conserva las credenciales', async () => {
+    const { miel, store, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.reopenApp()
+    miel.pageStatus = 503
+
+    const state = await auth.resume()
+
+    expect(state).toEqual({ status: 'offline', usuario: 'alumno', detalle: 'La portada de MIeL respondió 503' })
+    expect(miel.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /'])
+    expect(store.saved).not.toBeNull()
+
+    miel.pageStatus = 200
     expect(await auth.resume()).toEqual({ status: 'signedIn', usuario: 'alumno' })
   })
 })

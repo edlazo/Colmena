@@ -7,20 +7,29 @@ export class FakeMiel implements MielSession {
   valid: Credentials = { usuario: 'alumno', clave: 'correcta' }
   blockedUser = 'bloqueado'
   down = false
+  /** Estado con el que responden las páginas; distinto de 200 simula a MIeL en mantenimiento. */
+  pageStatus = 200
   persisted = 0
 
   private cookie = false
   private logged = false
+  private page: string | null = null
 
   async request(req: MielRequest): Promise<MielResponse> {
-    this.requests.push(req)
+    // Se registra la ruta sin el `?_=hora` que agrega el sitio para evitar la caché.
+    const path = req.path.split('?')[0] ?? req.path
+    this.requests.push({ ...req, path })
     if (this.down) throw new MielError('network', 'No se pudo conectar con MIeL')
 
     this.cookie = true
-    if (req.path === '/principal/event/isLogged/') {
+    if (!req.ajax) {
+      if (this.pageStatus !== 200) return { status: this.pageStatus, body: '' }
+      this.page = path
+    }
+    if (path === '/principal/event/isLogged/') {
       return { status: 200, body: this.logged ? '1' : '0' }
     }
-    if (req.path === '/principal/event/login/' && req.method === 'POST') {
+    if (path === '/principal/event/login/' && req.method === 'POST') {
       const { usuario, clave } = req.form ?? {}
       if (usuario === this.blockedUser) return { status: 200, body: '{"estado":3}' }
       if (usuario === this.valid.usuario && clave === this.valid.clave) {
@@ -30,6 +39,10 @@ export class FakeMiel implements MielSession {
       return { status: 200, body: '{"estado":1}' }
     }
     return { status: 200, body: '<html></html>' }
+  }
+
+  currentPage(): string | null {
+    return this.page
   }
 
   async hasCookies(): Promise<boolean> {
@@ -43,6 +56,13 @@ export class FakeMiel implements MielSession {
   async clear(): Promise<void> {
     this.cookie = false
     this.logged = false
+    this.page = null
+  }
+
+  /** La app se cerró y se volvió a abrir: quedan las cookies, no hay ninguna página abierta. */
+  reopenApp(): void {
+    this.page = null
+    this.requests.length = 0
   }
 
   /** La sesión vence de un día para el otro: la cookie sigue, MIeL ya no la reconoce. */

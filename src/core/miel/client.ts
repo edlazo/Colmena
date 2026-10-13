@@ -20,16 +20,13 @@ export class MielClient {
    * repetir un intento rechazado puede bloquear la cuenta.
    */
   async login(usuario: string, clave: string): Promise<LoginResult> {
-    // El sitio entrega la cookie de sesión al cargar la portada, antes del formulario.
-    if (!(await this.session.hasCookies())) {
-      await this.session.request({ method: 'GET', path: Paths.home })
-    }
+    await this.openHomeIfNoPage()
 
     const res = await this.session.request({
       method: 'POST',
       path: Paths.login,
       form: { usuario, clave, recordar: 'on' },
-      ajax: true
+      ajax: 'json'
     })
     if (res.status !== 200) {
       throw new MielError('unexpected', `El inicio de sesión respondió ${res.status}`)
@@ -49,7 +46,14 @@ export class MielClient {
   }
 
   async isLogged(): Promise<boolean> {
-    const res = await this.session.request({ method: 'GET', path: Paths.isLogged, ajax: true })
+    await this.openHomeIfNoPage()
+
+    // El sitio hace esta consulta con `cache: false`, que agrega la hora a la dirección.
+    const res = await this.session.request({
+      method: 'GET',
+      path: `${Paths.isLogged}?_=${Date.now()}`,
+      ajax: 'any'
+    })
     if (res.status !== 200) {
       throw new MielError('unexpected', `La consulta de sesión respondió ${res.status}`)
     }
@@ -57,6 +61,20 @@ export class MielClient {
     if (body === '1') return true
     if (body === '0') return false
     throw new MielError('unexpected', 'La consulta de sesión devolvió algo inesperado')
+  }
+
+  /**
+   * En un navegador, el formulario y las consultas salen siempre desde una página ya cargada.
+   * La portada también es la que entrega la cookie de sesión.
+   * Si la portada no carga, no se manda nada más.
+   */
+  private async openHomeIfNoPage(): Promise<void> {
+    if (this.session.currentPage() !== null) return
+
+    const res = await this.session.request({ method: 'GET', path: Paths.home })
+    if (res.status < 200 || res.status >= 300) {
+      throw new MielError('unexpected', `La portada de MIeL respondió ${res.status}`)
+    }
   }
 }
 
