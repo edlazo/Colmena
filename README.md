@@ -1,3 +1,29 @@
 # Notificador Universitario
 
 App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://claude.ai/artifact/MHQHqZqrVqSqQ281pVFw77>
+
+## Comandos
+
+| Comando | Qué hace |
+| --- | --- |
+| `npm install` | Instala dependencias y descarga Electron |
+| `npm run dev` | Abre la app contra el MIeL real |
+| `npm run build` | Chequeo de tipos y build de producción en `out/` |
+
+## Estructura
+
+- `src/core/`: la lógica. Es la única parte que habla con MIeL y no depende de Electron.
+- `src/main/`: proceso principal de Electron: ventana, archivos encriptados y peticiones con el motor de Chrome.
+- `src/preload/`: puente entre la interfaz y la lógica (`window.app`).
+- `src/renderer/`: la interfaz (React). Nunca se conecta a MIeL.
+- `src/shared/`: tipos compartidos entre interfaz y lógica.
+
+## Etapa 1: solo lectura
+
+- [ ] Inicio de sesión
+- [ ] Base de datos encriptada
+- [ ] Sincronización con horarios
+- [ ] Freno de emergencia
+- [ ] Panel y materias
+- [ ] Recordatorios
+- [ ] Notificaciones
