@@ -1,0 +1,114 @@
+import type { AuthState } from '../../shared/auth'
+import type { MielClient } from '../miel/client'
+import { MielError, type MielSession } from '../miel/session'
+import type { CredentialStore, Credentials } from './credential-store'
+
+type Listener = (state: AuthState) => void
+
+export class AuthService {
+  private readonly client: MielClient
+  private readonly session: MielSession
+  private readonly credentials: CredentialStore
+  private readonly listeners = new Set<Listener>()
+  private state: AuthState = { status: 'signedOut' }
+  private inFlight: Promise<AuthState> | null = null
+
+  constructor(client: MielClient, session: MielSession, credentials: CredentialStore) {
+    this.client = client
+    this.session = session
+    this.credentials = credentials
+  }
+
+  getState(): AuthState {
+    return this.state
+  }
+
+  onChange(listener: Listener): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /**
+   * Retoma la sesión con lo guardado en la PC. Se llama al abrir la app
+   * y cuando el usuario toca "Reintentar".
+   */
+  resume(): Promise<AuthState> {
+    return this.exclusive(async () => {
+      const saved = await this.credentials.load()
+      if (!saved) {
+        await this.session.clear()
+        return this.setState({ status: 'signedOut' })
+      }
+
+      this.setState({ status: 'signingIn', usuario: saved.usuario })
+      try {
+        // La sesión de MIeL vence sola de un día para el otro; si sigue viva no hace falta entrar de nuevo.
+        if ((await this.session.hasCookies()) && (await this.client.isLogged())) {
+          return this.setState({ status: 'signedIn', usuario: saved.usuario })
+        }
+        return await this.login(saved)
+      } catch (err) {
+        return this.setState({ status: 'offline', usuario: saved.usuario, detalle: describe(err) })
+      }
+    })
+  }
+
+  /** Inicio de sesión con los datos que el usuario acaba de escribir. */
+  signIn(usuario: string, clave: string): Promise<AuthState> {
+    return this.exclusive(async () => {
+      this.setState({ status: 'signingIn', usuario })
+      try {
+        return await this.login({ usuario, clave })
+      } catch (err) {
+        return this.setState({ status: 'signedOut', detalle: describe(err) })
+      }
+    })
+  }
+
+  /** Olvida las credenciales y la sesión guardadas en esta PC. */
+  signOut(): Promise<AuthState> {
+    return this.exclusive(async () => {
+      await this.forget()
+      return this.setState({ status: 'signedOut' })
+    })
+  }
+
+  private async login(credentials: Credentials): Promise<AuthState> {
+    const { usuario } = credentials
+    const result = await this.client.login(usuario, credentials.clave)
+
+    if (result === 'ok') {
+      await this.credentials.save(credentials)
+      await this.session.persist()
+      return this.setState({ status: 'signedIn', usuario })
+    }
+
+    // Credenciales rechazadas: se borran para que ningún reintento automático pueda bloquear la cuenta.
+    await this.forget()
+    return this.setState({ status: result, usuario })
+  }
+
+  private async forget(): Promise<void> {
+    await this.credentials.clear()
+    await this.session.clear()
+  }
+
+  /** Nunca corren dos operaciones de sesión a la vez: la segunda recibe el resultado de la primera. */
+  private exclusive(operation: () => Promise<AuthState>): Promise<AuthState> {
+    this.inFlight ??= operation().finally(() => {
+      this.inFlight = null
+    })
+    return this.inFlight
+  }
+
+  private setState(state: AuthState): AuthState {
+    this.state = state
+    for (const listener of this.listeners) listener(state)
+    return state
+  }
+}
+
+function describe(err: unknown): string {
+  if (err instanceof MielError) return err.message
+  return `Error interno: ${err instanceof Error ? err.message : String(err)}`
+}
