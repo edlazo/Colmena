@@ -21,7 +21,7 @@ App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://c
 
 ## Etapa 1: solo lectura
 
-- [ ] Inicio de sesión
+- [x] Inicio de sesión
 - [ ] Base de datos encriptada
 - [ ] Sincronización con horarios
 - [ ] Freno de emergencia
