@@ -1,0 +1,514 @@
+import { randomBytes } from 'node:crypto'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { KEY_BYTES } from '../src/core/db/cipher'
+import { AppDatabase, type BlobStorage } from '../src/core/db/database'
+import { DatabaseAccountData } from '../src/core/db/account-data'
+import { MielStore } from '../src/core/db/miel-store'
+import {
+  NotLoggedInError,
+  UnexpectedPageError,
+  type BandejaDeEntrada,
+  type Comision,
+  type Evento,
+  type MensajeResumen,
+  type Practica,
+  type TemaForo
+} from '../src/core/miel/pages'
+import { IncompleteRoundError, SyncRound, type MielPages } from '../src/core/sync/round'
+
+class MemoryStorage implements BlobStorage {
+  data: Uint8Array | null = null
+  read = async (): Promise<Uint8Array | null> => this.data
+  write = async (data: Uint8Array): Promise<void> => void (this.data = data)
+}
+
+const comision = (id: string, codigo: string, mensajes = 0, foro = 0): Comision => ({
+  id,
+  nombre: `Materia ${id}`,
+  codigo,
+  comision: '01-1300',
+  rol: 'Alumno/a',
+  sinLeer: { mensajes, foro }
+})
+
+const mensaje = (id: string, asunto = 'Aviso'): MensajeResumen => ({
+  id,
+  fecha: '2026-10-01',
+  remitente: 'Docente, Ana',
+  asunto,
+  leido: false,
+  adjunto: false,
+  dePractica: false
+})
+
+const tema = (id: string, mensajes = 3, ultimoMensaje = '2026-10-01T10:00:00'): TemaForo => ({
+  id,
+  titulo: `Tema ${id}`,
+  descripcion: 'Consultas',
+  publico: true,
+  abierto: true,
+  mensajes,
+  ultimoMensaje,
+  sinLeer: 0
+})
+
+const practica = (id: string, estado: string | null = null): Practica => ({
+  id,
+  nombre: `TP ${id}`,
+  unidad: 'Unidad 1',
+  tipo: 'Obligatoria',
+  vencimiento: null,
+  entrega: null,
+  correccion: null,
+  estado,
+  nota: null
+})
+
+const evento = (nombre: string, comisionId: string | null): Evento => ({
+  fecha: '2026-10-30',
+  comisionId,
+  curso: comisionId ? `Materia ${comisionId}` : 'Calendario personal',
+  nombre,
+  lugar: '',
+  horario: ''
+})
+
+/** MIeL de mentira: devuelve lo que se le cargue y anota qué páginas se pidieron. */
+class FakePages implements MielPages {
+  opened: string[] = []
+  comisiones: Comision[] = [comision('1001', '2001'), comision('1002', '2002'), comision('9001', 'TUTO_DEP', 1)]
+  inboxes: Record<string, MensajeResumen[]> = { '1001': [mensaje('70001')], '1002': [] }
+  topics: Record<string, TemaForo[]> = { '1001': [tema('80001')], '1002': [] }
+  practicasOf: Record<string, Practica[]> = { '1001': [practica('90001')], '1002': [practica('0')] }
+  eventos: Evento[] = [evento('Primer parcial', '1001')]
+  /** Errores que lanza la página principal, de a uno por pedido. */
+  mainPageErrors: Error[] = []
+  failing: string | null = null
+
+  async mainPage(): Promise<Comision[]> {
+    this.opened.push('principal')
+    const error = this.mainPageErrors.shift()
+    if (error) throw error
+    return this.comisiones
+  }
+
+  async inbox(id: string): Promise<BandejaDeEntrada> {
+    this.open(`mensajes ${id}`)
+    return { mensajes: this.inboxes[id] ?? [], paginas: 1 }
+  }
+
+  async forumTopics(id: string): Promise<TemaForo[]> {
+    this.open(`foro ${id}`)
+    return this.topics[id] ?? []
+  }
+
+  async practicas(id: string): Promise<Practica[]> {
+    this.open(`practicas ${id}`)
+    return this.practicasOf[id] ?? []
+  }
+
+  async calendar(): Promise<Evento[]> {
+    this.open('calendario')
+    return this.eventos
+  }
+
+  private open(page: string): void {
+    this.opened.push(page)
+    if (this.failing === page) throw new UnexpectedPageError('la página cambió')
+  }
+}
+
+const HOUR = 60 * 60_000
+
+let db: AppDatabase
+let pages: FakePages
+let now: Date
+let waits: number[]
+let sessionRecoveries: number
+let sessionRecovers: boolean
+let random: () => number
+
+const count = (table: string, where = '1 = 1') =>
+  Number(db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`)?.n)
+
+function round(signal: AbortSignal = new AbortController().signal) {
+  return new SyncRound({
+    pages,
+    store: new MielStore(db, () => now),
+    ensureSession: async () => {
+      sessionRecoveries++
+      return sessionRecovers
+    },
+    wait: async (ms) => void waits.push(ms),
+    random: () => random(),
+    now: () => now
+  }).run(signal)
+}
+
+/** Corre la primera vuelta, que deja todo como punto de partida, y limpia las anotaciones. */
+async function afterFirstRound() {
+  await round()
+  pages.opened = []
+  waits = []
+  now = new Date(now.getTime() + 20 * 60_000)
+}
+
+beforeEach(async () => {
+  db = await AppDatabase.open({ storage: new MemoryStorage(), key: randomBytes(KEY_BYTES) })
+  pages = new FakePages()
+  now = new Date('2026-10-14T13:00:00.000Z')
+  waits = []
+  sessionRecoveries = 0
+  sessionRecovers = true
+  random = () => 0.5
+})
+
+describe('primera vuelta', () => {
+  it('lee todas las secciones de las materias de la carrera y el calendario', async () => {
+    const summary = await round()
+
+    expect([...pages.opened].sort()).toEqual([
+      'calendario',
+      'foro 1001',
+      'foro 1002',
+      'mensajes 1001',
+      'mensajes 1002',
+      'practicas 1001',
+      'practicas 1002',
+      'principal'
+    ])
+    expect(pages.opened[0]).toBe('principal')
+    expect(summary).toEqual({ paginas: 8, novedades: 0, completa: true })
+  })
+
+  it('no sigue las comisiones que no son de la carrera', async () => {
+    await round()
+
+    expect(db.get('SELECT seguida FROM comisiones WHERE id = ?', ['9001'])).toEqual({ seguida: 0 })
+    expect(pages.opened.filter((p) => p.endsWith('9001'))).toEqual([])
+  })
+
+  it('lo que ya estaba queda guardado como punto de partida, no como novedad', async () => {
+    await round()
+
+    expect(count('mensajes', 'previo = 1')).toBe(1)
+    expect(count('foro_temas', 'previo = 1')).toBe(1)
+    expect(count('practicas', 'previo = 1')).toBe(2)
+    expect(count('eventos', 'previo = 1')).toBe(1)
+  })
+
+  it('espera entre 3 y 15 segundos antes de cada página, menos la principal', async () => {
+    await round()
+
+    expect(waits).toEqual(Array(7).fill(9000))
+  })
+})
+
+describe('vueltas siguientes', () => {
+  it('si no cambió ningún contador, termina con una sola petición', async () => {
+    await afterFirstRound()
+
+    expect(await round()).toEqual({ paginas: 1, novedades: 0, completa: false })
+    expect(pages.opened).toEqual(['principal'])
+    expect(waits).toEqual([])
+  })
+
+  it('si sube el contador de mensajes de una materia, entra solo a esa bandeja', async () => {
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 1)
+    pages.inboxes['1001'] = [mensaje('70002', 'Cambio de aula'), mensaje('70001')]
+
+    const summary = await round()
+
+    expect(pages.opened).toEqual(['principal', 'mensajes 1001'])
+    expect(summary).toEqual({ paginas: 2, novedades: 1, completa: false })
+    expect(db.get('SELECT asunto, previo FROM mensajes WHERE id = ?', ['70002'])).toEqual({
+      asunto: 'Cambio de aula',
+      previo: 0
+    })
+  })
+
+  it('después de leer la novedad no vuelve a entrar mientras el contador siga igual', async () => {
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 1)
+    pages.inboxes['1001'] = [mensaje('70002'), mensaje('70001')]
+    await round()
+    pages.opened = []
+
+    await round()
+
+    expect(pages.opened).toEqual(['principal'])
+  })
+
+  it('si el contador baja porque el usuario leyó en MIeL, entra y actualiza sin novedades', async () => {
+    pages.comisiones[0] = comision('1001', '2001', 1)
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 0)
+    pages.inboxes['1001'] = [{ ...mensaje('70001'), leido: true }]
+
+    const summary = await round()
+
+    expect(pages.opened).toEqual(['principal', 'mensajes 1001'])
+    expect(summary.novedades).toBe(0)
+    expect(db.get('SELECT leido FROM mensajes WHERE id = ?', ['70001'])).toEqual({ leido: 1 })
+  })
+
+  it('un tema del foro con mensajes nuevos cuenta como novedad', async () => {
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 0, 2)
+    pages.topics['1001'] = [tema('80001', 5, '2026-10-14T09:30:00'), tema('80002')]
+
+    const summary = await round()
+
+    expect(pages.opened).toEqual(['principal', 'foro 1001'])
+    expect(summary.novedades).toBe(2)
+    expect(db.get('SELECT mensajes, cambio_el FROM foro_temas WHERE id = ?', ['80001'])).toEqual({
+      mensajes: 5,
+      cambio_el: now.toISOString()
+    })
+  })
+
+  it('recorre las materias en un orden distinto según el azar', async () => {
+    const orders = new Set<string>()
+    for (const value of [0, 0.99]) {
+      db = await AppDatabase.open({ storage: new MemoryStorage(), key: randomBytes(KEY_BYTES) })
+      pages = new FakePages()
+      random = () => value
+      await round()
+      orders.add(pages.opened.filter((p) => p.startsWith('mensajes')).join(','))
+    }
+
+    expect(orders.size).toBe(2)
+  })
+})
+
+describe('prácticas y calendario', () => {
+  it('se revisan cada cuatro horas, no en cada vuelta', async () => {
+    await afterFirstRound()
+    now = new Date(now.getTime() + 3 * HOUR)
+    expect((await round()).completa).toBe(false)
+    pages.opened = []
+
+    now = new Date(now.getTime() + HOUR)
+    const summary = await round()
+
+    expect(pages.opened).toEqual(['principal', 'practicas 1001', 'practicas 1002', 'calendario'])
+    expect(summary).toEqual({ paginas: 4, novedades: 0, completa: true })
+  })
+
+  it('una práctica nueva, una corrección y un evento nuevo cuentan como novedad', async () => {
+    await afterFirstRound()
+    now = new Date(now.getTime() + 4 * HOUR)
+    pages.practicasOf['1001'] = [practica('90001', 'Aprobado'), practica('90002')]
+    pages.eventos = [evento('Primer parcial', '1001'), evento('Recuperatorio', '1002')]
+
+    const summary = await round()
+
+    expect(summary.novedades).toBe(3)
+    expect(db.get('SELECT estado, previo, cambio_el FROM practicas WHERE id = ?', ['90001'])).toEqual({
+      estado: 'Aprobado',
+      previo: 1,
+      cambio_el: now.toISOString()
+    })
+    expect(db.get('SELECT previo FROM eventos WHERE nombre = ?', ['Recuperatorio'])).toEqual({ previo: 0 })
+  })
+
+  it('un evento que cambia de fecha no queda repetido y uno cancelado desaparece', async () => {
+    pages.eventos = [evento('Primer parcial', '1001'), evento('Estudiar', null)]
+    await afterFirstRound()
+    now = new Date(now.getTime() + 4 * HOUR)
+    pages.eventos = [{ ...evento('Primer parcial', '1001'), fecha: '2026-11-06' }]
+
+    const summary = await round()
+
+    expect(db.all('SELECT nombre, fecha, previo FROM eventos')).toEqual([
+      { nombre: 'Primer parcial', fecha: '2026-11-06', previo: 0 }
+    ])
+    expect(summary.novedades).toBe(1)
+  })
+
+  it('si la fecha de la última revisión completa es ilegible, la hace de nuevo', async () => {
+    await afterFirstRound()
+    await db.write((tx) => tx.run(`UPDATE ajustes SET valor = 'cualquier cosa' WHERE clave = 'ultima_revision_completa'`))
+
+    expect((await round()).completa).toBe(true)
+  })
+
+  it('guarda los eventos personales y descarta los de comisiones que no se siguen', async () => {
+    pages.eventos = [evento('Tutoría grupal', '9001'), evento('Estudiar', null), evento('Primer parcial', '1001')]
+
+    await round()
+
+    expect(db.all('SELECT nombre FROM eventos ORDER BY nombre')).toEqual([
+      { nombre: 'Estudiar' },
+      { nombre: 'Primer parcial' }
+    ])
+  })
+})
+
+describe('cambios de comisiones', () => {
+  it('una comisión nueva se agrega y su contenido queda como punto de partida', async () => {
+    await afterFirstRound()
+    pages.comisiones.push(comision('1003', '2003', 2))
+    pages.inboxes['1003'] = [mensaje('70010'), mensaje('70011')]
+
+    const summary = await round()
+
+    expect(pages.opened).toEqual(['principal', 'mensajes 1003', 'foro 1003', 'practicas 1003'])
+    expect(summary.novedades).toBe(0)
+    expect(count('mensajes', `comision_id = '1003' AND previo = 1`)).toBe(2)
+  })
+
+  it('una comisión que ya no está en MIeL se borra con todos sus datos', async () => {
+    await afterFirstRound()
+    pages.comisiones = pages.comisiones.filter((c) => c.id !== '1001')
+
+    await round()
+
+    expect(db.all('SELECT id FROM comisiones ORDER BY id')).toEqual([{ id: '1002' }, { id: '9001' }])
+    expect(count('mensajes')).toBe(0)
+    expect(count('foro_temas')).toBe(0)
+    expect(count('practicas', `comision_id = '1001'`)).toBe(0)
+    expect(count('eventos')).toBe(0)
+  })
+
+  it('si MIeL no muestra ninguna materia, no borra nada', async () => {
+    await afterFirstRound()
+    pages.comisiones = []
+
+    await round()
+
+    expect(count('comisiones')).toBe(3)
+    expect(count('mensajes')).toBe(1)
+  })
+})
+
+describe('sesión vencida', () => {
+  it('recupera la sesión una vez y vuelve a pedir la página principal', async () => {
+    pages.mainPageErrors = [new NotLoggedInError()]
+
+    const summary = await round()
+
+    expect(sessionRecoveries).toBe(1)
+    expect(pages.opened.slice(0, 2)).toEqual(['principal', 'principal'])
+    expect(summary.completa).toBe(true)
+  })
+
+  it('si no puede recuperarla, la vuelta falla sin pedir nada más', async () => {
+    pages.mainPageErrors = [new NotLoggedInError()]
+    sessionRecovers = false
+
+    await expect(round()).rejects.toBeInstanceOf(NotLoggedInError)
+    expect(pages.opened).toEqual(['principal'])
+  })
+
+  it('si la página sigue sin poder leerse después de recuperar la sesión, avisa', async () => {
+    pages.mainPageErrors = [new UnexpectedPageError('cambió'), new UnexpectedPageError('cambió')]
+
+    await expect(round()).rejects.toBeInstanceOf(UnexpectedPageError)
+    expect(sessionRecoveries).toBe(1)
+  })
+})
+
+describe('fallos y cortes', () => {
+  it('si una sección no se puede leer, sigue con las demás y al final avisa cuáles fallaron', async () => {
+    pages.failing = 'foro 1001'
+
+    const error = await round().catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(IncompleteRoundError)
+    expect((error as IncompleteRoundError).fallidas).toEqual([
+      'foro de Materia 1001 (No se pudo leer la página de MIeL: la página cambió)'
+    ])
+    expect((error as IncompleteRoundError).summary).toEqual({ paginas: 8, novedades: 0, completa: true })
+    expect(pages.opened).toContain('calendario')
+    expect(count('mensajes')).toBe(1)
+    expect(count('eventos')).toBe(1)
+  })
+
+  it('una sección que falla se reintenta en la vuelta siguiente, sin repetir la revisión completa', async () => {
+    pages.failing = 'foro 1001'
+    await round().catch(() => undefined)
+    pages.opened = []
+    pages.failing = null
+    now = new Date(now.getTime() + 20 * 60_000)
+
+    expect(await round()).toEqual({ paginas: 2, novedades: 0, completa: false })
+    expect(pages.opened).toEqual(['principal', 'foro 1001'])
+  })
+
+  it('al cortarse no pide más páginas', async () => {
+    const abort = new AbortController()
+    abort.abort()
+
+    await expect(round(abort.signal)).rejects.toThrow()
+    expect(pages.opened).toEqual(['principal'])
+  })
+})
+
+describe('cerrar sesión durante una vuelta', () => {
+  /** Página que queda "en camino" hasta que el test la entrega. */
+  function delayed<T>(value: () => T) {
+    let deliver = () => {}
+    let requested = () => {}
+    const asked = new Promise<void>((resolve) => (requested = resolve))
+    const page = async (): Promise<T> => {
+      requested()
+      await new Promise<void>((resolve) => (deliver = resolve))
+      return value()
+    }
+    return { page, asked, deliver: () => deliver() }
+  }
+
+  /** Lo que hace cerrar sesión: corta la vuelta y borra los datos de la cuenta. */
+  async function signOut(abort: AbortController, data: DatabaseAccountData) {
+    abort.abort()
+    await data.wipe()
+  }
+
+  it('si la página principal llega después de cerrar sesión, la otra cuenta no hereda sus materias', async () => {
+    const data = new DatabaseAccountData(db)
+    await data.claim('alumno')
+    const main = delayed(() => pages.comisiones)
+    pages.mainPage = main.page
+    const abort = new AbortController()
+    const running = round(abort.signal)
+    await main.asked
+
+    await signOut(abort, data)
+    main.deliver()
+    await expect(running).rejects.toThrow()
+    await data.claim('otra')
+
+    expect(count('comisiones')).toBe(0)
+  })
+
+  it('si el calendario llega después de cerrar sesión, la otra cuenta no hereda los eventos', async () => {
+    const data = new DatabaseAccountData(db)
+    await data.claim('alumno')
+    pages.eventos = [evento('Estudiar para el parcial', null)]
+    const calendar = delayed(() => pages.eventos)
+    pages.calendar = calendar.page
+    const abort = new AbortController()
+    const running = round(abort.signal)
+    await calendar.asked
+
+    await signOut(abort, data)
+    calendar.deliver()
+    await expect(running).rejects.toThrow()
+    await data.claim('otra')
+
+    expect(count('eventos')).toBe(0)
+    expect(count('comisiones')).toBe(0)
+  })
+
+  it('la cuenta que entra no hereda datos que quedaron sin dueño', async () => {
+    await round()
+    expect(count('comisiones')).toBe(3)
+
+    await new DatabaseAccountData(db).claim('otra')
+
+    expect(count('comisiones')).toBe(0)
+    expect(count('mensajes')).toBe(0)
+  })
+})

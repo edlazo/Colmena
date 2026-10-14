@@ -12,8 +12,9 @@ export class DatabaseAccountData implements AccountData {
     const owner = this.db.setting(SettingKey.owner)
     if (owner !== null && sameUser(owner, usuario)) return
 
-    // Los mensajes y foros de una cuenta no tienen que quedar a la vista de otra.
-    if (owner !== null) await this.db.wipe()
+    // Los mensajes y foros de una cuenta no tienen que quedar a la vista de otra. Datos sin
+    // dueño también se borran: solo pueden ser restos de una cuenta que ya cerró sesión.
+    await this.db.wipe()
     await this.db.write((db) => {
       db.run('INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?, ?)', [SettingKey.owner, usuario])
     })
