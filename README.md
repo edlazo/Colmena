@@ -25,7 +25,7 @@ El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y 
 ## Etapa 1: solo lectura
 
 - [x] Inicio de sesión
-- [ ] Base de datos encriptada
+- [x] Base de datos encriptada
 - [ ] Sincronización con horarios
 - [ ] Freno de emergencia
 - [ ] Panel y materias

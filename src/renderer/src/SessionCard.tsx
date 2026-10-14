@@ -31,7 +31,7 @@ export function SessionCard({ auth }: { auth: SessionState }) {
         </button>
       </div>
 
-      <p className="hint">Cerrar sesión borra de esta PC el usuario, la contraseña y la sesión guardada.</p>
+      <p className="hint">Cerrar sesión borra de esta PC el usuario, la contraseña, la sesión guardada y los datos de la cuenta.</p>
     </section>
   )
 }

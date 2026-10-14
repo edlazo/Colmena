@@ -1,6 +1,7 @@
 import type { AuthState } from '../../shared/auth'
 import type { MielClient } from '../miel/client'
 import { MielError, type MielSession } from '../miel/session'
+import type { AccountData } from './account-data'
 import type { CredentialStore, Credentials } from './credential-store'
 
 type Listener = (state: AuthState) => void
@@ -9,14 +10,16 @@ export class AuthService {
   private readonly client: MielClient
   private readonly session: MielSession
   private readonly credentials: CredentialStore
+  private readonly data: AccountData
   private readonly listeners = new Set<Listener>()
   private state: AuthState = { status: 'signedOut' }
   private inFlight: Promise<AuthState> | null = null
 
-  constructor(client: MielClient, session: MielSession, credentials: CredentialStore) {
+  constructor(client: MielClient, session: MielSession, credentials: CredentialStore, data: AccountData) {
     this.client = client
     this.session = session
     this.credentials = credentials
+    this.data = data
   }
 
   getState(): AuthState {
@@ -44,6 +47,7 @@ export class AuthService {
       try {
         // La sesión de MIeL vence sola de un día para el otro; si sigue viva no hace falta entrar de nuevo.
         if ((await this.session.hasCookies()) && (await this.client.isLogged())) {
+          await this.data.claim(saved.usuario)
           return this.setState({ status: 'signedIn', usuario: saved.usuario })
         }
         return await this.login(saved)
@@ -65,10 +69,11 @@ export class AuthService {
     })
   }
 
-  /** Olvida las credenciales y la sesión guardadas en esta PC. */
+  /** Olvida las credenciales y la sesión guardadas en esta PC, y borra los datos de la cuenta. */
   signOut(): Promise<AuthState> {
     return this.exclusive(async () => {
       await this.forget()
+      await this.data.wipe()
       return this.setState({ status: 'signedOut' })
     })
   }
@@ -78,12 +83,14 @@ export class AuthService {
     const result = await this.client.login(usuario, credentials.clave)
 
     if (result === 'ok') {
+      await this.data.claim(usuario)
       await this.credentials.save(credentials)
       await this.session.persist()
       return this.setState({ status: 'signedIn', usuario })
     }
 
     // Credenciales rechazadas: se borran para que ningún reintento automático pueda bloquear la cuenta.
+    // Los datos de la cuenta se conservan: puede ser solo un cambio de contraseña.
     await this.forget()
     return this.setState({ status: result, usuario })
   }
