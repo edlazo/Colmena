@@ -1,9 +1,12 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { AuthService } from '../core/auth/auth-service'
+import type { AppDatabase } from '../core/db/database'
 import { MielClient } from '../core/miel/client'
 import { FileCredentialStore } from './credential-store'
+import { openAppDatabase } from './database'
 import { EncryptedFile } from './encrypted-file'
+import { FileStorage } from './file-storage'
 import { registerIpc } from './ipc'
 import { ElectronMielSession } from './miel-session'
 
@@ -28,6 +31,7 @@ const miel = resolveBaseUrl()
 if (miel.fake) app.setPath('userData', `${app.getPath('userData')} (pruebas)`)
 
 let mainWindow: BrowserWindow | null = null
+let database: AppDatabase | null = null
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -78,20 +82,42 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus()
   })
 
-  void app.whenReady().then(() => {
-    const userData = app.getPath('userData')
-    const session = new ElectronMielSession(miel.url, new EncryptedFile(join(userData, 'sesion.bin')))
-    const credentials = new FileCredentialStore(new EncryptedFile(join(userData, 'credenciales.bin')))
-    const auth = new AuthService(new MielClient(session), session, credentials)
+  void app
+    .whenReady()
+    .then(async () => {
+      const userData = app.getPath('userData')
+      database = await openAppDatabase({
+        storage: new FileStorage(join(userData, 'datos.db')),
+        keyFile: new EncryptedFile(join(userData, 'clave-datos.bin'))
+      })
+      const session = new ElectronMielSession(miel.url, new EncryptedFile(join(userData, 'sesion.bin')))
+      const credentials = new FileCredentialStore(new EncryptedFile(join(userData, 'credenciales.bin')))
+      const auth = new AuthService(new MielClient(session), session, credentials)
 
-    registerIpc(auth, () => mainWindow)
-    createWindow()
-    void auth.resume()
+      registerIpc(auth, () => mainWindow)
+      createWindow()
+      void auth.resume()
 
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      })
     })
-  })
+    .catch((err: unknown) => {
+      dialog.showErrorBox(
+        'No se pudo abrir Notificador Universitario',
+        err instanceof Error ? err.message : String(err)
+      )
+      app.quit()
+    })
 
   app.on('window-all-closed', () => app.quit())
+
+  // Antes de salir se espera a que termine de guardarse la base de datos.
+  app.on('before-quit', (event) => {
+    if (!database) return
+    event.preventDefault()
+    const closing = database
+    database = null
+    void closing.close().finally(() => app.quit())
+  })
 }
