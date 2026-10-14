@@ -100,13 +100,16 @@ export class MemoryCredentialStore implements CredentialStore {
 export class MemoryAccountData implements AccountData {
   owner: string | null = null
   wipes = 0
+  failWipe = false
 
   async claim(usuario: string): Promise<void> {
-    if (this.owner !== null && this.owner !== usuario) this.wipes++
+    // Igual que DatabaseAccountData: el mismo usuario sin importar mayúsculas ni espacios.
+    if (this.owner !== null && this.owner.trim().toLowerCase() !== usuario.trim().toLowerCase()) this.wipes++
     this.owner = usuario
   }
 
   async wipe(): Promise<void> {
+    if (this.failWipe) throw new Error('el archivo está en uso')
     this.owner = null
     this.wipes++
   }

@@ -82,30 +82,30 @@ export class MielClient implements MielPages {
   }
 
   /** Página principal: las comisiones del usuario con sus contadores de no leídos. */
-  async mainPage(): Promise<Comision[]> {
-    return parseMainPage(await this.open(Paths.mainPage))
+  async mainPage(signal?: AbortSignal): Promise<Comision[]> {
+    return parseMainPage(await this.open(Paths.mainPage, signal))
   }
 
   /** Primera página de la bandeja de entrada. Listarla no marca ningún mensaje como leído. */
-  async inbox(comisionId: string): Promise<BandejaDeEntrada> {
-    return parseInbox(await this.open(Paths.inbox(comisionId)))
+  async inbox(comisionId: string, signal?: AbortSignal): Promise<BandejaDeEntrada> {
+    return parseInbox(await this.open(Paths.inbox(comisionId), signal))
   }
 
-  async forumTopics(comisionId: string): Promise<TemaForo[]> {
-    return parseForumTopics(await this.open(Paths.forumTopics(comisionId)))
+  async forumTopics(comisionId: string, signal?: AbortSignal): Promise<TemaForo[]> {
+    return parseForumTopics(await this.open(Paths.forumTopics(comisionId), signal))
   }
 
-  async practicas(comisionId: string): Promise<Practica[]> {
-    return parsePracticas(await this.open(Paths.practicas(comisionId)))
+  async practicas(comisionId: string, signal?: AbortSignal): Promise<Practica[]> {
+    return parsePracticas(await this.open(Paths.practicas(comisionId), signal))
   }
 
-  async calendar(): Promise<Evento[]> {
-    return parseCalendar(await this.open(Paths.calendar))
+  async calendar(signal?: AbortSignal): Promise<Evento[]> {
+    return parseCalendar(await this.open(Paths.calendar, signal))
   }
 
   /** Navega a una página de MIeL y devuelve su HTML. */
-  private async open(path: string): Promise<string> {
-    const res = await this.session.request({ method: 'GET', path })
+  private async open(path: string, signal?: AbortSignal): Promise<string> {
+    const res = await this.session.request({ method: 'GET', path }, signal)
     if (res.status !== 200) {
       throw new MielError('unexpected', `MIeL respondió ${res.status} al abrir ${path}`)
     }

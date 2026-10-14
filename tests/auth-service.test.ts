@@ -183,6 +183,21 @@ describe('signOut', () => {
     expect(await miel.hasCookies()).toBe(false)
     expect(data.wipes).toBe(1)
   })
+
+  it('si no se pueden borrar los datos, la sesión queda cerrada igual y lo avisa', async () => {
+    const { store, data, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    data.failWipe = true
+
+    const state = await auth.signOut()
+
+    expect(state).toEqual({
+      status: 'signedOut',
+      detalle: 'La sesión se cerró, pero no se pudo borrar todo de esta PC: Error interno: el archivo está en uso'
+    })
+    expect(auth.getState()).toEqual(state)
+    expect(store.saved).toBeNull()
+  })
 })
 
 describe('datos de la cuenta', () => {
@@ -192,6 +207,15 @@ describe('datos de la cuenta', () => {
     await auth.signIn('alumno', 'correcta')
 
     expect(data.owner).toBe('alumno')
+    expect(data.wipes).toBe(0)
+  })
+
+  it('la misma cuenta escrita con otras mayúsculas no borra los datos', async () => {
+    const { data, auth } = setup()
+    data.owner = 'ALUMNO'
+
+    await auth.signIn('alumno', 'correcta')
+
     expect(data.wipes).toBe(0)
   })
 

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IpcChannel, type AppApi } from '../shared/api'
 import type { AuthState } from '../shared/auth'
+import type { SyncState } from '../shared/sync'
 
 const api: AppApi = {
   auth: {
@@ -12,6 +13,15 @@ const api: AppApi = {
       const handler = (_event: IpcRendererEvent, state: AuthState): void => listener(state)
       ipcRenderer.on(IpcChannel.authChanged, handler)
       return () => ipcRenderer.removeListener(IpcChannel.authChanged, handler)
+    }
+  },
+  sync: {
+    getState: () => ipcRenderer.invoke(IpcChannel.syncGetState),
+    now: () => ipcRenderer.invoke(IpcChannel.syncNow),
+    onChange: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: SyncState): void => listener(state)
+      ipcRenderer.on(IpcChannel.syncChanged, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.syncChanged, handler)
     }
   }
 }

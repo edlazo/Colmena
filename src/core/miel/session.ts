@@ -22,7 +22,8 @@ export interface MielResponse {
  * La implementación real usa el motor de Chrome de Electron; los tests usan una falsa.
  */
 export interface MielSession {
-  request(req: MielRequest): Promise<MielResponse>
+  /** Si `signal` se corta, el pedido se cancela y la promesa se rechaza con su motivo. */
+  request(req: MielRequest, signal?: AbortSignal): Promise<MielResponse>
   /** Dirección de la página abierta, o `null` si todavía no se abrió ninguna. */
   currentPage(): string | null
   hasCookies(): Promise<boolean>

@@ -27,15 +27,18 @@ export class ElectronMielSession implements MielSession {
     return this.page
   }
 
-  async request(req: MielRequest): Promise<MielResponse> {
+  async request(req: MielRequest, signal?: AbortSignal): Promise<MielResponse> {
     await this.restore()
+    signal?.throwIfAborted()
 
     try {
-      const res = await this.send(req)
+      const res = await this.send(req, signal)
       // Una navegación cambia la página abierta; un pedido del JavaScript del sitio, no.
       if (!req.ajax && res.status >= 200 && res.status < 300) this.page = res.url
       return { status: res.status, body: res.body }
-    } catch {
+    } catch (err) {
+      // Un pedido cortado a propósito no es un problema de conexión.
+      if (signal?.aborted) throw signal.reason
       throw new MielError('network', 'No se pudo conectar con MIeL')
     }
   }
@@ -45,7 +48,7 @@ export class ElectronMielSession implements MielSession {
    * informa la dirección final después de una redirección y permite declarar
    * el origen de un pedido sin agregar una cabecera que Chrome no manda.
    */
-  private send(req: MielRequest): Promise<MielResponse & { url: string }> {
+  private send(req: MielRequest, signal?: AbortSignal): Promise<MielResponse & { url: string }> {
     const url = this.baseUrl + req.path
     const headers = chromeRequestHeaders(req, {
       chromeVersion: process.versions.chrome,
@@ -64,14 +67,20 @@ export class ElectronMielSession implements MielSession {
       })
       for (const [name, value] of Object.entries(headers)) request.setHeader(name, value)
 
+      const onAbort = (): void => {
+        request.abort()
+        fail(signal?.reason)
+      }
       const timer = setTimeout(() => {
         request.abort()
-        reject(new Error('MIeL tardó demasiado en responder'))
+        fail(new Error('MIeL tardó demasiado en responder'))
       }, REQUEST_TIMEOUT_MS)
       const fail = (err: unknown): void => {
         clearTimeout(timer)
+        signal?.removeEventListener('abort', onAbort)
         reject(err)
       }
+      signal?.addEventListener('abort', onAbort, { once: true })
 
       let finalUrl = url
       request.on('redirect', (_status, _method, redirectUrl) => {
@@ -84,6 +93,7 @@ export class ElectronMielSession implements MielSession {
         response.on('aborted', () => fail(new Error('MIeL cortó la respuesta')))
         response.on('end', () => {
           clearTimeout(timer)
+          signal?.removeEventListener('abort', onAbort)
           resolve({ status: response.statusCode, url: finalUrl, body: Buffer.concat(chunks).toString('utf8') })
         })
       })
