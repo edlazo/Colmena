@@ -123,12 +123,15 @@ export class MielStore implements SyncStore {
           continue
         }
 
-        const changed = saved.mensajes !== t.mensajes || saved.ultimo_mensaje !== t.ultimoMensaje
+        // Un tema ya guardado en una primera lectura es de una materia que se volvió a seguir: lo
+        // que publicaron mientras no se seguía es lo previo, no se abre ni cuenta como novedad.
+        const changed = !first && (saved.mensajes !== t.mensajes || saved.ultimo_mensaje !== t.ultimoMensaje)
         db.run(
           `UPDATE foro_temas SET titulo = ?, descripcion = ?, publico = ?, abierto = ?, mensajes = ?, ultimo_mensaje = ?, sin_leer = ?,
-             cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END
+             cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END,
+             leido_mensajes = CASE WHEN ? THEN ? ELSE leido_mensajes END
            WHERE id = ?`,
-          [t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(changed), this.stamp(), t.id]
+          [t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(changed), this.stamp(), flag(first), t.mensajes, t.id]
         )
         if (changed) news++
       }
@@ -159,12 +162,15 @@ export class MielStore implements SyncStore {
           continue
         }
 
-        const changed = PRACTICA_STATE.some((field) => saved[field] !== p[field])
+        // Igual que con los temas: después de volver a seguir la materia, lo que cambió es lo previo.
+        const changed = !first && PRACTICA_STATE.some((field) => saved[field] !== p[field])
         db.run(
           `UPDATE practicas SET nombre = ?, unidad = ?, tipo = ?, vencimiento = ?, entrega = ?, correccion = ?, estado = ?, nota = ?,
-             cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END
+             cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END,
+             detalle_de = CASE WHEN ? THEN ? ELSE detalle_de END
            WHERE comision_id = ? AND id = ?`,
-          [p.nombre, p.unidad, p.tipo, p.vencimiento, p.entrega, p.correccion, p.estado, p.nota, flag(changed), this.stamp(), comisionId, p.id]
+          [p.nombre, p.unidad, p.tipo, p.vencimiento, p.entrega, p.correccion, p.estado, p.nota, flag(changed), this.stamp(),
+           flag(first), `${p.entrega ?? ''}|${p.correccion ?? ''}`, comisionId, p.id]
         )
         if (changed) news++
       }

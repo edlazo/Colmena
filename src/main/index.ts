@@ -10,6 +10,7 @@ import { ReminderStore } from '../core/db/reminders'
 import { DatabaseRequestLog } from '../core/db/request-log'
 import { DatabaseSyncHistory } from '../core/db/sync-history'
 import { MielClient } from '../core/miel/client'
+import { MateriasService } from '../core/materias/materias-service'
 import { NotificationPlanner } from '../core/notifications/planner'
 import { Notifier } from '../core/notifications/notifier'
 import { NotificationStore } from '../core/notifications/store'
@@ -31,6 +32,7 @@ import { FileStorage } from './file-storage'
 import { createIpc, registerIpc } from './ipc'
 import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
+import { registerMateriasIpc } from './materias-ipc'
 import { ElectronMielSession } from './miel-session'
 import { createTray } from './tray'
 
@@ -214,6 +216,7 @@ if (!app.requestSingleInstanceLock()) {
       const reminders = new ReminderStore(database)
       const panel = new PanelService(database, reminders)
       closeHooks.push(() => panel.recordClose())
+      const materias = new MateriasService(database)
       const notifications = new NotificationStore(database)
       const notifier = new Notifier({
         db: database,
@@ -252,6 +255,7 @@ if (!app.requestSingleInstanceLock()) {
             if (!signal.aborted) {
               await reminders.refresh()
               panel.changed()
+              materias.changed()
               await notifier.afterRound()
             }
           }
@@ -297,6 +301,7 @@ if (!app.requestSingleInstanceLock()) {
       const ipc = createIpc(() => mainWindow)
       registerIpc(auth, loop, brake, ipc)
       registerPanelIpc(panel, miel.url, ipc)
+      registerMateriasIpc(materias, ipc)
       registerNotificationsIpc(notifications, notifier, ipc)
       createWindow()
       tray = createTray({ brake, sync: loop, showWindow })

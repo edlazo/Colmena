@@ -1,4 +1,5 @@
 import type { AppDatabase } from '../db/database'
+import { localStamp } from '../local-time'
 import { isTeacher } from '../miel/pages'
 import type { NotificationDraft } from './store'
 
@@ -216,8 +217,4 @@ function parseLocal(stamp: string): Date {
   const [y, mo, d] = day!.split('-').map(Number)
   const [h, mi] = time.split(':').map(Number)
   return new Date(y!, mo! - 1, d!, h ?? 0, mi ?? 0)
-}
-
-function localStamp(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${clock(date)}`
 }

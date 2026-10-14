@@ -5,6 +5,7 @@ import { AppDatabase, type BlobStorage } from '../src/core/db/database'
 import { BrakeError } from '../src/core/brake/brake'
 import { DatabaseAccountData } from '../src/core/db/account-data'
 import { MielStore } from '../src/core/db/miel-store'
+import { MateriasService } from '../src/core/materias/materias-service'
 import {
   NotLoggedInError,
   UnexpectedPageError,
@@ -628,6 +629,38 @@ describe('detalle de las prácticas', () => {
     await round()
 
     expect(pages.opened).toEqual(['principal', 'practica 1001/90001'])
+  })
+})
+
+describe('volver a seguir una materia', () => {
+  it('lo que cambió mientras no se seguía es lo previo: no se abre ni cuenta como novedad', async () => {
+    const materias = new MateriasService(db, () => now)
+    await afterFirstRound()
+    await materias.follow('1001', false)
+
+    // Mientras no se sigue: el tema suma publicaciones y la práctica se corrige.
+    pages.comisiones[0] = comision('1001', '2001', 0, 5)
+    pages.topics['1001'] = [{ ...tema('80001', 8, '2026-10-14T09:30:00'), sinLeer: 5 }]
+    pages.practicasOf['1001'] = [{ ...practica('90001', 'A CORREGIR'), entrega: '2026-10-03T21:05:40', correccion: '2026-10-06T18:30:00' }]
+    const before = db.get('SELECT t.cambio_el AS tema, p.cambio_el AS practica FROM foro_temas t, practicas p WHERE t.id = ? AND p.id = ?', ['80001', '90001'])
+    await materias.follow('1001', true)
+
+    now = new Date(now.getTime() + 4 * HOUR)
+    pages.opened = []
+    const summary = await round()
+
+    expect(pages.opened.filter((p) => p.startsWith('tema ') || p.startsWith('practica '))).toEqual([])
+    expect(summary.novedades).toBe(0)
+    expect(db.get('SELECT t.cambio_el AS tema, p.cambio_el AS practica FROM foro_temas t, practicas p WHERE t.id = ? AND p.id = ?', ['80001', '90001'])).toEqual(before)
+
+    // Lo que llega después sí es novedad.
+    pages.comisiones[0] = comision('1001', '2001', 0, 6)
+    pages.topics['1001'] = [{ ...tema('80001', 9, '2026-10-14T18:00:00'), sinLeer: 1 }]
+    pages.opened = []
+    now = new Date(now.getTime() + 20 * 60_000)
+    await round()
+
+    expect(pages.opened).toContain('tema 80001')
   })
 })
 

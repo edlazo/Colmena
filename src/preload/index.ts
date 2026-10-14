@@ -50,6 +50,16 @@ const api: AppApi = {
     acceptChange: (id) => ipcRenderer.invoke(IpcChannel.reminderAcceptChange, id),
     rejectChange: (id) => ipcRenderer.invoke(IpcChannel.reminderRejectChange, id)
   },
+  materias: {
+    list: () => ipcRenderer.invoke(IpcChannel.materiasList),
+    get: (id) => ipcRenderer.invoke(IpcChannel.materiasGet, id),
+    follow: (id, seguida) => ipcRenderer.invoke(IpcChannel.materiasFollow, id, seguida),
+    onChange: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on(IpcChannel.materiasChanged, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.materiasChanged, handler)
+    }
+  },
   miel: {
     open: (path) => ipcRenderer.invoke(IpcChannel.mielOpen, path)
   },

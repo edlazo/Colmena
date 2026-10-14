@@ -9,6 +9,7 @@ import type {
   WhileClosed
 } from '../../shared/panel'
 import type { AppDatabase } from '../db/database'
+import { localStamp } from '../local-time'
 import { isTeacher } from '../miel/pages'
 
 /** Cuántas entregas y novedades muestra el panel; el resto queda en sus pantallas. */
@@ -209,10 +210,4 @@ export class PanelQuery {
 
 function practiceLink(comisionId: string, practicaId: string): string {
   return `/portafolio/entregas/comision/${comisionId}/id/${practicaId}`
-}
-
-/** `aaaa-mm-ddThh:mm` en hora local, el mismo formato que los vencimientos de los recordatorios. */
-function localStamp(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
