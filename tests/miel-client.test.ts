@@ -5,6 +5,7 @@ import { MielError, type MielResponse, type MielSession } from '../src/core/miel
 function clientAnswering(response: MielResponse): MielClient {
   const session: MielSession = {
     request: async () => response,
+    currentPage: () => '/',
     hasCookies: async () => true,
     persist: async () => {},
     clear: async () => {}
