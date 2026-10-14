@@ -12,6 +12,7 @@
     "src/preload/**/*",
     "src/core/**/*",
     "src/shared/**/*",
+    "src/renderer/src/view/**/*",
     "tests/**/*"
   ]
 }

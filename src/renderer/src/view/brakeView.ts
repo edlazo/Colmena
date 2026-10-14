@@ -1,4 +1,4 @@
-import type { BrakeState } from '../../shared/brake'
+import type { BrakeState } from '../../../shared/brake'
 
 const CLOCK = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const
 const TIME = new Intl.DateTimeFormat('es-AR', CLOCK)
