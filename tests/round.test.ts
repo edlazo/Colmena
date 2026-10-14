@@ -17,7 +17,7 @@ import {
   type PublicacionForo,
   type TemaForo
 } from '../src/core/miel/pages'
-import { IncompleteRoundError, MAX_OPENS_PER_ROUND, SyncRound, type MielPages } from '../src/core/sync/round'
+import { IncompleteRoundError, MAX_OPEN_ATTEMPTS, MAX_OPENS_PER_ROUND, SyncRound, type MielPages } from '../src/core/sync/round'
 
 class MemoryStorage implements BlobStorage {
   data: Uint8Array | null = null
@@ -160,8 +160,11 @@ let random: () => number
 const count = (table: string, where = '1 = 1') =>
   Number(db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`)?.n)
 
+let instance: SyncRound | null = null
+
+/** Una vuelta. Todas las del test usan el mismo `SyncRound`, como en la app. */
 function round(signal: AbortSignal = new AbortController().signal) {
-  return new SyncRound({
+  instance ??= new SyncRound({
     pages,
     store: new MielStore(db, () => now),
     ensureSession: async () => {
@@ -171,7 +174,8 @@ function round(signal: AbortSignal = new AbortController().signal) {
     wait: async (ms) => void waits.push(ms),
     random: () => random(),
     now: () => now
-  }).run(signal)
+  })
+  return instance.run(signal)
 }
 
 /** Corre la primera vuelta, que deja todo como punto de partida, y limpia las anotaciones. */
@@ -183,6 +187,7 @@ async function afterFirstRound() {
 }
 
 beforeEach(async () => {
+  instance = null
   db = await AppDatabase.open({ storage: new MemoryStorage(), key: randomBytes(KEY_BYTES) })
   pages = new FakePages()
   now = new Date('2026-10-14T13:00:00.000Z')
@@ -635,6 +640,36 @@ describe('abrir mensajes y temas', () => {
     pages.failing = null
     pages.opened = []
     await round()
+    expect(pages.opened).toContain('mensaje 70003')
+  })
+
+  it(`deja de abrir un mensaje que falló ${MAX_OPEN_ATTEMPTS} veces, sin frenar a los demás`, async () => {
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 1)
+    pages.inboxes['1001'] = [mensaje('70003'), mensaje('70001')]
+    pages.failing = 'mensaje 70003'
+    for (let i = 0; i < MAX_OPEN_ATTEMPTS; i++) await round().catch(() => undefined)
+    expect(pages.opened.filter((p) => p === 'mensaje 70003')).toHaveLength(MAX_OPEN_ATTEMPTS)
+
+    pages.opened = []
+    pages.comisiones[0] = comision('1001', '2001', 2)
+    pages.inboxes['1001'] = [mensaje('70004'), mensaje('70003'), mensaje('70001')]
+    await round()
+
+    expect(pages.opened).toEqual(['principal', 'mensajes 1001', 'mensaje 70004'])
+  })
+
+  it('un corte de la vuelta no cuenta como intento fallido', async () => {
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 1)
+    pages.inboxes['1001'] = [mensaje('70003'), mensaje('70001')]
+    pages.braking = 'mensaje 70003'
+    for (let i = 0; i < MAX_OPEN_ATTEMPTS; i++) await round().catch(() => undefined)
+
+    pages.braking = null
+    pages.opened = []
+    await round()
+
     expect(pages.opened).toContain('mensaje 70003')
   })
 })

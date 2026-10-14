@@ -60,12 +60,12 @@ export interface SyncStore {
   saveEvents(eventos: Evento[]): Promise<number>
   lastFullCheckAt(): Date | null
   recordFullCheck(at: Date): Promise<void>
-  /** Mensajes nuevos (no de la primera lectura) que todavía no se abrieron. */
-  pendingMessages(comisionId: string, limit: number): string[]
+  /** Mensajes nuevos (no de la primera lectura) que todavía no se abrieron, sin los de `skip`. */
+  pendingMessages(comisionId: string, limit: number, skip?: string[]): string[]
   /** Guarda el texto y el rol de un mensaje abierto. */
   saveMessage(comisionId: string, mensaje: MensajeCompleto): Promise<number>
-  /** Temas con publicaciones que la app todavía no leyó. */
-  pendingTopics(comisionId: string, limit: number): string[]
+  /** Temas con publicaciones que la app todavía no leyó, sin los de `skip`. */
+  pendingTopics(comisionId: string, limit: number, skip?: string[]): string[]
   /** Guarda las publicaciones de docentes de un tema abierto. Devuelve cuántas son nuevas. */
   saveTopicPosts(comisionId: string, temaId: string, publicaciones: PublicacionForo[]): Promise<number>
 }
@@ -104,6 +104,12 @@ const PAGE_WAIT_MS = { min: 3_000, max: 15_000 }
  */
 export const MAX_OPENS_PER_ROUND = 10
 
+/**
+ * Veces que se intenta abrir un mismo mensaje o tema mientras la app está abierta. Uno que
+ * falla siempre (formato distinto, borrado en MIeL) no puede pedirse en todas las vueltas.
+ */
+export const MAX_OPEN_ATTEMPTS = 3
+
 /** Una página de una materia (o el calendario): se pide y se guarda. */
 interface Step {
   /** Para informar cuál falló, por ejemplo "foro de Álgebra". */
@@ -137,6 +143,8 @@ export class SyncRound {
   private readonly wait: (ms: number, signal: AbortSignal) => Promise<void>
   private readonly random: () => number
   private readonly now: () => Date
+  /** Intentos fallidos de abrir cada mensaje (`mensaje:<id>`) o tema (`tema:<id>`). */
+  private readonly openFailures = new Map<string, number>()
 
   constructor(options: RoundOptions) {
     this.pages = options.pages
@@ -174,25 +182,49 @@ export class SyncRound {
     // Abrir un mensaje o un tema lo marca como leído en MIeL: así lo que figura sin leer
     // es siempre lo nuevo. Lo que ya estaba en la primera lectura no se abre.
     let opensLeft = MAX_OPENS_PER_ROUND
+    const given = (kind: string): string[] =>
+      [...this.openFailures]
+        .filter(([key, n]) => key.startsWith(`${kind}:`) && n >= MAX_OPEN_ATTEMPTS)
+        .map(([key]) => key.slice(kind.length + 1))
+    /** Si abrirlo falla por algo que no sea un corte, se anota el intento. */
+    const counted = (key: string, inner: Step): Step => ({
+      label: inner.label,
+      run: async () => {
+        try {
+          return await inner.run()
+        } catch (err) {
+          if (!signal.aborted && !(err instanceof MielError && err.kind === 'braked')) {
+            this.openFailures.set(key, (this.openFailures.get(key) ?? 0) + 1)
+          }
+          throw err
+        }
+      }
+    })
     const messageOpens = (comision: StoredComision): Step[] => {
-      const ids = this.store.pendingMessages(comision.id, opensLeft)
+      const ids = this.store.pendingMessages(comision.id, opensLeft, given('mensaje'))
       opensLeft -= ids.length
       return ids.map((id) =>
-        step(
-          `mensaje ${id} de ${comision.nombre}`,
-          () => this.pages.message(comision.id, id, signal),
-          (mensaje) => this.store.saveMessage(comision.id, mensaje)
+        counted(
+          `mensaje:${id}`,
+          step(
+            `mensaje ${id} de ${comision.nombre}`,
+            () => this.pages.message(comision.id, id, signal),
+            (mensaje) => this.store.saveMessage(comision.id, mensaje)
+          )
         )
       )
     }
     const topicOpens = (comision: StoredComision): Step[] => {
-      const ids = this.store.pendingTopics(comision.id, opensLeft)
+      const ids = this.store.pendingTopics(comision.id, opensLeft, given('tema'))
       opensLeft -= ids.length
       return ids.map((id) =>
-        step(
-          `tema ${id} de ${comision.nombre}`,
-          () => this.pages.topic(comision.id, id, signal),
-          (publicaciones) => this.store.saveTopicPosts(comision.id, id, publicaciones)
+        counted(
+          `tema:${id}`,
+          step(
+            `tema ${id} de ${comision.nombre}`,
+            () => this.pages.topic(comision.id, id, signal),
+            (publicaciones) => this.store.saveTopicPosts(comision.id, id, publicaciones)
+          )
         )
       )
     }

@@ -209,17 +209,22 @@ export class MielStore implements SyncStore {
     })
   }
 
-  pendingMessages(comisionId: string, limit: number): string[] {
+  pendingMessages(comisionId: string, limit: number, skip: string[] = []): string[] {
     if (limit <= 0) return []
     return this.db
       .all<{ id: string }>(
-        'SELECT id FROM mensajes WHERE comision_id = ? AND previo = 0 AND texto IS NULL ORDER BY fecha DESC, id DESC LIMIT ?',
-        [comisionId, limit]
+        `SELECT id FROM mensajes WHERE comision_id = ? AND previo = 0 AND texto IS NULL ${notIn(skip)}
+         ORDER BY fecha DESC, id DESC LIMIT ?`,
+        [comisionId, ...skip, limit]
       )
       .map((row) => row.id)
   }
 
-  /** Guarda el texto de un mensaje abierto. Abrirlo lo marcó como leído en MIeL. */
+  /**
+   * Guarda el texto de un mensaje abierto. Abrirlo lo marcó como leído en MIeL, y `leido`
+   * refleja siempre lo que dice MIeL. Si la persona ya lo vio en Colmena es otra cosa: la
+   * interfaz lo deduce de `visto_el` (cuándo llegó a la app), nunca de `leido`.
+   */
   saveMessage(comisionId: string, mensaje: MensajeCompleto): Promise<number> {
     return this.db.write((db) => {
       const saved = db.get<{ leido: number }>('SELECT leido FROM mensajes WHERE id = ?', [mensaje.id])
@@ -234,14 +239,14 @@ export class MielStore implements SyncStore {
     })
   }
 
-  pendingTopics(comisionId: string, limit: number): string[] {
+  pendingTopics(comisionId: string, limit: number, skip: string[] = []): string[] {
     if (limit <= 0) return []
     return this.db
       .all<{ id: string }>(
         `SELECT id FROM foro_temas
-         WHERE comision_id = ? AND mensajes > 0 AND (leido_mensajes IS NULL OR leido_mensajes <> mensajes)
+         WHERE comision_id = ? AND mensajes > 0 AND (leido_mensajes IS NULL OR leido_mensajes <> mensajes) ${notIn(skip)}
          ORDER BY ultimo_mensaje DESC LIMIT ?`,
-        [comisionId, limit]
+        [comisionId, ...skip, limit]
       )
       .map((row) => row.id)
   }
@@ -300,6 +305,11 @@ const PRACTICA_STATE = ['vencimiento', 'entrega', 'correccion', 'estado', 'nota'
  */
 function isCareerSubject(comision: Comision): boolean {
   return /^\d+$/.test(comision.codigo)
+}
+
+/** `AND id NOT IN (?, ?…)` para los ids de `skip`; vacío si no hay ninguno. */
+function notIn(skip: string[]): string {
+  return skip.length === 0 ? '' : `AND id NOT IN (${skip.map(() => '?').join(', ')})`
 }
 
 function setSetting(db: Writer, key: string, value: string): void {
