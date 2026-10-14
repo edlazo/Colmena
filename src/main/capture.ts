@@ -1,11 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { parseForumTopics, parseInbox } from '../core/miel/pages'
 import type { MielSession } from '../core/miel/session'
 
 /**
  * Captura de páginas reales de MIeL para escribir y probar la lectura.
  * Es una herramienta de desarrollo (`npm run capturar`): no corre en la app instalada.
- * Solo pide listas; no abre ningún mensaje ni tema, así que nada queda marcado como leído.
+ * Además de las listas abre un mensaje y un tema del foro. Elige uno que ya esté leído si lo
+ * hay, así no se marca nada nuevo como leído; si no hay, abre el más reciente.
  */
 
 export interface CaptureOptions {
@@ -27,10 +29,17 @@ export interface CapturedPage {
   bytes: number
 }
 
+/** Mensaje o tema que la captura abrió, y si ya estaba leído antes de abrirlo. */
+export interface OpenedItem {
+  id: string
+  yaLeido: boolean
+}
+
 export interface CaptureReport {
   comisiones: string[]
   comision: string | null
   paginas: CapturedPage[]
+  abiertos: { mensaje: OpenedItem | null; tema: OpenedItem | null }
 }
 
 const MAIN_PAGE = '/principal/interno/'
@@ -51,7 +60,7 @@ export async function captureSamples(options: CaptureOptions): Promise<CaptureRe
   const { session, dir } = options
   const random = options.random ?? Math.random
   const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-  const report: CaptureReport = { comisiones: [], comision: null, paginas: [] }
+  const report: CaptureReport = { comisiones: [], comision: null, paginas: [], abiertos: { mensaje: null, tema: null } }
 
   await mkdir(dir, { recursive: true })
 
@@ -76,15 +85,50 @@ export async function captureSamples(options: CaptureOptions): Promise<CaptureRe
 
     report.comisiones = findComisionIds(main)
     report.comision = options.comision ?? report.comisiones[0] ?? null
-    if (report.comision !== null) {
-      await capture('practicas', `/portafolio/practicas/comision/${report.comision}`)
-      await capture('mensajes', `/mensajeria/entrada/comision/${report.comision}`)
-      await capture('foro', `/forov2/temas/comision/${report.comision}`)
+    const comision = report.comision
+    if (comision !== null) {
+      await capture('practicas', `/portafolio/practicas/comision/${comision}`)
+
+      const inbox = await capture('mensajes', `/mensajeria/entrada/comision/${comision}`)
+      const mensaje = inbox === null ? null : pickMessage(inbox)
+      if (mensaje) {
+        report.abiertos.mensaje = mensaje
+        await capture('mensaje', `/mensajeria/verEntrada/comision/${comision}/pag/1/from/entrada/id/${mensaje.id}`)
+      }
+
+      const topics = await capture('foro', `/forov2/temas/comision/${comision}`)
+      const tema = topics === null ? null : pickTopic(topics)
+      if (tema) {
+        report.abiertos.tema = tema
+        await capture('tema', `/forov2/mensajes/comision/${comision}/tema/${tema.id}`)
+      }
     }
     await capture('calendario', '/calendario/calendario/')
     return report
   } finally {
     // El resumen se escribe aunque la captura se corte a la mitad.
     await writeFile(join(dir, 'captura.json'), JSON.stringify(report, null, 2))
+  }
+}
+
+/** Un mensaje ya leído si hay; si no, el más reciente. `null` si la bandeja está vacía o no se pudo leer. */
+export function pickMessage(html: string): OpenedItem | null {
+  try {
+    const { mensajes } = parseInbox(html)
+    const pick = mensajes.find((m) => m.leido) ?? mensajes[0]
+    return pick ? { id: pick.id, yaLeido: pick.leido } : null
+  } catch {
+    return null
+  }
+}
+
+/** Un tema con mensajes y sin nada por leer si hay; si no, el primero con mensajes. */
+export function pickTopic(html: string): OpenedItem | null {
+  try {
+    const temas = parseForumTopics(html).filter((t) => t.mensajes > 0)
+    const pick = temas.find((t) => t.sinLeer === 0) ?? temas[0]
+    return pick ? { id: pick.id, yaLeido: pick.sinLeer === 0 } : null
+  } catch {
+    return null
   }
 }

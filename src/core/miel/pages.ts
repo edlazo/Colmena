@@ -1,4 +1,4 @@
-import { all, attr, first, parseHtml, text, type Element, type Root } from './html'
+import { all, attr, first, parseHtml, richText, text, type Element, type Root } from './html'
 
 /**
  * Lectura de las páginas de MIeL. Cada función recibe el HTML de una página y devuelve
@@ -71,6 +71,30 @@ export interface Evento {
   nombre: string
   lugar: string
   horario: string
+}
+
+/** Un mensaje abierto. Abrirlo lo marca como leído en MIeL. */
+export interface MensajeCompleto {
+  id: string
+  asunto: string
+  remitente: string
+  /** Rol de quien lo mandó, por ejemplo `Tutor/a` o `Alumno/a`. */
+  rol: string
+  fecha: string
+  /** Cuerpo del mensaje, con un renglón por párrafo. */
+  texto: string
+}
+
+/** Una publicación dentro de un tema del foro. */
+export interface PublicacionForo {
+  id: string
+  /** Publicación con la que empieza el hilo; es la misma `id` si no es una respuesta. */
+  hiloId: string
+  autor: string
+  /** Rol de quien publicó, sin la comisión: `Tutor/a`, `Alumno/a`. */
+  rol: string
+  fecha: string
+  texto: string
 }
 
 /** La página pide iniciar sesión: la sesión venció. */
@@ -264,4 +288,55 @@ function plain(value: string): string {
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+}
+
+/** Fecha con hora tal como la escribe MIeL: `25/09/2026 10:45:02`. */
+const DATE_TIME = /(\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2})/
+
+export function parseMessage(html: string): MensajeCompleto {
+  const doc = parseHtml(html)
+  if (first('#formLogin', doc)) throw new NotLoggedInError()
+  const header = first('main .w3-row.w3-section .w3-rest', doc)
+  const id = attr(first('#respondeA', doc), 'value')
+  if (!header || !id) throw new UnexpectedPageError('el mensaje no tiene la forma esperada')
+
+  // "De: Apellido, Nombre" y al lado "· Tutor/a".
+  const from = first('.w3-medium', header)
+  const remitente = text(from).replace(/^De:\s*/, '')
+  const rol = text(first('span.w3-text-grey', header)).replace(/^[·\s]+/, '')
+  const fecha = DATE_TIME.exec(text(header))?.[1]
+
+  return {
+    id: requireId(id, 'un mensaje sin número'),
+    asunto: text(first('main h1', doc)),
+    remitente,
+    rol,
+    fecha: requireDate(fecha ?? '', 'el mensaje'),
+    texto: richText(first('.contrastify', header))
+  }
+}
+
+export function parseTopic(html: string): PublicacionForo[] {
+  // El título es "Tema: <nombre>"; la lista de temas dice "Temas abiertos" y no tiene que pasar.
+  const doc = openPage(html, 'Tema:')
+  return all('li.foro-mensaje', doc).map((post) => {
+    const id = requireId((attr(post, 'id') ?? '').replace('idMensaje-', ''), 'una publicación sin número')
+    // Primero el nombre, después "Tutor/a (com 02-1600)" y "Enviado el 25/09/2026 10:45:02".
+    const datos = all('.w3-text-gray', post).map((el) => text(el))
+    const rol = (datos.find((d) => !d.startsWith('Enviado')) ?? '').replace(/\s*\(com[^)]*\)\s*$/, '')
+    const enviado = DATE_TIME.exec(datos.find((d) => d.startsWith('Enviado')) ?? '')
+    return {
+      id,
+      hiloId: attr(post, 'data-idmensajepadre') ?? id,
+      autor: text(first('strong', post)),
+      rol,
+      fecha: requireDate(enviado?.[1] ?? '', 'una publicación del foro'),
+      texto: richText(first('.foro-contenido-mensaje', post))
+    }
+  })
+}
+
+/** Publicaciones de docentes: el foro queda sin las de alumnos, que no se guardan. */
+export function isTeacher(rol: string): boolean {
+  return !/alumn/i.test(rol)
 }

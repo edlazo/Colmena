@@ -6,7 +6,9 @@ import {
   parseForumTopics,
   parseInbox,
   parseMainPage,
-  parsePracticas
+  parseMessage,
+  parsePracticas,
+  parseTopic
 } from '../src/core/miel/pages'
 
 /**
@@ -64,6 +66,28 @@ describe.skipIf(!existsSync(join(dir, 'interno.html')))('páginas reales captura
       expect(p.id).toMatch(/^\d+$/)
       expect(p.nombre).not.toBe('')
       expect(p.tipo).not.toBe('')
+    }
+  })
+
+  it.skipIf(!existsSync(join(dir, 'mensaje.html')))('mensaje abierto', () => {
+    const m = parseMessage(read('mensaje'))
+
+    expect(m.id).toMatch(/^\d+$/)
+    expect(m.remitente).not.toBe('')
+    expect(m.rol).not.toBe('')
+    expect(m.fecha).toMatch(DATE_TIME)
+    expect(m.texto.length).toBeGreaterThan(0)
+  })
+
+  it.skipIf(!existsSync(join(dir, 'tema.html')))('publicaciones de un tema', () => {
+    const posts = parseTopic(read('tema'))
+
+    expect(posts.length).toBeGreaterThan(0)
+    for (const p of posts) {
+      expect(p.id).toMatch(/^\d+$/)
+      expect(p.autor).not.toBe('')
+      expect(p.rol).not.toMatch(/com|school|person/)
+      expect(p.fecha).toMatch(DATE_TIME)
     }
   })
 

@@ -4,11 +4,15 @@ import {
   parseForumTopics,
   parseInbox,
   parseMainPage,
+  parseMessage,
   parsePracticas,
+  parseTopic,
   type BandejaDeEntrada,
   type Comision,
   type Evento,
+  type MensajeCompleto,
   type Practica,
+  type PublicacionForo,
   type TemaForo
 } from './pages'
 import { MielError, type MielSession } from './session'
@@ -23,7 +27,10 @@ const Paths = {
   inbox: (comisionId: string) => `/mensajeria/entrada/comision/${comisionId}`,
   forumTopics: (comisionId: string) => `/forov2/temas/comision/${comisionId}`,
   practicas: (comisionId: string) => `/portafolio/practicas/comision/${comisionId}`,
-  calendar: '/calendario/calendario/'
+  calendar: '/calendario/calendario/',
+  message: (comisionId: string, mensajeId: string) =>
+    `/mensajeria/verEntrada/comision/${comisionId}/pag/1/from/entrada/id/${mensajeId}`,
+  topic: (comisionId: string, temaId: string) => `/forov2/mensajes/comision/${comisionId}/tema/${temaId}`
 } as const
 
 export class MielClient implements MielPages {
@@ -97,6 +104,16 @@ export class MielClient implements MielPages {
 
   async practicas(comisionId: string, signal?: AbortSignal): Promise<Practica[]> {
     return parsePracticas(await this.open(Paths.practicas(comisionId), signal))
+  }
+
+  /** Abre un mensaje. En MIeL queda marcado como leído. */
+  async message(comisionId: string, mensajeId: string, signal?: AbortSignal): Promise<MensajeCompleto> {
+    return parseMessage(await this.open(Paths.message(comisionId, mensajeId), signal))
+  }
+
+  /** Abre un tema del foro con todas sus publicaciones. En MIeL queda marcado como leído. */
+  async topic(comisionId: string, temaId: string, signal?: AbortSignal): Promise<PublicacionForo[]> {
+    return parseTopic(await this.open(Paths.topic(comisionId, temaId), signal))
   }
 
   async calendar(signal?: AbortSignal): Promise<Evento[]> {
