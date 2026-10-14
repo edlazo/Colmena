@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Notification, powerMonitor, shell, type Tray } from 'electron'
+import { app, BrowserWindow, dialog, nativeTheme, Notification, powerMonitor, shell, type Tray } from 'electron'
 import { join } from 'node:path'
 import { AuthService } from '../core/auth/auth-service'
 import { Brake } from '../core/brake/brake'
@@ -73,13 +73,15 @@ function notify(title: string, body: string): void {
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 960,
-    height: 680,
-    minWidth: 420,
-    minHeight: 520,
+    width: 1280,
+    height: 800,
+    minWidth: 1024,
+    minHeight: 640,
     show: false,
     autoHideMenuBar: true,
-    title: app.getName(),
+    title: 'Colmena',
+    // El fondo de la ventana mientras carga la interfaz: el de cada modo, sin destellos.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0B1813' : '#F4FAF4',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,

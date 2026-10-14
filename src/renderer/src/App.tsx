@@ -1,23 +1,30 @@
+import { useState } from 'react'
+import { AccountView } from './AccountView'
 import { BrakeBanner } from './BrakeBanner'
-import { LoginForm } from './LoginForm'
-import { SessionCard } from './SessionCard'
+import { LoginScreen } from './LoginScreen'
+import { Sidebar, type NavItem } from './Sidebar'
 import { useAuthState } from './useAuthState'
+
+type Section = 'cuenta'
+
+const SECTIONS: NavItem<Section>[] = []
 
 export function App() {
   const auth = useAuthState()
+  const [section, setSection] = useState<Section>('cuenta')
+
+  if (auth === null) return null
+  if (auth.status !== 'signedIn' && auth.status !== 'offline') return <LoginScreen auth={auth} />
 
   return (
-    <main className="shell">
-      <header className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        <h1>Notificador Universitario</h1>
-      </header>
-      <BrakeBanner />
-      {auth === null ? null : auth.status === 'signedIn' || auth.status === 'offline' ? (
-        <SessionCard auth={auth} />
-      ) : (
-        <LoginForm auth={auth} />
-      )}
-    </main>
+    <div className="app">
+      <Sidebar items={SECTIONS} current={section} onNavigate={setSection} usuario={auth.usuario} accountId="cuenta" />
+      <main className="content">
+        <div className="content-inner">
+          <BrakeBanner />
+          {section === 'cuenta' && <AccountView auth={auth} />}
+        </div>
+      </main>
+    </div>
   )
 }
