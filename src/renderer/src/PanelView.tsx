@@ -208,7 +208,7 @@ function useAction(onResult: (data: PanelData) => void) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const toast = useToast()
-  /** Hace la acción y, si sale bien, lo confirma con un mensaje breve. */
+  /** Hace la acción y, si sale bien, lo confirma con un aviso en la app. */
   const run = async (action: () => Promise<PanelData>, done: string) => {
     setBusy(true)
     setFailed(false)

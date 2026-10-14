@@ -26,7 +26,7 @@ const TONE_ICON: Record<Tone, { icon: string; color: string }> = {
   error: { icon: 'error', color: '#FF8A80' }
 }
 
-/** Tono de un mensaje breve que llega de la lógica, según el tipo de novedad. */
+/** Tono de un aviso en la app que llega de la lógica, según el tipo de novedad. */
 export function toneFor(tipo: NotificationKind): Tone {
   if (tipo === 'freno') return 'error'
   if (tipo === 'entrega' || tipo === 'recordatorio' || tipo === 'prorroga') return 'warn'
@@ -35,12 +35,12 @@ export function toneFor(tipo: NotificationKind): Tone {
 
 const ToastContext = createContext<(toast: ToastInput) => void>(() => {})
 
-/** Para mostrar un mensaje breve después de una acción, por ejemplo "Recordatorio confirmado". */
+/** Para mostrar un aviso en la app después de una acción, por ejemplo "Recordatorio confirmado". */
 export function useToast(): (toast: ToastInput) => void {
   return useContext(ToastContext)
 }
 
-/** Mensajes breves abajo a la derecha: los de las acciones y los que manda la lógica. */
+/** Avisos en la app, abajo a la derecha: los de las acciones y los que manda la lógica. */
 export function ToastHost({ children, onOpenNotifications }: { children: ReactNode; onOpenNotifications: () => void }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const next = useRef(1)
