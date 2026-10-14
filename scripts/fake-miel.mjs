@@ -3,6 +3,7 @@
 //
 // Atajos para probar, con la app abierta:
 //   POST /__pruebas/mensaje-nuevo    llega un mensaje sin leer a la primera materia (1001)
+//   POST /__pruebas/correccion-nueva la primera práctica de 1001 figura entregada y corregida
 //   POST /__pruebas/mantenimiento    todo responde 503, para ver saltar el freno de emergencia
 //   POST /__pruebas/vencer-sesiones  la sesión vence, como de un día para el otro
 import { randomUUID } from 'node:crypto'
@@ -25,6 +26,7 @@ const PAGES = [
   [/^\/forov2\/temas\/comision\/(\d+)$/, 'foro'],
   [/^\/forov2\/mensajes\/comision\/(\d+)\/tema\/(\d+)$/, 'tema'],
   [/^\/portafolio\/practicas\/comision\/(\d+)$/, 'practicas'],
+  [/^\/portafolio\/entregas\/comision\/(\d+)\/id\/(\d+)$/, 'practica'],
   [/^\/calendario\/calendario\/$/, 'calendario']
 ]
 
@@ -35,11 +37,20 @@ const LOGIN_PAGE =
 /** Mensajes que llegaron con `/__pruebas/mensaje-nuevo`, todos en la comisión 1001. */
 const newMessages = []
 const readMessages = new Set()
+/** Con `/__pruebas/correccion-nueva`, la práctica 90001 aparece entregada y corregida. */
+let corrected = false
 
 async function internalPage(name, comision, item) {
   let html = await readFile(new URL(`../fixtures/miel/${name}.html`, import.meta.url), 'utf8')
 
   if (name === 'interno') html = withUnreadBadge(html)
+  if (name === 'practicas' && comision === '1001' && corrected) {
+    // La primera práctica figura entregada y corregida, con las fechas del detalle de prueba.
+    html = html.replace(
+      /(\[ENTREGAR \/ VER\]\s*<\/a>\s*<\/td>\s*<td[^>]*>)---(<\/td>\s*<td[^>]*>)---/,
+      (_match, before, between) => `${before}03/10/2026 21:05:40${between}06/10/2026 18:30:00`
+    )
+  }
   if (name === 'mensajes' && comision === '1001') html = withNewMessages(html)
   if (name === 'mensaje') {
     // La página de prueba es la del mensaje 70002: se adapta al mensaje pedido.
@@ -122,6 +133,11 @@ async function handle(req, res) {
   if (maintenance) {
     res.statusCode = 503
     return res.end('MIeL en mantenimiento')
+  }
+
+  if (req.method === 'POST' && pathname === '/__pruebas/correccion-nueva') {
+    corrected = true
+    return res.end('la práctica 90001 figura corregida')
   }
 
   if (req.method === 'POST' && pathname === '/__pruebas/mensaje-nuevo') {

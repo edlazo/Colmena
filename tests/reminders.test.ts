@@ -209,6 +209,64 @@ describe('prácticas', () => {
   })
 })
 
+describe('correcciones', () => {
+  const correccion = (fecha: string, observaciones: string) =>
+    sql(
+      `INSERT INTO practica_historial (comision_id, practica_id, tipo, fecha, estado, observaciones, corrector, visto_el)
+       VALUES ('1001', '90001', 'correccion', ?, 'A CORREGIR', ?, 'DOCENTE, ANA', ?)`,
+      [fecha, observaciones, fecha]
+    )
+
+  it('un plazo en las observaciones crea un recordatorio enlazado a la práctica', async () => {
+    await practica('90001', null, '2026-10-03T21:05:40')
+    await correccion('2026-10-04T18:30:00', 'Falta el ejercicio 3. Vuelvan a entregar antes del 24/10.')
+
+    expect(await store.refresh()).toBe(1)
+
+    const [r] = reminders()
+    expect(r).toMatchObject({ titulo: 'TP 90001', vence: '2026-10-24T23:59', estado: 'por_verificar' })
+    expect(sources(r!.id)).toEqual([
+      { tipo: 'correccion', fuente_id: '1001/90001/2026-10-04T18:30:00', enlace: '/portafolio/entregas/comision/1001/id/90001' }
+    ])
+  })
+
+  it('la entrega anterior a la corrección no lo da por entregado; una nueva, sí', async () => {
+    await practica('90001', null, '2026-10-03T21:05:40')
+    await correccion('2026-10-04T18:30:00', 'Vuelvan a entregar antes del 24/10.')
+    await store.refresh()
+    expect(reminders().map((r) => r.estado)).toEqual(['por_verificar'])
+
+    await practica('90001', null, '2026-10-10T20:00:00')
+    await store.refresh()
+
+    expect(reminders().map((r) => r.estado)).toEqual(['entregado'])
+  })
+
+  it('una reentrega el mismo día de la corrección, con la lista mostrando solo el día, cuenta', async () => {
+    await practica('90001', null, '2026-10-03')
+    await correccion('2026-10-04T10:00:00', 'Vuelvan a entregar antes del 24/10.')
+    await store.refresh()
+
+    await practica('90001', null, '2026-10-04')
+    await store.refresh()
+
+    expect(reminders().map((r) => r.estado)).toEqual(['entregado'])
+  })
+
+  it('con el detalle abierto manda la hora del historial: una entrega de antes de la corrección, del mismo día, no cuenta', async () => {
+    await practica('90001', null, '2026-10-04')
+    await sql(
+      `INSERT INTO practica_historial (comision_id, practica_id, tipo, fecha, numero, visto_el)
+       VALUES ('1001', '90001', 'entrega', '2026-10-04T08:00:00', 1, 'x')`
+    )
+    await correccion('2026-10-04T10:00:00', 'Vuelvan a entregar antes del 24/10.')
+
+    await store.refresh()
+
+    expect(reminders().map((r) => r.estado)).toEqual(['por_verificar'])
+  })
+})
+
 describe('estados', () => {
   it('uno confirmado vence si pasa la fecha sin entrega; uno por verificar no', async () => {
     const manual = await store.createManual({ titulo: 'Leer el apunte', vence: '2026-10-06T10:00' })

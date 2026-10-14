@@ -16,7 +16,7 @@ export interface ManualReminder {
 
 export type ReminderChanges = Partial<Pick<ManualReminder, 'titulo' | 'vence' | 'formato' | 'notas'>>
 
-type SourceType = 'mensaje' | 'foro' | 'practica' | 'evento'
+type SourceType = 'mensaje' | 'foro' | 'practica' | 'evento' | 'correccion'
 
 /** Un plazo encontrado en lo que se leyó de MIeL. */
 interface Candidate {
@@ -28,6 +28,16 @@ interface Candidate {
   enlace: string
   plazo: FoundDeadline
 }
+
+/**
+ * Última entrega de la práctica `p`, comparable con la fecha de una corrección (`aaaa-mm-ddThh:mm:ss`).
+ * La del historial tiene hora. Si todavía no se abrió el detalle se usa la de la lista, que
+ * puede traer solo el día: cuenta como hecha al final de ese día. Un texto que no es una fecha
+ * queda por encima de cualquier fecha, o sea como entregada.
+ */
+const LAST_DELIVERY = `COALESCE(
+  (SELECT MAX(h.fecha) FROM practica_historial h WHERE h.comision_id = p.comision_id AND h.practica_id = p.id AND h.tipo = 'entrega'),
+  CASE WHEN p.entrega GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' THEN p.entrega || 'T23:59:59' ELSE p.entrega END)`
 
 /** Días que se buscan hacia atrás para unir una prórroga sin fecha anterior con su recordatorio. */
 const POSTPONE_WINDOW_DAYS = 21
@@ -66,7 +76,11 @@ export class ReminderStore {
         `UPDATE recordatorios SET estado = 'entregado', cambio_el = ?
          WHERE estado IN ('por_verificar', 'confirmado', 'vencido') AND practica_id IS NOT NULL
            AND EXISTS (SELECT 1 FROM practicas p
-                       WHERE p.comision_id = recordatorios.comision_id AND p.id = recordatorios.practica_id AND p.entrega IS NOT NULL)`,
+                       WHERE p.comision_id = recordatorios.comision_id AND p.id = recordatorios.practica_id AND p.entrega IS NOT NULL
+                         -- Si el plazo salió de una corrección, cuenta solo una entrega posterior a ella.
+                         AND NOT EXISTS (SELECT 1 FROM recordatorio_fuentes f
+                                         WHERE f.recordatorio_id = recordatorios.id AND f.tipo = 'correccion'
+                                           AND f.fuente_id >= p.comision_id || '/' || p.id || '/' || ${LAST_DELIVERY}))`,
         [now]
       )
       db.run(`UPDATE recordatorios SET estado = 'vencido', cambio_el = ? WHERE estado = 'confirmado' AND vence < ?`, [now, now])
@@ -148,7 +162,7 @@ export class ReminderStore {
     })
   }
 
-  /** Plazos en los mensajes y publicaciones de docentes, las prácticas y el calendario. */
+  /** Plazos en los mensajes y publicaciones de docentes, las prácticas, sus correcciones y el calendario. */
   private candidates(db: Writer): Candidate[] {
     const list: Candidate[] = []
     const fromText = (base: Omit<Candidate, 'plazo'>, texto: string, escrito: string) => {
@@ -186,6 +200,27 @@ export class ReminderStore {
         enlace: `/portafolio/entregas/comision/${p.comision_id}/id/${p.id}`,
         plazo: deadline(p.vencimiento.slice(0, 10), p.vencimiento.slice(11, 16), `Vencimiento en MIeL: ${p.vencimiento}`)
       })
+    }
+
+    // Una corrección puede pedir volver a entregar: el plazo queda enlazado a su práctica.
+    for (const h of db.all<{ comision_id: string; practica_id: string; fecha: string; observaciones: string; nombre: string }>(
+      `SELECT h.comision_id, h.practica_id, h.fecha, h.observaciones, p.nombre
+       FROM practica_historial h JOIN practicas p ON p.comision_id = h.comision_id AND p.id = h.practica_id
+       WHERE h.tipo = 'correccion' AND h.observaciones IS NOT NULL`
+    )) {
+      fromText(
+        {
+          tipo: 'correccion',
+          // Con la fecha al final: se compara con la de la entrega para saber si ya se volvió a entregar.
+          fuenteId: `${h.comision_id}/${h.practica_id}/${h.fecha}`,
+          comisionId: h.comision_id,
+          practicaId: h.practica_id,
+          titulo: h.nombre,
+          enlace: `/portafolio/entregas/comision/${h.comision_id}/id/${h.practica_id}`
+        },
+        h.observaciones,
+        h.fecha
+      )
     }
 
     for (const e of db.all<{ id: number; comision_id: string | null; nombre: string; fecha: string; horario: string }>(

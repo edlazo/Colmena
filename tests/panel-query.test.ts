@@ -98,6 +98,28 @@ describe('por verificar', () => {
     ])
   })
 
+  it('de una corrección trae quién corrigió y cuándo', async () => {
+    await sql(
+      `INSERT INTO practicas (comision_id, id, nombre, unidad, tipo, entrega, correccion, previo, visto_el, cambio_el)
+       VALUES ('1001', '90001', 'CAJA NEGRA', '', 'Obligatoria', '2026-10-03T21:05:40', '2026-10-06T18:30:00', 0, 'x', 'x')`
+    )
+    await sql(
+      `INSERT INTO practica_historial (comision_id, practica_id, tipo, fecha, estado, observaciones, corrector, visto_el)
+       VALUES ('1001', '90001', 'correccion', '2026-10-06T18:30:00', 'A CORREGIR', 'Vuelvan a entregar antes del 24/10.', 'Quiroga, Mariana', 'x')`
+    )
+    await reminder(1, 'CAJA NEGRA', '2026-10-24T23:59', 'por_verificar', { practica: '90001' })
+    await sql(
+      `INSERT INTO recordatorio_fuentes (recordatorio_id, tipo, fuente_id, frase, enlace)
+       VALUES (1, 'correccion', '1001/90001/2026-10-06T18:30:00', 'Vuelvan a entregar antes del 24/10.', '/portafolio/entregas/comision/1001/id/90001')`
+    )
+
+    expect(query.read(null).porVerificar[0]?.fuente).toMatchObject({
+      tipo: 'correccion',
+      autor: 'Quiroga, Mariana',
+      fecha: '2026-10-06T18:30:00'
+    })
+  })
+
   it('uno que ya pasó no se ofrece para confirmar', async () => {
     await reminder(1, 'TP viejo', '2026-10-10T20:00', 'por_verificar')
 
