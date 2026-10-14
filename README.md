@@ -7,8 +7,12 @@ App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://c
 | Comando | Qué hace |
 | --- | --- |
 | `npm install` | Instala dependencias y descarga Electron |
+| `npm run dev:fake` | Abre la app contra un MIeL falso local (no toca el sitio real) |
 | `npm run dev` | Abre la app contra el MIeL real |
+| `npm test` | Tests de la lógica |
 | `npm run build` | Chequeo de tipos y build de producción en `out/` |
+
+El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y guarda sus datos en una carpeta aparte (`… (pruebas)`), sin mezclarse con la cuenta real.
 
 ## Estructura
 
@@ -20,7 +24,7 @@ App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://c
 
 ## Etapa 1: solo lectura
 
-- [ ] Inicio de sesión
+- [x] Inicio de sesión
 - [ ] Base de datos encriptada
 - [ ] Sincronización con horarios
 - [ ] Freno de emergencia

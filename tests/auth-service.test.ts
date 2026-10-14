@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest'
+import { AuthService } from '../src/core/auth/auth-service'
+import { MielClient } from '../src/core/miel/client'
+import type { AuthState } from '../src/shared/auth'
+import { FakeMiel, MemoryCredentialStore } from './fakes'
+
+function setup(saved: { usuario: string; clave: string } | null = null) {
+  const miel = new FakeMiel()
+  const store = new MemoryCredentialStore(saved)
+  const auth = new AuthService(new MielClient(miel), miel, store)
+  const states: AuthState[] = []
+  auth.onChange((s) => states.push(s))
+  return { miel, store, auth, states }
+}
+
+describe('signIn', () => {
+  it('guarda las credenciales y la sesión cuando MIeL acepta', async () => {
+    const { miel, store, auth, states } = setup()
+
+    const state = await auth.signIn('alumno', 'correcta')
+
+    expect(state).toEqual({ status: 'signedIn', usuario: 'alumno' })
+    expect(states.map((s) => s.status)).toEqual(['signingIn', 'signedIn'])
+    expect(store.saved).toEqual({ usuario: 'alumno', clave: 'correcta' })
+    expect(miel.persisted).toBe(1)
+  })
+
+  it('carga la portada antes del formulario y marca "mantener sesión activa"', async () => {
+    const { miel, auth } = setup()
+
+    await auth.signIn('alumno', 'correcta')
+
+    expect(miel.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /', 'POST /principal/event/login/'])
+    expect(miel.logins[0]?.form).toEqual({ usuario: 'alumno', clave: 'correcta', recordar: 'on' })
+  })
+
+  it('no guarda nada cuando MIeL rechaza, y hace un solo intento', async () => {
+    const { miel, store, auth } = setup()
+
+    const state = await auth.signIn('alumno', 'incorrecta')
+
+    expect(state).toEqual({ status: 'rejected', usuario: 'alumno' })
+    expect(store.saved).toBeNull()
+    expect(miel.logins).toHaveLength(1)
+    expect(miel.persisted).toBe(0)
+  })
+
+  it('informa el usuario bloqueado', async () => {
+    const { store, auth } = setup()
+
+    const state = await auth.signIn('bloqueado', 'cualquiera')
+
+    expect(state).toEqual({ status: 'blocked', usuario: 'bloqueado' })
+    expect(store.saved).toBeNull()
+  })
+
+  it('vuelve al formulario con el motivo si no hay conexión', async () => {
+    const { miel, store, auth } = setup()
+    miel.down = true
+
+    const state = await auth.signIn('alumno', 'correcta')
+
+    expect(state).toEqual({ status: 'signedOut', detalle: 'No se pudo conectar con MIeL' })
+    expect(store.saved).toBeNull()
+  })
+
+  it('si la portada no carga, no envía el formulario', async () => {
+    const { miel, store, auth } = setup()
+    miel.pageStatus = 503
+
+    const state = await auth.signIn('alumno', 'correcta')
+
+    expect(state).toEqual({ status: 'signedOut', detalle: 'La portada de MIeL respondió 503' })
+    expect(miel.logins).toHaveLength(0)
+    expect(store.saved).toBeNull()
+  })
+
+  it('no manda dos inicios de sesión a la vez', async () => {
+    const { miel, auth } = setup()
+
+    await Promise.all([auth.signIn('alumno', 'correcta'), auth.signIn('alumno', 'correcta')])
+
+    expect(miel.logins).toHaveLength(1)
+  })
+})
+
+describe('resume', () => {
+  it('sin credenciales guardadas no le pide nada a MIeL', async () => {
+    const { miel, auth } = setup()
+
+    expect(await auth.resume()).toEqual({ status: 'signedOut' })
+    expect(miel.requests).toHaveLength(0)
+  })
+
+  it('al reabrir la app reutiliza la sesión viva: abre la portada y consulta, sin volver a entrar', async () => {
+    const { miel, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.reopenApp()
+
+    const state = await auth.resume()
+
+    expect(state).toEqual({ status: 'signedIn', usuario: 'alumno' })
+    expect(miel.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /', 'GET /principal/event/isLogged/'])
+  })
+
+  it('con la portada ya abierta no la vuelve a cargar', async () => {
+    const { miel, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.requests.length = 0
+
+    await auth.resume()
+
+    expect(miel.requests.map((r) => r.path)).toEqual(['/principal/event/isLogged/'])
+  })
+
+  it('vuelve a entrar una sola vez cuando la sesión venció', async () => {
+    const { miel, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.expire()
+    miel.reopenApp()
+
+    const state = await auth.resume()
+
+    expect(state).toEqual({ status: 'signedIn', usuario: 'alumno' })
+    expect(miel.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /',
+      'GET /principal/event/isLogged/',
+      'POST /principal/event/login/'
+    ])
+  })
+
+  it('si MIeL rechaza las credenciales guardadas, las borra y no reintenta nunca', async () => {
+    const { miel, store, auth } = setup({ usuario: 'alumno', clave: 'vieja' })
+
+    expect(await auth.resume()).toEqual({ status: 'rejected', usuario: 'alumno' })
+    expect(store.saved).toBeNull()
+
+    await auth.resume()
+    await auth.resume()
+    expect(miel.logins).toHaveLength(1)
+  })
+
+  it('sin conexión conserva las credenciales para reintentar después', async () => {
+    const { miel, store, auth } = setup({ usuario: 'alumno', clave: 'correcta' })
+    miel.down = true
+
+    expect(await auth.resume()).toEqual({
+      status: 'offline',
+      usuario: 'alumno',
+      detalle: 'No se pudo conectar con MIeL'
+    })
+    expect(store.saved).not.toBeNull()
+
+    miel.down = false
+    expect(await auth.resume()).toEqual({ status: 'signedIn', usuario: 'alumno' })
+  })
+
+  it('si la portada no carga al reabrir, no consulta ni vuelve a entrar, y conserva las credenciales', async () => {
+    const { miel, store, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.reopenApp()
+    miel.pageStatus = 503
+
+    const state = await auth.resume()
+
+    expect(state).toEqual({ status: 'offline', usuario: 'alumno', detalle: 'La portada de MIeL respondió 503' })
+    expect(miel.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /'])
+    expect(store.saved).not.toBeNull()
+
+    miel.pageStatus = 200
+    expect(await auth.resume()).toEqual({ status: 'signedIn', usuario: 'alumno' })
+  })
+})
+
+describe('signOut', () => {
+  it('borra credenciales y sesión', async () => {
+    const { miel, store, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+
+    expect(await auth.signOut()).toEqual({ status: 'signedOut' })
+    expect(store.saved).toBeNull()
+    expect(await miel.hasCookies()).toBe(false)
+  })
+})

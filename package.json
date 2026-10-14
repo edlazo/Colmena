@@ -8,9 +8,12 @@
   "scripts": {
     "postinstall": "install-electron",
     "dev": "electron-vite dev",
+    "dev:fake": "node scripts/dev-fake.mjs",
+    "fake-miel": "node scripts/fake-miel.mjs",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run"
   },
   "dependencies": {},
   "devDependencies": {
