@@ -1,0 +1,267 @@
+import { all, attr, first, parseHtml, text, type Element, type Root } from './html'
+
+/**
+ * Lectura de las páginas de MIeL. Cada función recibe el HTML de una página y devuelve
+ * sus datos. Si la página no es la esperada lanza un error: es preferible avisar que
+ * guardar datos equivocados.
+ */
+
+/** Las fechas van como `aaaa-mm-dd`, o `aaaa-mm-ddThh:mm:ss` cuando MIeL informa la hora. */
+export interface Comision {
+  id: string
+  nombre: string
+  /** Código de la materia, por ejemplo `3621`. */
+  codigo: string
+  /** Código de la comisión, por ejemplo `01-1300`. */
+  comision: string
+  rol: string
+  /** Contadores de no leídos que muestra la página principal. */
+  sinLeer: { mensajes: number; foro: number }
+}
+
+export interface MensajeResumen {
+  id: string
+  fecha: string
+  remitente: string
+  asunto: string
+  leido: boolean
+  adjunto: boolean
+  /** Mensaje generado por una entrega o una corrección de una práctica. */
+  dePractica: boolean
+}
+
+export interface BandejaDeEntrada {
+  mensajes: MensajeResumen[]
+  /** Cantidad de páginas de la bandeja; `mensajes` trae solo la primera. */
+  paginas: number
+}
+
+export interface TemaForo {
+  id: string
+  titulo: string
+  descripcion: string
+  publico: boolean
+  abierto: boolean
+  mensajes: number
+  ultimoMensaje: string | null
+  sinLeer: number
+}
+
+export interface Practica {
+  /** `0` es el renglón "Otras prácticas", que existe en todas las comisiones. */
+  id: string
+  nombre: string
+  /** Unidad o grupo bajo el que MIeL muestra la práctica. */
+  unidad: string
+  /** `Obligatoria`, `Opcional` o el texto que muestre MIeL. */
+  tipo: string
+  vencimiento: string | null
+  entrega: string | null
+  correccion: string | null
+  estado: string | null
+  nota: string | null
+}
+
+export interface Evento {
+  fecha: string
+  /** Comisión a la que pertenece, o `null` si no corresponde a ninguna de las propias. */
+  comisionId: string | null
+  /** Texto de la columna "Curso/Comisión" tal como lo muestra MIeL. */
+  curso: string
+  nombre: string
+  lugar: string
+  horario: string
+}
+
+/** La página pide iniciar sesión: la sesión venció. */
+export class NotLoggedInError extends Error {
+  constructor() {
+    super('La sesión de MIeL venció')
+    this.name = 'NotLoggedInError'
+  }
+}
+
+/** La página no tiene la forma esperada: MIeL cambió o respondió otra cosa. */
+export class UnexpectedPageError extends Error {
+  constructor(detalle: string) {
+    super(`No se pudo leer la página de MIeL: ${detalle}`)
+    this.name = 'UnexpectedPageError'
+  }
+}
+
+export function parseMainPage(html: string): Comision[] {
+  const doc = openPage(html, 'Materias activas')
+  return all('.materia-bloque', doc).map((block) => {
+    const id = requireId(attr(block, 'data-id'), 'una materia sin número de comisión')
+    // "3621 - Com: 01-1300 - Alumno/a"
+    const detalle = text(first('.materia-descripcion > .w3-small', block)).split(' - ')
+    const comision = detalle.find((part) => part.startsWith('Com:'))
+    if (detalle.length < 3 || comision === undefined) {
+      throw new UnexpectedPageError(`la materia ${id} no tiene código y comisión`)
+    }
+
+    const badge = (section: string): number =>
+      Number(text(first(`a[href*="/${section}/comision/"] .w3-badge`, block))) || 0
+
+    return {
+      id,
+      nombre: text(first('.materia-titulo', block)),
+      codigo: detalle[0] ?? '',
+      comision: comision.slice('Com:'.length).trim(),
+      rol: detalle.at(-1) ?? '',
+      sinLeer: { mensajes: badge('mensajeria/entrada'), foro: badge('forov2/temas') }
+    }
+  })
+}
+
+export function parseInbox(html: string): BandejaDeEntrada {
+  const doc = openPage(html, 'Bandeja de Entrada')
+  const mensajes = dataRows('table.tabla-mensajes', doc).map(({ row, cells }) => {
+    const [fecha, remitente, adjunto] = cells
+    const link = first('a.verMensaje', row)
+    const boton = first('.botonLeido', row)
+    return {
+      id: requireId(idFromHref(link, 'id'), 'un mensaje sin número'),
+      fecha: requireDate(text(fecha ?? null), 'un mensaje'),
+      remitente: text(remitente ?? null),
+      asunto: text(link),
+      leido: boton ? attr(boton, 'data-estado') === '1' : (attr(row, 'class') ?? '').includes('mensaje-leido'),
+      adjunto: adjunto !== undefined && adjunto.children.some((child) => child.type === 'tag'),
+      dePractica: boton !== null && attr(boton, 'data-practica') !== '0'
+    }
+  })
+
+  const paginas = /P[aá]gina \d+ de (\d+)/.exec(text(first('main', doc)))
+  return { mensajes, paginas: paginas ? Number(paginas[1]) : 1 }
+}
+
+export function parseForumTopics(html: string): TemaForo[] {
+  const doc = openPage(html, 'Temas')
+  return all('.foro-tema', doc).map((tema) => {
+    const descripcion = first('.w3-padding-4', tema)
+    const etiqueta = descripcion ? first('.w3-text-indigo', descripcion) : null
+    // "42 mensajes · Último mensaje 13/10/2026 13:17:23"
+    const pie = text(first('.w3-text-grey', tema))
+    const ultimo = /(\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2})/.exec(pie)
+
+    return {
+      id: requireId(idFromHref(first('a', tema), 'tema'), 'un tema del foro sin número'),
+      titulo: text(first('strong', tema)),
+      // La etiqueta "Tema público" va dentro del mismo bloque que la descripción.
+      descripcion: text(descripcion?.children.filter((child) => child !== etiqueta) ?? null),
+      publico: etiqueta !== null,
+      abierto: attr(first('.foro-icono', tema), 'title') === 'Tema abierto',
+      mensajes: Number(/(\d+) mensajes?/.exec(pie)?.[1] ?? 0),
+      ultimoMensaje: ultimo ? parseMielDate(ultimo[1] ?? '') : null,
+      sinLeer: Number(text(first('.badge-icono', tema))) || 0
+    }
+  })
+}
+
+export function parsePracticas(html: string): Practica[] {
+  const doc = openPage(html, 'Prácticas')
+  return dataRows('main table', doc).map(({ cells }) => {
+    if (cells.length < 8) throw new UnexpectedPageError('la tabla de prácticas cambió de columnas')
+    const [practica, tipo, vencimiento, detalle, entrega, correccion, estado, nota] = cells as [
+      Element, Element, Element, Element, Element, Element, Element, Element
+    ]
+    // La primera celda trae la unidad, un salto de línea y el enlace con el nombre.
+    const unidad = text(practica.children.filter((child) => child.type === 'text'))
+    return {
+      id: requireId(idFromHref(first('a', detalle), 'id'), 'una práctica sin número'),
+      nombre: text(first('a', practica)) || unidad,
+      unidad,
+      tipo: text(tipo),
+      vencimiento: dateOrText(vencimiento),
+      entrega: dateOrText(entrega),
+      correccion: dateOrText(correccion),
+      estado: optional(estado),
+      nota: optional(nota)
+    }
+  })
+}
+
+export function parseCalendar(html: string): Evento[] {
+  const doc = openPage(html, 'Eventos')
+  const comisiones = new Map(
+    all('#filtroComision option', doc).map((option) => [text(option), attr(option, 'value') ?? ''])
+  )
+
+  return dataRows('main table', doc).map(({ cells }) => {
+    const [fecha, curso, nombre, lugar, horario] = cells
+    const cursoTexto = text(curso ?? null)
+    const comisionId = comisiones.get(cursoTexto)
+    return {
+      fecha: requireDate(text(fecha ?? null), 'un evento'),
+      // Los valores -1 y 0 del filtro son "todos" y "calendario personal".
+      comisionId: comisionId !== undefined && Number(comisionId) > 0 ? comisionId : null,
+      curso: cursoTexto,
+      nombre: text(nombre ?? null),
+      lugar: text(lugar ?? null),
+      horario: text(horario ?? null)
+    }
+  })
+}
+
+/** Convierte `dd/mm/aaaa` o `dd/mm/aaaa hh:mm[:ss]` al formato de la app. `null` si no es una fecha. */
+export function parseMielDate(value: string): string | null {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(value.trim())
+  if (!match) return null
+  const [, day, month, year, hour, minute, second] = match
+  const date = `${year}-${month}-${day}`
+  return hour === undefined ? date : `${date}T${hour}:${minute}:${second ?? '00'}`
+}
+
+function openPage(html: string, heading: string): Root {
+  const doc = parseHtml(html)
+  if (first('#formLogin', doc)) throw new NotLoggedInError()
+
+  const found = text(first('main h1', doc))
+  if (!plain(found).includes(plain(heading))) {
+    throw new UnexpectedPageError(`se esperaba "${heading}" y llegó "${found.slice(0, 60)}"`)
+  }
+  return doc
+}
+
+/** Filas con datos de las tablas que coinciden con `selector`, sin las de encabezado. */
+function dataRows(selector: string, root: Root): { row: Element; cells: Element[] }[] {
+  return all(`${selector} tr`, root)
+    .map((row) => ({ row, cells: all('td', row) }))
+    .filter(({ cells }) => cells.length > 0)
+}
+
+/** Número que sigue a `/<name>/` en la dirección de un enlace. */
+function idFromHref(link: Element | null, name: string): string | null {
+  return new RegExp(`/${name}/(\\d+)`).exec(attr(link, 'href') ?? '')?.[1] ?? null
+}
+
+function requireId(id: string | null, problem: string): string {
+  if (id === null || !/^\d+$/.test(id)) throw new UnexpectedPageError(`hay ${problem}`)
+  return id
+}
+
+function requireDate(value: string, what: string): string {
+  const date = parseMielDate(value)
+  if (date === null) throw new UnexpectedPageError(`${what} tiene una fecha ilegible: "${value.slice(0, 30)}"`)
+  return date
+}
+
+/** MIeL muestra `---` cuando un dato todavía no existe. */
+function optional(cell: Element): string | null {
+  const value = text(cell)
+  return value === '' || /^-+$/.test(value) ? null : value
+}
+
+/** Fecha en el formato de la app, o el texto tal cual si MIeL lo escribe de otra forma. */
+function dateOrText(cell: Element): string | null {
+  const value = optional(cell)
+  return value === null ? null : (parseMielDate(value) ?? value)
+}
+
+/** Sin acentos ni mayúsculas, para comparar títulos. */
+function plain(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+}

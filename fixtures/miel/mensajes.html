@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>MIeL - Materias Interactivas en L&iacute;nea</title>
+</head>
+<body>
+<!-- Página de prueba: misma estructura que la bandeja de entrada de MIeL, con datos inventados. -->
+<main class="w3-main w3-container">
+    <script>
+        cantidadMensajesPracticasNoLeidos = 0;
+        cantidadMensajesGeneralesNoLeidos = 0;
+    </script>
+    <div class="w3-clear">
+        <h1 class="w3-left">Bandeja de Entrada</h1>
+        <div class="w3-right w3-mobile">
+            <span class="w3-margin-right">
+                P&aacute;gina 1 de 2            </span>
+            <a href="javascript:void(0);" id="botonMarcarMensajesLeidos" class="w3-btn w3-light-grey w3-section w3-mobile w3-hide">
+                <i class="material-icons w3-large w3-text-dark-gray" aria-hidden="true">drafts</i> Marcar todo como le&iacute;do
+            </a>
+            <a href="https://miel.unlam.edu.ar/mensajeria/redactar/comision/1001"
+               class="w3-btn w3-theme w3-section w3-mobile">
+                <i class="material-icons w3-large" aria-hidden="true">mode_edit</i> Redactar
+            </a>
+        </div>
+    </div>
+<div id="divFiltros" class="w3-container w3-margin-bottom w3-light-gray w3-round" style="display: none;">
+    <span onclick="this.parentElement.style.display='none'" class="w3-closebtn">&times;</span>
+    <form id="formFiltrarMensajes" name="formFiltrarMensajes" method="post"
+          action="https://miel.unlam.edu.ar/mensajeria/event/filtrarMensajes/comision/1001">
+        <input type="hidden" id="buzonFiltro" name="buzonFiltro" value="entrada">
+        <select id="filtroUsuario" name="filtroUsuario" class="w3-select w3-border">
+            <option value="0">-- Todos --</option>
+            <option value="501">Docente, Ana</option>            <option value="502">ALUMNO, BRUNO</option>        </select>
+    </form>
+</div>
+    <table class="w3-table w3-bordered w3-hoverable tabla-mensajes">
+        <thead>
+        <tr>
+            <th style="width: 100px;">Fecha</th>
+            <th>Remitente</th>
+            <th style="width: 35px;"></th>
+            <th>Asunto</th>
+            <th style="width: 100px;"></th>
+            <th style="width: 100px;" class="w3-hide-small">Le&iacute;do</th>
+        </tr>
+        </thead>
+                    <tr class="mensaje-leido">
+                <td>28/09/2026</td>
+                <td>Docente, Ana</td>
+                <td class="w3-right-align"></td>
+                <td>
+                    <a class="verMensaje" href="https://miel.unlam.edu.ar/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/70002">
+                        Resultados del examen</a>
+                </td>
+                <td class="w3-right-align">
+                    <a href="javascript:void(0);" class="botonFavorito"
+                       data-id="70002"
+                       data-estado="0"><span title="Guardar en favoritos"><i class="material-icons w3-text-gray icono-td iconoFavorito " aria-hidden="true">star_border</i></span></a>
+                    <a href="javascript:void(0);" class="botonLeido"
+                       data-id="70002"
+                       data-practica="0"
+                       data-estado="1"><span title="Marcar como no le&iacute;do"><i class="material-icons w3-text-gray icono-td" aria-hidden="true">drafts</i></span></a>
+                </td>
+                <td class="w3-hide-small">
+                    <span class="">29/09/2026</span>
+                </td>
+            </tr>
+                    <tr class="mensaje-leido">
+                <td>11/09/2026</td>
+                <td>Docente, Ana</td>
+                <td class="w3-right-align"></td>
+                <td>
+                    <a class="verMensaje" href="https://miel.unlam.edu.ar/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/70001">
+                        Fecha del primer parcial</a>
+                </td>
+                <td class="w3-right-align">
+                    <a href="javascript:void(0);" class="botonFavorito"
+                       data-id="70001"
+                       data-estado="0"><span title="Guardar en favoritos"><i class="material-icons w3-text-gray icono-td iconoFavorito " aria-hidden="true">star_border</i></span></a>
+                    <a href="javascript:void(0);" class="botonLeido"
+                       data-id="70001"
+                       data-practica="0"
+                       data-estado="1"><span title="Marcar como no le&iacute;do"><i class="material-icons w3-text-gray icono-td" aria-hidden="true">drafts</i></span></a>
+                </td>
+                <td class="w3-hide-small">
+                    <span class="">13/09/2026</span>
+                </td>
+            </tr>
+            </table>
+    <form id="formMarcarLeido" name="formMarcarLeido" method="post"
+          action="https://miel.unlam.edu.ar/mensajeria/event/marcarLeido/comision/1001/pag/1">
+        <input type="hidden" id="idMensajeLeido" name="idMensajeLeido" value="" />
+        <input type="hidden" id="estadoLeido" name="estadoLeido" value="" />
+        <input type="hidden" name="buzonActual" value="entrada" />
+    </form>
+<footer class="w3-section w3-padding-16 w3-center">
+    <hr />
+    <span class="w3-opacity">&copy; 2025 UNLaM. Todos los derechos reservados. MIeL Materias Interactivas en L&iacute;nea &reg;</span>
+</footer>
+</main>
+</body>
+</html>

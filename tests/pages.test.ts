@@ -1,0 +1,259 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  NotLoggedInError,
+  parseCalendar,
+  parseForumTopics,
+  parseInbox,
+  parseMainPage,
+  parseMielDate,
+  parsePracticas,
+  UnexpectedPageError
+} from '../src/core/miel/pages'
+
+/** Páginas con la estructura de MIeL y datos inventados. */
+const fixture = (name: string) => readFileSync(join(process.cwd(), 'fixtures', 'miel', `${name}.html`), 'utf8')
+
+const LOGIN = '<html><body><main><h1>Ingresar</h1><form id="formLogin"></form></main></body></html>'
+
+describe('página principal', () => {
+  it('lee las comisiones con sus contadores de no leídos', () => {
+    expect(parseMainPage(fixture('interno'))).toEqual([
+      {
+        id: '1001',
+        nombre: 'Álgebra y Geometría',
+        codigo: '2001',
+        comision: '01-1300',
+        rol: 'Alumno/a',
+        sinLeer: { mensajes: 0, foro: 1 }
+      },
+      {
+        id: '1002',
+        nombre: 'PROGRAMACION INICIAL',
+        codigo: '2002',
+        comision: '04-2300',
+        rol: 'Alumno/a',
+        sinLeer: { mensajes: 4, foro: 12 }
+      },
+      {
+        id: '1003',
+        nombre: 'Introducción a la Ingeniería',
+        codigo: '2003',
+        comision: '05-4300',
+        rol: 'Alumno/a',
+        sinLeer: { mensajes: 0, foro: 0 }
+      },
+      {
+        id: '9001001',
+        nombre: 'Tutorías-DEP',
+        codigo: 'TUTO_DEP',
+        comision: '2026-INGRESO-02',
+        rol: 'Alumno/a',
+        sinLeer: { mensajes: 1, foro: 0 }
+      }
+    ])
+  })
+
+  it('sin materias devuelve una lista vacía', () => {
+    const empty = '<main><h1 class="w3-left">Materias activas</h1><div class="curso-sortable"></div></main>'
+
+    expect(parseMainPage(empty)).toEqual([])
+  })
+})
+
+describe('bandeja de entrada', () => {
+  it('lee los mensajes de la primera página y cuántas páginas hay', () => {
+    expect(parseInbox(fixture('mensajes'))).toEqual({
+      paginas: 2,
+      mensajes: [
+        {
+          id: '70002',
+          fecha: '2026-09-28',
+          remitente: 'Docente, Ana',
+          asunto: 'Resultados del examen',
+          leido: true,
+          adjunto: false,
+          dePractica: false
+        },
+        {
+          id: '70001',
+          fecha: '2026-09-11',
+          remitente: 'Docente, Ana',
+          asunto: 'Fecha del primer parcial',
+          leido: true,
+          adjunto: false,
+          dePractica: false
+        }
+      ]
+    })
+  })
+
+  // Marcado inferido: en la muestra real todos los mensajes estaban leídos y sin adjunto.
+  it('distingue un mensaje sin leer, con adjunto y de una práctica', () => {
+    const html = fixture('mensajes')
+      .replace('data-practica="0"\n                       data-estado="1"', 'data-practica="1"\n                       data-estado="0"')
+      .replace('<td class="w3-right-align"></td>', '<td class="w3-right-align"><i class="material-icons">attach_file</i></td>')
+
+    expect(parseInbox(html).mensajes[0]).toMatchObject({ id: '70002', leido: false, adjunto: true, dePractica: true })
+    expect(parseInbox(html).mensajes[1]).toMatchObject({ id: '70001', leido: true, adjunto: false, dePractica: false })
+  })
+
+  it('una bandeja vacía no es un error', () => {
+    const empty = '<main><h1 class="w3-left">Bandeja de Entrada</h1><p>No hay mensajes.</p></main>'
+
+    expect(parseInbox(empty)).toEqual({ mensajes: [], paginas: 1 })
+  })
+})
+
+describe('temas del foro', () => {
+  it('lee cada tema con su cantidad de mensajes, el último y los no leídos', () => {
+    expect(parseForumTopics(fixture('foro'))).toEqual([
+      {
+        id: '80001',
+        titulo: 'General',
+        descripcion: 'Tema para debates y consultas en general. Comisión 01-1300.',
+        publico: false,
+        abierto: true,
+        mensajes: 0,
+        ultimoMensaje: null,
+        sinLeer: 0
+      },
+      {
+        id: '80002',
+        titulo: 'Clases de consultas',
+        descripcion: 'Espacio de consultas',
+        publico: true,
+        abierto: true,
+        mensajes: 42,
+        ultimoMensaje: '2026-10-13T13:17:23',
+        sinLeer: 1
+      },
+      {
+        id: '80003',
+        titulo: 'TP -Trabajos Prácticos Obligatorios',
+        descripcion: 'Habilitación y cierre de TP',
+        publico: true,
+        abierto: true,
+        mensajes: 1,
+        ultimoMensaje: '2026-09-28T12:58:10',
+        sinLeer: 0
+      }
+    ])
+  })
+})
+
+describe('prácticas', () => {
+  it('lee las prácticas; los datos que todavía no existen quedan vacíos', () => {
+    expect(parsePracticas(fixture('practicas'))).toEqual([
+      {
+        id: '90001',
+        nombre: 'Guía de ejercicios N2',
+        unidad: '2001-Álgebra y Geometría',
+        tipo: 'Obligatoria',
+        vencimiento: null,
+        entrega: null,
+        correccion: null,
+        estado: null,
+        nota: null
+      },
+      {
+        id: '0',
+        nombre: 'Otras prácticas',
+        unidad: 'Otras prácticas',
+        tipo: 'Opcional',
+        vencimiento: null,
+        entrega: null,
+        correccion: null,
+        estado: null,
+        nota: null
+      }
+    ])
+  })
+
+  // Formato inferido: en la muestra real ninguna práctica tenía fechas, estado ni nota.
+  it('lee fechas, estado y nota cuando están cargados', () => {
+    const cells = ['20/10/2026', '18/10/2026 21:05', '25/10/2026', 'Aprobado', '8']
+    let i = 0
+    const html = fixture('practicas').replace(/<td class="w3-cell-middle">---<\/td>/g, (cell) =>
+      i < cells.length ? `<td class="w3-cell-middle">${cells[i++]}</td>` : cell
+    )
+
+    expect(parsePracticas(html)[0]).toMatchObject({
+      vencimiento: '2026-10-20',
+      entrega: '2026-10-18T21:05:00',
+      correccion: '2026-10-25',
+      estado: 'Aprobado',
+      nota: '8'
+    })
+  })
+})
+
+describe('calendario', () => {
+  it('lee los eventos próximos y pasados y los asocia a su comisión', () => {
+    expect(parseCalendar(fixture('calendario'))).toEqual([
+      {
+        fecha: '2026-10-30',
+        comisionId: '1001',
+        curso: 'Álgebra y Geometría (Com: 01-1300)',
+        nombre: 'Primer parcial',
+        lugar: 'Aula 12',
+        horario: '19:00'
+      },
+      {
+        fecha: '2026-10-02',
+        comisionId: '1002',
+        curso: 'PROGRAMACION INICIAL (Com: 04-2300)',
+        nombre: 'Recuerde completar encuesta "Aula invertida"',
+        lugar: '',
+        horario: ''
+      }
+    ])
+  })
+
+  it('un evento del calendario personal no pertenece a ninguna comisión', () => {
+    const html = fixture('calendario').replace('<td>PROGRAMACION INICIAL (Com: 04-2300)</td>', '<td>Calendario personal</td>')
+
+    expect(parseCalendar(html)[1]).toMatchObject({ comisionId: null, curso: 'Calendario personal' })
+  })
+
+  it('sin eventos devuelve una lista vacía', () => {
+    const empty = '<main><h1>Eventos</h1><h3>Eventos pr&oacute;ximos</h3><p>No hay pr&oacute;ximos eventos programados.</p></main>'
+
+    expect(parseCalendar(empty)).toEqual([])
+  })
+})
+
+describe('páginas inesperadas', () => {
+  const parsers = { parseMainPage, parseInbox, parseForumTopics, parsePracticas, parseCalendar }
+
+  it.each(Object.entries(parsers))('%s avisa que la sesión venció si llega la página de ingreso', (_name, parser) => {
+    expect(() => parser(LOGIN)).toThrow(NotLoggedInError)
+  })
+
+  it.each(Object.entries(parsers))('%s avisa si llega otra página', (_name, parser) => {
+    expect(() => parser('<main><h1>Sitio en mantenimiento</h1></main>')).toThrow(UnexpectedPageError)
+    expect(() => parser('')).toThrow(UnexpectedPageError)
+  })
+
+  it('no confunde una página con otra', () => {
+    expect(() => parseInbox(fixture('interno'))).toThrow(UnexpectedPageError)
+    expect(() => parseMainPage(fixture('foro'))).toThrow(UnexpectedPageError)
+  })
+
+  it('avisa si a una materia le falta el número de comisión', () => {
+    const html = fixture('interno').replace('data-id="1002"', 'data-id=""')
+
+    expect(() => parseMainPage(html)).toThrow(UnexpectedPageError)
+  })
+})
+
+describe('parseMielDate', () => {
+  it('convierte las fechas de MIeL', () => {
+    expect(parseMielDate('02/10/2026')).toBe('2026-10-02')
+    expect(parseMielDate('13/10/2026 13:17:23')).toBe('2026-10-13T13:17:23')
+    expect(parseMielDate('13/10/2026 13:17')).toBe('2026-10-13T13:17:00')
+    expect(parseMielDate('---')).toBeNull()
+    expect(parseMielDate('mañana')).toBeNull()
+  })
+})
