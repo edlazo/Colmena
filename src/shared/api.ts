@@ -1,4 +1,5 @@
 import type { AuthState } from './auth'
+import type { BrakeState } from './brake'
 import type { SyncState } from './sync'
 
 /** Lo único que la interfaz puede pedirle a la lógica. Se expone como `window.app`. */
@@ -18,6 +19,14 @@ export interface AppApi {
     now(): Promise<SyncState>
     onChange(listener: (state: SyncState) => void): () => void
   }
+  brake: {
+    getState(): Promise<BrakeState>
+    /** "Detener todo": corta las peticiones en curso y no deja salir ninguna más. */
+    stop(): Promise<BrakeState>
+    /** "Reanudar": vuelve a dejar salir peticiones. */
+    resume(): Promise<BrakeState>
+    onChange(listener: (state: BrakeState) => void): () => void
+  }
 }
 
 export const IpcChannel = {
@@ -28,5 +37,9 @@ export const IpcChannel = {
   authChanged: 'auth:changed',
   syncGetState: 'sync:getState',
   syncNow: 'sync:now',
-  syncChanged: 'sync:changed'
+  syncChanged: 'sync:changed',
+  brakeGetState: 'brake:getState',
+  brakeStop: 'brake:stop',
+  brakeResume: 'brake:resume',
+  brakeChanged: 'brake:changed'
 } as const

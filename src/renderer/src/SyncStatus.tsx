@@ -1,3 +1,5 @@
+import { brakeView } from './brakeView'
+import { useBrakeState } from './useBrakeState'
 import { useSyncState } from './useSyncState'
 
 // Horas de 0 a 23, como las escribe MIeL.
@@ -14,11 +16,19 @@ function when(iso: string): string {
 
 export function SyncStatus() {
   const sync = useSyncState()
+  const brake = useBrakeState()
   if (sync === null || sync.status === 'stopped') return null
 
   const running = sync.status === 'running'
-  const next =
-    sync.status === 'running' ? 'sincronizando ahora…' : sync.status === 'manualOnly' ? 'solo con el botón' : when(sync.nextAt)
+  // Con el freno activado no sale ninguna vuelta; el motivo completo está en el aviso de arriba.
+  const { braked, canStop, reason } = brakeView(brake)
+  const next = running
+    ? 'sincronizando ahora…'
+    : braked
+      ? 'frenada'
+      : sync.status === 'manualOnly'
+        ? 'solo con el botón'
+        : when(sync.nextAt)
 
   return (
     <div className="sync">
@@ -29,15 +39,28 @@ export function SyncStatus() {
         <dd>{next}</dd>
       </dl>
 
-      {!running && sync.lastError && (
+      {!running && !braked && sync.lastError && (
         <p className="notice notice-error" role="alert">
           El último intento falló: {sync.lastError}
         </p>
       )}
 
-      <button type="button" className="secondary" disabled={running} onClick={() => void window.app.sync.now()}>
-        {running ? 'Sincronizando…' : 'Actualizar ahora'}
-      </button>
+      <div className="actions">
+        <button
+          type="button"
+          className="secondary"
+          disabled={running || braked}
+          onClick={() => void window.app.sync.now()}
+        >
+          {running ? 'Sincronizando…' : 'Actualizar ahora'}
+        </button>
+        {canStop && (
+          <button type="button" className="secondary danger" onClick={() => void window.app.brake.stop()}>
+            Detener todo
+          </button>
+        )}
+      </div>
+      {reason && <p className="hint">{reason}</p>}
 
       {sync.status === 'manualOnly' && (
         <p className="hint">

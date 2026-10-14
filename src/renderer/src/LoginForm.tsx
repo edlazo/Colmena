@@ -72,7 +72,9 @@ export function LoginForm({ auth }: { auth: LoginState }) {
 function mensaje(auth: LoginState): string | null {
   switch (auth.status) {
     case 'rejected':
-      return 'MIeL rechazó el usuario o la contraseña. Revisá los datos antes de volver a intentar: varios intentos fallidos pueden bloquear tu cuenta.'
+      return auth.manual
+        ? 'MIeL rechazó el usuario o la contraseña. Revisá los datos antes de volver a intentar: varios intentos fallidos pueden bloquear tu cuenta.'
+        : 'MIeL rechazó la contraseña guardada. Si la cambiaste en MIeL, escribila de nuevo.'
     case 'blocked':
       return 'MIeL informa que tu usuario está bloqueado. Tenés que resolverlo en MIeL antes de volver a entrar.'
     case 'signedOut':

@@ -201,3 +201,39 @@ button:disabled {
   margin: 0;
   text-align: right;
 }
+
+button.danger {
+  color: var(--error-text);
+}
+
+.brake {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px;
+  background: var(--error-bg);
+  color: var(--error-text);
+  border: 1px solid var(--error-text);
+  border-radius: 12px;
+}
+
+.brake p {
+  margin: 0;
+}
+
+.brake .hint {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.brake button {
+  align-self: flex-start;
+}
+
+.brake-wait {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--warn);
+}
