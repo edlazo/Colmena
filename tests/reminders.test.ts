@@ -121,6 +121,18 @@ describe('detectados en MIeL', () => {
 
     expect(reminders()).toMatchObject([{ titulo: 'Primer parcial', vence: '2026-10-30T19:00', estado: 'por_verificar' }])
   })
+
+  it('un evento que no es una entrega ni un examen (una clase, un feriado) no crea recordatorio', async () => {
+    await sql(
+      `INSERT INTO eventos (comision_id, fecha, curso, nombre, lugar, horario, previo, visto_el)
+       VALUES ('1001', '2026-10-20', 'Álgebra', 'Clase de consulta', 'Aula 3', '18:00', 1, '2026-10-01'),
+              (NULL, '2026-10-12', 'Calendario personal', 'Feriado', '', '', 1, '2026-10-01')`
+    )
+
+    await store.refresh()
+
+    expect(reminders()).toEqual([])
+  })
 })
 
 describe('prórrogas', () => {

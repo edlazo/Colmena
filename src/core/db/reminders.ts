@@ -1,5 +1,5 @@
 import { isTeacher } from '../miel/pages'
-import { findDeadlines, type FoundDeadline } from '../reminders/dates'
+import { findDeadlines, mentionsDeadline, type FoundDeadline } from '../reminders/dates'
 import type { AppDatabase, Writer } from './database'
 
 export type ReminderState = 'por_verificar' | 'confirmado' | 'entregado' | 'descartado' | 'vencido'
@@ -191,6 +191,8 @@ export class ReminderStore {
     for (const e of db.all<{ id: number; comision_id: string | null; nombre: string; fecha: string; horario: string }>(
       'SELECT id, comision_id, nombre, fecha, horario FROM eventos'
     )) {
+      // El calendario también tiene clases, consultas y feriados: solo cuentan entregas y exámenes.
+      if (!mentionsDeadline(e.nombre)) continue
       list.push({
         tipo: 'evento',
         fuenteId: String(e.id),

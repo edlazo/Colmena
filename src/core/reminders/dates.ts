@@ -20,6 +20,11 @@ export interface FoundDeadline {
 const DEADLINE = /entreg|vence|vencimiento|fecha l[ií]mite|plazo|hasta el|parcial|recuperatorio|examen|evaluaci[oó]n|final\b|cierre|\btps?\b|trabajo pr[aá]ctico/i
 const POSTPONE = /pr[oó]rroga|se extiende|se posterga|posterga|pasa (?:al|para el)|se corre|nueva fecha|se reprograma/i
 
+/** ¿El texto habla de una entrega o un examen? Sirve también para los nombres de los eventos. */
+export function mentionsDeadline(text: string): boolean {
+  return DEADLINE.test(text)
+}
+
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 const DATE = new RegExp(String.raw`\b(\d{1,2})(?:\/(\d{1,2})(?:\/(\d{2}|\d{4}))?|\s+de\s+(${MONTHS.join('|')}|setiembre)(?:\s+de\s+(\d{4}))?)\b`, 'gi')
 const TIME = /\b(\d{1,2})(?:[:.](\d{2})\s*(?:hs?\.?|horas)?|\s*(?:hs?\.?|horas))(?![\d/])/i
