@@ -6,6 +6,7 @@ import { BrakedSession } from '../core/brake/braked-session'
 import { DatabaseAccountData } from '../core/db/account-data'
 import type { AppDatabase } from '../core/db/database'
 import { MielStore } from '../core/db/miel-store'
+import { ReminderStore } from '../core/db/reminders'
 import { DatabaseRequestLog } from '../core/db/request-log'
 import { DatabaseSyncHistory } from '../core/db/sync-history'
 import { MielClient } from '../core/miel/client'
@@ -182,6 +183,7 @@ if (!app.requestSingleInstanceLock()) {
       const client = new MielClient(session)
       const auth = new AuthService(client, session, credentials, new DatabaseAccountData(database))
 
+      const reminders = new ReminderStore(database)
       const round = new SyncRound({
         pages: client,
         store: new MielStore(database),
@@ -204,6 +206,8 @@ if (!app.requestSingleInstanceLock()) {
           } finally {
             await brake.endRound()
             await requestLog.flush()
+            // También si falló alguna sección: lo que sí se leyó ya puede traer plazos.
+            if (!signal.aborted) await reminders.refresh()
           }
         }
       })
