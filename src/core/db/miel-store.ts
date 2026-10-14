@@ -1,0 +1,242 @@
+import type { Comision, Evento, MensajeResumen, Practica, TemaForo } from '../miel/pages'
+import type { SyncStore, StoredComision } from '../sync/round'
+import { SettingKey, type AppDatabase, type Writer } from './database'
+
+type ComisionRow = {
+  id: string
+  nombre: string
+  codigo: string
+  comision: string
+  rol: string
+  seguida: number
+  mensajes_sin_leer: number | null
+  foro_sin_leer: number | null
+  practicas_leidas_el: string | null
+}
+
+/** Guarda en la base de datos lo que se lee de MIeL. */
+export class MielStore implements SyncStore {
+  private readonly db: AppDatabase
+  private readonly now: () => Date
+
+  constructor(db: AppDatabase, now: () => Date = () => new Date()) {
+    this.db = db
+    this.now = now
+  }
+
+  comisiones(): StoredComision[] {
+    return this.db.all<ComisionRow>('SELECT * FROM comisiones ORDER BY orden').map((row) => ({
+      id: row.id,
+      nombre: row.nombre,
+      codigo: row.codigo,
+      comision: row.comision,
+      rol: row.rol,
+      seguida: row.seguida === 1,
+      mensajesSinLeer: row.mensajes_sin_leer,
+      foroSinLeer: row.foro_sin_leer,
+      practicasLeidasEl: row.practicas_leidas_el
+    }))
+  }
+
+  /**
+   * Deja la lista de comisiones igual a la de MIeL: agrega las nuevas y borra, con todos
+   * sus datos, las que ya no están. Devuelve los números de las que agregó.
+   */
+  saveComisiones(list: Comision[]): Promise<string[]> {
+    return this.db.write((db) => {
+      const known = new Set(db.all<{ id: string }>('SELECT id FROM comisiones').map((row) => row.id))
+      const added: string[] = []
+
+      list.forEach((c, orden) => {
+        if (known.has(c.id)) {
+          db.run('UPDATE comisiones SET nombre = ?, codigo = ?, comision = ?, rol = ?, orden = ? WHERE id = ?', [
+            c.nombre, c.codigo, c.comision, c.rol, orden, c.id
+          ])
+        } else {
+          db.run(
+            'INSERT INTO comisiones (id, nombre, codigo, comision, rol, orden, seguida) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [c.id, c.nombre, c.codigo, c.comision, c.rol, orden, isCareerSubject(c) ? 1 : 0]
+          )
+          added.push(c.id)
+        }
+        known.delete(c.id)
+      })
+
+      // Una lista vacía puede ser un problema pasajero de MIeL: no alcanza para borrar todo.
+      if (list.length > 0) {
+        for (const id of known) db.run('DELETE FROM comisiones WHERE id = ?', [id])
+      }
+      return added
+    })
+  }
+
+  /** Guarda la bandeja de una comisión. Devuelve cuántos mensajes son novedad. */
+  saveInbox(comisionId: string, mensajes: MensajeResumen[], sinLeer: number): Promise<number> {
+    return this.db.write((db) => {
+      const first = this.isFirstRead(db, comisionId, 'mensajes_sin_leer')
+      let news = 0
+      for (const m of mensajes) {
+        if (db.get('SELECT 1 FROM mensajes WHERE id = ?', [m.id])) {
+          db.run('UPDATE mensajes SET leido = ? WHERE id = ?', [flag(m.leido), m.id])
+          continue
+        }
+        db.run(
+          `INSERT INTO mensajes (id, comision_id, fecha, remitente, asunto, leido, adjunto, de_practica, previo, visto_el)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [m.id, comisionId, m.fecha, m.remitente, m.asunto, flag(m.leido), flag(m.adjunto), flag(m.dePractica), flag(first), this.stamp()]
+        )
+        if (!first) news++
+      }
+      db.run('UPDATE comisiones SET mensajes_sin_leer = ? WHERE id = ?', [sinLeer, comisionId])
+      return news
+    })
+  }
+
+  /** Guarda los temas del foro de una comisión. Devuelve cuántos son nuevos o tienen mensajes nuevos. */
+  saveTopics(comisionId: string, temas: TemaForo[], sinLeer: number): Promise<number> {
+    return this.db.write((db) => {
+      const first = this.isFirstRead(db, comisionId, 'foro_sin_leer')
+      let news = 0
+      for (const t of temas) {
+        const saved = db.get<{ mensajes: number; ultimo_mensaje: string | null }>(
+          'SELECT mensajes, ultimo_mensaje FROM foro_temas WHERE id = ?',
+          [t.id]
+        )
+        if (!saved) {
+          db.run(
+            `INSERT INTO foro_temas (id, comision_id, titulo, descripcion, publico, abierto, mensajes, ultimo_mensaje, sin_leer, previo, visto_el, cambio_el)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [t.id, comisionId, t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(first), this.stamp(), this.stamp()]
+          )
+          if (!first) news++
+          continue
+        }
+
+        const changed = saved.mensajes !== t.mensajes || saved.ultimo_mensaje !== t.ultimoMensaje
+        db.run(
+          `UPDATE foro_temas SET titulo = ?, descripcion = ?, publico = ?, abierto = ?, mensajes = ?, ultimo_mensaje = ?, sin_leer = ?,
+             cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END
+           WHERE id = ?`,
+          [t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(changed), this.stamp(), t.id]
+        )
+        if (changed) news++
+      }
+      db.run('UPDATE comisiones SET foro_sin_leer = ? WHERE id = ?', [sinLeer, comisionId])
+      return news
+    })
+  }
+
+  /** Guarda las prácticas de una comisión. Devuelve cuántas son nuevas o cambiaron de fechas, estado o nota. */
+  savePracticas(comisionId: string, practicas: Practica[]): Promise<number> {
+    return this.db.write((db) => {
+      const first = this.isFirstRead(db, comisionId, 'practicas_leidas_el')
+      let news = 0
+      for (const p of practicas) {
+        const saved = db.get<Record<(typeof PRACTICA_STATE)[number], string | null>>(
+          `SELECT ${PRACTICA_STATE.join(', ')} FROM practicas WHERE comision_id = ? AND id = ?`,
+          [comisionId, p.id]
+        )
+        if (!saved) {
+          db.run(
+            `INSERT INTO practicas (comision_id, id, nombre, unidad, tipo, vencimiento, entrega, correccion, estado, nota, previo, visto_el, cambio_el)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [comisionId, p.id, p.nombre, p.unidad, p.tipo, p.vencimiento, p.entrega, p.correccion, p.estado, p.nota, flag(first), this.stamp(), this.stamp()]
+          )
+          if (!first) news++
+          continue
+        }
+
+        const changed = PRACTICA_STATE.some((field) => saved[field] !== p[field])
+        db.run(
+          `UPDATE practicas SET nombre = ?, unidad = ?, tipo = ?, vencimiento = ?, entrega = ?, correccion = ?, estado = ?, nota = ?,
+             cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END
+           WHERE comision_id = ? AND id = ?`,
+          [p.nombre, p.unidad, p.tipo, p.vencimiento, p.entrega, p.correccion, p.estado, p.nota, flag(changed), this.stamp(), comisionId, p.id]
+        )
+        if (changed) news++
+      }
+      db.run('UPDATE comisiones SET practicas_leidas_el = ? WHERE id = ?', [this.stamp(), comisionId])
+      return news
+    })
+  }
+
+  /**
+   * Guarda los eventos de las comisiones seguidas y los del calendario personal, y borra los
+   * que ya no aparecen: un evento que cambió de fecha o se canceló no queda repetido.
+   * Devuelve cuántos son novedad.
+   */
+  saveEvents(eventos: Evento[]): Promise<number> {
+    return this.db.write((db) => {
+      const first = this.db.setting(SettingKey.calendarReadAt) === null
+      const followed = new Set(
+        db.all<{ id: string }>('SELECT id FROM comisiones WHERE seguida = 1').map((row) => row.id)
+      )
+      const kept = new Set<number>()
+      let news = 0
+      for (const e of eventos) {
+        if (e.comisionId !== null && !followed.has(e.comisionId)) continue
+        const saved = db.get<{ id: number }>('SELECT id FROM eventos WHERE fecha = ? AND curso = ? AND nombre = ?', [
+          e.fecha, e.curso, e.nombre
+        ])
+        if (saved) {
+          db.run('UPDATE eventos SET lugar = ?, horario = ? WHERE id = ?', [e.lugar, e.horario, saved.id])
+          kept.add(saved.id)
+          continue
+        }
+        db.run(
+          `INSERT INTO eventos (comision_id, fecha, curso, nombre, lugar, horario, previo, visto_el)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [e.comisionId, e.fecha, e.curso, e.nombre, e.lugar, e.horario, flag(first), this.stamp()]
+        )
+        kept.add(Number(db.get<{ id: number }>('SELECT last_insert_rowid() AS id')?.id))
+        if (!first) news++
+      }
+      for (const { id } of db.all<{ id: number }>('SELECT id FROM eventos')) {
+        if (!kept.has(id)) db.run('DELETE FROM eventos WHERE id = ?', [id])
+      }
+      setSetting(db, SettingKey.calendarReadAt, this.stamp())
+      return news
+    })
+  }
+
+  lastFullCheckAt(): Date | null {
+    const saved = this.db.setting(SettingKey.lastFullCheckAt)
+    if (saved === null) return null
+    const date = new Date(saved)
+    // Una fecha ilegible equivale a no haber revisado nunca: se hace la revisión completa.
+    return Number.isNaN(date.getTime()) ? null : date
+  }
+
+  async recordFullCheck(at: Date): Promise<void> {
+    await this.db.write((db) => setSetting(db, SettingKey.lastFullCheckAt, at.toISOString()))
+  }
+
+  /** ¿Es la primera vez que se lee esta sección de la comisión? Lo que haya no cuenta como novedad. */
+  private isFirstRead(db: Writer, comisionId: string, column: keyof ComisionRow): boolean {
+    const row = db.get<ComisionRow>('SELECT * FROM comisiones WHERE id = ?', [comisionId])
+    if (!row) throw new Error(`La comisión ${comisionId} no está guardada`)
+    return row[column] === null
+  }
+
+  private stamp(): string {
+    return this.now().toISOString()
+  }
+}
+
+const PRACTICA_STATE = ['vencimiento', 'entrega', 'correccion', 'estado', 'nota'] as const
+
+/**
+ * Las materias de la carrera tienen un código numérico. Las que no, como Tutorías,
+ * quedan sin seguir hasta que el usuario las active.
+ */
+function isCareerSubject(comision: Comision): boolean {
+  return /^\d+$/.test(comision.codigo)
+}
+
+function setSetting(db: Writer, key: string, value: string): void {
+  db.run('INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?, ?)', [key, value])
+}
+
+function flag(value: boolean): number {
+  return value ? 1 : 0
+}

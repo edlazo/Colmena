@@ -32,7 +32,11 @@ export const SettingKey = {
   /** Usuario de MIeL al que pertenecen los datos. */
   owner: 'usuario',
   /** Momento en que terminó la última vuelta de sincronización. */
-  lastRoundAt: 'ultima_vuelta'
+  lastRoundAt: 'ultima_vuelta',
+  /** Última vez que se revisaron las prácticas y el calendario, que no tienen contador. */
+  lastFullCheckAt: 'ultima_revision_completa',
+  /** Primera lectura del calendario; antes de eso todos los eventos cuentan como previos. */
+  calendarReadAt: 'calendario_leido_el'
 } as const
 
 let sqlJs: Promise<SqlJsStatic> | null = null

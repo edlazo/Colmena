@@ -179,14 +179,14 @@ describe('datos de la cuenta', () => {
     return { db, data: new DatabaseAccountData(db) }
   }
 
-  it('la primera cuenta se queda con la base sin borrar nada', async () => {
+  it('una base sin dueño se vacía antes de quedar a nombre de la primera cuenta', async () => {
     const { db, data } = await account()
-    await db.write((tx) => tx.run('INSERT INTO ajustes VALUES (?, ?)', ['nota', 'mía']))
+    await db.write((tx) => tx.run('INSERT INTO ajustes VALUES (?, ?)', ['nota', 'sin dueño']))
 
     await data.claim('alumno')
 
     expect(db.setting(SettingKey.owner)).toBe('alumno')
-    expect(db.setting('nota')).toBe('mía')
+    expect(db.setting('nota')).toBeNull()
   })
 
   it('la misma cuenta conserva sus datos, sin importar mayúsculas', async () => {

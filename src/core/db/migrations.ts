@@ -7,5 +7,83 @@ export const MIGRATIONS: readonly string[] = [
   `CREATE TABLE ajustes (
      clave TEXT PRIMARY KEY NOT NULL,
      valor TEXT NOT NULL
+   ) STRICT;`,
+
+  // 2: lo que se lee de MIeL. `previo` marca lo que ya estaba la primera vez que se leyó
+  // cada sección: no es una novedad. `cambio_el` es la última vez que cambió su contenido.
+  `CREATE TABLE comisiones (
+     id TEXT PRIMARY KEY NOT NULL,
+     nombre TEXT NOT NULL,
+     codigo TEXT NOT NULL,
+     comision TEXT NOT NULL,
+     rol TEXT NOT NULL,
+     orden INTEGER NOT NULL,
+     seguida INTEGER NOT NULL,
+     -- Contadores de la página principal la última vez que se leyó cada sección; NULL = nunca.
+     mensajes_sin_leer INTEGER,
+     foro_sin_leer INTEGER,
+     practicas_leidas_el TEXT
+   ) STRICT;
+
+   CREATE TABLE mensajes (
+     id TEXT PRIMARY KEY NOT NULL,
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     fecha TEXT NOT NULL,
+     remitente TEXT NOT NULL,
+     asunto TEXT NOT NULL,
+     leido INTEGER NOT NULL,
+     adjunto INTEGER NOT NULL,
+     de_practica INTEGER NOT NULL,
+     previo INTEGER NOT NULL,
+     visto_el TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX mensajes_por_comision ON mensajes (comision_id, fecha);
+
+   CREATE TABLE foro_temas (
+     id TEXT PRIMARY KEY NOT NULL,
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     titulo TEXT NOT NULL,
+     descripcion TEXT NOT NULL,
+     publico INTEGER NOT NULL,
+     abierto INTEGER NOT NULL,
+     mensajes INTEGER NOT NULL,
+     ultimo_mensaje TEXT,
+     sin_leer INTEGER NOT NULL,
+     previo INTEGER NOT NULL,
+     visto_el TEXT NOT NULL,
+     cambio_el TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX foro_temas_por_comision ON foro_temas (comision_id);
+
+   CREATE TABLE practicas (
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     -- El 0 es "Otras prácticas" y se repite en todas las comisiones.
+     id TEXT NOT NULL,
+     nombre TEXT NOT NULL,
+     unidad TEXT NOT NULL,
+     tipo TEXT NOT NULL,
+     vencimiento TEXT,
+     entrega TEXT,
+     correccion TEXT,
+     estado TEXT,
+     nota TEXT,
+     previo INTEGER NOT NULL,
+     visto_el TEXT NOT NULL,
+     cambio_el TEXT NOT NULL,
+     PRIMARY KEY (comision_id, id)
+   ) STRICT;
+
+   CREATE TABLE eventos (
+     id INTEGER PRIMARY KEY,
+     comision_id TEXT REFERENCES comisiones (id) ON DELETE CASCADE,
+     fecha TEXT NOT NULL,
+     curso TEXT NOT NULL,
+     nombre TEXT NOT NULL,
+     lugar TEXT NOT NULL,
+     horario TEXT NOT NULL,
+     previo INTEGER NOT NULL,
+     visto_el TEXT NOT NULL,
+     -- MIeL no les pone número: un evento se reconoce por estos tres datos.
+     UNIQUE (fecha, curso, nombre)
    ) STRICT;`
 ]

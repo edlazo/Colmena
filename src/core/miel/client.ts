@@ -1,3 +1,16 @@
+import type { MielPages } from '../sync/round'
+import {
+  parseCalendar,
+  parseForumTopics,
+  parseInbox,
+  parseMainPage,
+  parsePracticas,
+  type BandejaDeEntrada,
+  type Comision,
+  type Evento,
+  type Practica,
+  type TemaForo
+} from './pages'
 import { MielError, type MielSession } from './session'
 
 export type LoginResult = 'ok' | 'rejected' | 'blocked'
@@ -5,10 +18,15 @@ export type LoginResult = 'ok' | 'rejected' | 'blocked'
 const Paths = {
   home: '/',
   login: '/principal/event/login/',
-  isLogged: '/principal/event/isLogged/'
+  isLogged: '/principal/event/isLogged/',
+  mainPage: '/principal/interno/',
+  inbox: (comisionId: string) => `/mensajeria/entrada/comision/${comisionId}`,
+  forumTopics: (comisionId: string) => `/forov2/temas/comision/${comisionId}`,
+  practicas: (comisionId: string) => `/portafolio/practicas/comision/${comisionId}`,
+  calendar: '/calendario/calendario/'
 } as const
 
-export class MielClient {
+export class MielClient implements MielPages {
   private readonly session: MielSession
 
   constructor(session: MielSession) {
@@ -61,6 +79,37 @@ export class MielClient {
     if (body === '1') return true
     if (body === '0') return false
     throw new MielError('unexpected', 'La consulta de sesión devolvió algo inesperado')
+  }
+
+  /** Página principal: las comisiones del usuario con sus contadores de no leídos. */
+  async mainPage(): Promise<Comision[]> {
+    return parseMainPage(await this.open(Paths.mainPage))
+  }
+
+  /** Primera página de la bandeja de entrada. Listarla no marca ningún mensaje como leído. */
+  async inbox(comisionId: string): Promise<BandejaDeEntrada> {
+    return parseInbox(await this.open(Paths.inbox(comisionId)))
+  }
+
+  async forumTopics(comisionId: string): Promise<TemaForo[]> {
+    return parseForumTopics(await this.open(Paths.forumTopics(comisionId)))
+  }
+
+  async practicas(comisionId: string): Promise<Practica[]> {
+    return parsePracticas(await this.open(Paths.practicas(comisionId)))
+  }
+
+  async calendar(): Promise<Evento[]> {
+    return parseCalendar(await this.open(Paths.calendar))
+  }
+
+  /** Navega a una página de MIeL y devuelve su HTML. */
+  private async open(path: string): Promise<string> {
+    const res = await this.session.request({ method: 'GET', path })
+    if (res.status !== 200) {
+      throw new MielError('unexpected', `MIeL respondió ${res.status} al abrir ${path}`)
+    }
+    return res.body
   }
 
   /**
