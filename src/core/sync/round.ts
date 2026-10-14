@@ -20,13 +20,13 @@ import {
  * Las prácticas y el calendario no tienen contador: se revisan unas pocas veces por día.
  */
 
-/** Páginas de MIeL que lee una vuelta. Lo cumple `MielClient`. */
+/** Páginas de MIeL que lee una vuelta. Lo cumple `MielClient`. Con la señal cortada, el pedido se cancela. */
 export interface MielPages {
-  mainPage(): Promise<Comision[]>
-  inbox(comisionId: string): Promise<BandejaDeEntrada>
-  forumTopics(comisionId: string): Promise<TemaForo[]>
-  practicas(comisionId: string): Promise<Practica[]>
-  calendar(): Promise<Evento[]>
+  mainPage(signal?: AbortSignal): Promise<Comision[]>
+  inbox(comisionId: string, signal?: AbortSignal): Promise<BandejaDeEntrada>
+  forumTopics(comisionId: string, signal?: AbortSignal): Promise<TemaForo[]>
+  practicas(comisionId: string, signal?: AbortSignal): Promise<Practica[]>
+  calendar(signal?: AbortSignal): Promise<Evento[]>
 }
 
 export interface StoredComision {
@@ -99,8 +99,8 @@ export class IncompleteRoundError extends Error {
   readonly summary: RoundSummary
 
   constructor(fallidas: string[], summary: RoundSummary) {
-    const cuantas = fallidas.length === 1 ? 'una sección' : `${fallidas.length} secciones`
-    super(`No se pudieron leer ${cuantas}: ${fallidas.join('; ')}`)
+    const cuantas = fallidas.length === 1 ? 'No se pudo leer una sección' : `No se pudieron leer ${fallidas.length} secciones`
+    super(`${cuantas}: ${fallidas.join('; ')}`)
     this.name = 'IncompleteRoundError'
     this.fallidas = fallidas
     this.summary = summary
@@ -129,7 +129,7 @@ export class SyncRound {
    * `IncompleteRoundError` con las que no se pudieron leer.
    */
   async run(signal: AbortSignal): Promise<RoundSummary> {
-    const listed = await this.readMainPage()
+    const listed = await this.readMainPage(signal)
     // Si se cerró la sesión mientras la página venía en camino, no se guarda nada: la base
     // ya puede estar vacía y lista para otra cuenta. Lo mismo vale antes de cada guardado.
     signal.throwIfAborted()
@@ -157,7 +157,7 @@ export class SyncRound {
         steps.push(
           step(
             `mensajes de ${comision.nombre}`,
-            () => this.pages.inbox(comision.id),
+            () => this.pages.inbox(comision.id, signal),
             ({ mensajes }) => this.store.saveInbox(comision.id, mensajes, sinLeer.mensajes)
           )
         )
@@ -166,7 +166,7 @@ export class SyncRound {
         steps.push(
           step(
             `foro de ${comision.nombre}`,
-            () => this.pages.forumTopics(comision.id),
+            () => this.pages.forumTopics(comision.id, signal),
             (temas) => this.store.saveTopics(comision.id, temas, sinLeer.foro)
           )
         )
@@ -175,7 +175,7 @@ export class SyncRound {
         steps.push(
           step(
             `prácticas de ${comision.nombre}`,
-            () => this.pages.practicas(comision.id),
+            () => this.pages.practicas(comision.id, signal),
             (practicas) => this.store.savePracticas(comision.id, practicas)
           )
         )
@@ -185,7 +185,7 @@ export class SyncRound {
       steps.push(
         step(
           'calendario',
-          () => this.pages.calendar(),
+          () => this.pages.calendar(signal),
           (eventos) => this.store.saveEvents(eventos)
         )
       )
@@ -219,13 +219,14 @@ export class SyncRound {
    * La sesión de MIeL vence sola de un día para el otro. Si la página principal no llega,
    * se intenta recuperar la sesión una vez y se vuelve a pedir.
    */
-  private async readMainPage(): Promise<Comision[]> {
+  private async readMainPage(signal: AbortSignal): Promise<Comision[]> {
     try {
-      return await this.pages.mainPage()
+      return await this.pages.mainPage(signal)
     } catch (err) {
+      if (signal.aborted) throw err
       const maybeExpired = err instanceof NotLoggedInError || err instanceof UnexpectedPageError
       if (!maybeExpired || !(await this.ensureSession())) throw err
-      return this.pages.mainPage()
+      return this.pages.mainPage(signal)
     }
   }
 }

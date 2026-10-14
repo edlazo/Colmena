@@ -8,6 +8,7 @@
   "scripts": {
     "postinstall": "install-electron",
     "dev": "electron-vite dev",
+    "dev:auto": "node scripts/dev-auto.mjs",
     "dev:fake": "node scripts/dev-fake.mjs",
     "fake-miel": "node scripts/fake-miel.mjs",
     "capturar": "node scripts/capturar.mjs",

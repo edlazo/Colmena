@@ -1,4 +1,5 @@
 import type { SyncState } from '../../shared/sync'
+import { IncompleteRoundError } from './round'
 import type { SyncSchedule } from './schedule'
 
 /** Dónde queda anotado cuándo terminó la última vuelta, para no repetirla al reabrir la app. */
@@ -12,6 +13,11 @@ export interface SyncLoopOptions {
   /** Una vuelta de sincronización. La señal se corta si la sincronización se detiene. */
   round: (signal: AbortSignal) => Promise<void>
   history: SyncHistory
+  /**
+   * `false` deja solo las vueltas que pide el usuario. Sirve para trabajar en la app
+   * contra el MIeL real sin que sincronice sola cada vez que se abre.
+   */
+  automatic?: boolean
   now?: () => Date
 }
 
@@ -22,6 +28,7 @@ export class SyncLoop {
   private readonly schedule: SyncSchedule
   private readonly round: (signal: AbortSignal) => Promise<void>
   private readonly history: SyncHistory
+  private readonly automatic: boolean
   private readonly now: () => Date
   private readonly listeners = new Set<Listener>()
   private state: SyncState = { status: 'stopped' }
@@ -37,6 +44,7 @@ export class SyncLoop {
     this.schedule = options.schedule
     this.round = options.round
     this.history = options.history
+    this.automatic = options.automatic ?? true
     this.now = options.now ?? (() => new Date())
   }
 
@@ -55,15 +63,20 @@ export class SyncLoop {
     this.active = true
     this.lastError = null
     if (this.running) return
-    this.arm(this.schedule.onOpen(this.now(), this.history.lastRoundAt()), true)
+    this.idle(() => this.schedule.onOpen(this.now(), this.history.lastRoundAt()), true)
   }
 
-  /** Deja de sincronizar y corta la vuelta en curso. Se llama cuando la sesión se cierra o se pierde. */
-  stop(): void {
+  /**
+   * Deja de sincronizar y corta la vuelta en curso. Se llama cuando la sesión se cierra o se
+   * pierde. La promesa se cumple cuando esa vuelta terminó: recién ahí se puede borrar o
+   * cerrar la base sin que un guardado tardío la pise.
+   */
+  stop(): Promise<void> {
     this.active = false
     this.clearTimer()
     this.abort?.abort()
     this.setState({ status: 'stopped' })
+    return this.running ?? Promise.resolve()
   }
 
   /** Vuelta pedida por el usuario: corre en el momento, a cualquier hora. */
@@ -77,8 +90,18 @@ export class SyncLoop {
    * suspendida: si pasó mucho desde la última vuelta, sincroniza enseguida.
    */
   refresh(): void {
-    if (!this.active || this.running) return
+    if (!this.active || this.running || !this.automatic) return
     this.arm(this.schedule.onOpen(this.now(), this.history.lastRoundAt()), false)
+  }
+
+  /** Queda esperando la próxima vuelta automática, o solo el botón si están apagadas. */
+  private idle(next: () => Date, ignorePause: boolean): void {
+    if (this.automatic) {
+      this.arm(next(), ignorePause)
+      return
+    }
+    this.clearTimer()
+    this.setState({ status: 'manualOnly', lastAt: this.lastAt(), lastError: this.lastError })
   }
 
   private arm(at: Date, ignorePause: boolean): void {
@@ -118,16 +141,21 @@ export class SyncLoop {
     this.abort = abort
     this.setState({ status: 'running', manual, lastAt: this.lastAt() })
 
+    // Solo cuenta como sincronización una vuelta que terminó, aunque haya fallado alguna
+    // sección. Si falló entera no se anota: al reabrir la app se vuelve a intentar enseguida.
+    let completed = false
     try {
       await this.round(abort.signal)
       this.lastError = null
+      completed = true
     } catch (err) {
       this.lastError = err instanceof Error ? err.message : String(err)
+      completed = err instanceof IncompleteRoundError
     }
 
     this.abort = null
     const finished = this.now()
-    if (!abort.signal.aborted) {
+    if (completed && !abort.signal.aborted) {
       try {
         await this.history.recordRound(finished)
       } catch (err) {
@@ -135,7 +163,7 @@ export class SyncLoop {
       }
     }
 
-    if (this.active) this.arm(this.schedule.nextAfter(finished), false)
+    if (this.active) this.idle(() => this.schedule.nextAfter(finished), false)
     else this.setState({ status: 'stopped' })
   }
 

@@ -1,4 +1,5 @@
 import type { AuthState } from '../../shared/auth'
+import { SyncStatus } from './SyncStatus'
 
 type SessionState = Extract<AuthState, { status: 'signedIn' | 'offline' }>
 
@@ -19,6 +20,8 @@ export function SessionCard({ auth }: { auth: SessionState }) {
           {auth.detalle}
         </p>
       )}
+
+      <SyncStatus />
 
       <div className="actions">
         {!online && (

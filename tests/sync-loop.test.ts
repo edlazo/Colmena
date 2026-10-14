@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SyncSchedule } from '../src/core/sync/schedule'
+import { IncompleteRoundError } from '../src/core/sync/round'
 import { SyncLoop, type SyncHistory } from '../src/core/sync/sync-loop'
 import type { SyncState } from '../src/shared/sync'
 
@@ -26,7 +27,7 @@ class MemoryHistory implements SyncHistory {
  * Azar clavado en la mitad: 9 segundos de espera al abrir, intervalo de 20 minutos,
  * primera vuelta 07:10, última 22:50 y pausa de 13:00 a 13:45.
  */
-function setup(now: Date, lastRound: Date | null = null) {
+function setup(now: Date, lastRound: Date | null = null, automatic = true) {
   vi.setSystemTime(now)
   const history = new MemoryHistory()
   history.last = lastRound
@@ -35,6 +36,7 @@ function setup(now: Date, lastRound: Date | null = null) {
   const loop = new SyncLoop({
     schedule: new SyncSchedule(() => 0.5),
     history,
+    automatic,
     round: (signal) => {
       rounds.push({ at: new Date(), signal })
       return behavior()
@@ -140,6 +142,36 @@ describe('vueltas automáticas', () => {
     expect(loop.getState()).toMatchObject({ status: 'waiting', lastError: null })
   })
 
+  it('una vuelta que falla entera no cuenta como sincronización: al reabrir se reintenta enseguida', async () => {
+    const { loop, history, setRound } = setup(at(10), at(9))
+    setRound(async () => {
+      throw new Error('MIeL no respondió')
+    })
+
+    loop.start()
+    await vi.advanceTimersByTimeAsync(9 * SECOND)
+
+    expect(history.last).toEqual(at(9))
+    expect(loop.getState()).toMatchObject({ lastAt: at(9).toISOString(), lastError: 'MIeL no respondió' })
+  })
+
+  it('una vuelta a la que le falló una sección sí cuenta, y muestra cuál falló', async () => {
+    const { loop, history, setRound } = setup(at(10))
+    const summary = { paginas: 3, novedades: 0, completa: false }
+    setRound(async () => {
+      throw new IncompleteRoundError(['foro de Álgebra (la página cambió)'], summary)
+    })
+
+    loop.start()
+    await vi.advanceTimersByTimeAsync(9 * SECOND)
+
+    expect(history.last).toEqual(at(10, 0, 9))
+    expect(loop.getState()).toMatchObject({
+      lastAt: at(10, 0, 9).toISOString(),
+      lastError: 'No se pudo leer una sección: foro de Álgebra (la página cambió)'
+    })
+  })
+
   it('si no se puede anotar la vuelta, lo informa y sigue', async () => {
     const { loop, history } = setup(at(10))
     history.fails = true
@@ -214,6 +246,30 @@ describe('stop', () => {
     expect(rounds).toHaveLength(1)
   })
 
+  it('devuelve la vuelta en curso: se cumple recién cuando esa vuelta terminó', async () => {
+    const { loop, setRound } = setup(at(10))
+    let finish = () => {}
+    setRound(() => new Promise<void>((resolve) => (finish = resolve)))
+    loop.start()
+    await vi.advanceTimersByTimeAsync(9 * SECOND)
+
+    let stopped = false
+    const stopping = loop.stop().then(() => (stopped = true))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stopped).toBe(false)
+
+    finish()
+    await stopping
+    expect(stopped).toBe(true)
+  })
+
+  it('sin vuelta en curso se cumple enseguida', async () => {
+    const { loop } = setup(at(10))
+    loop.start()
+
+    await expect(loop.stop()).resolves.toBeUndefined()
+  })
+
   it('se puede volver a empezar', async () => {
     const { loop, rounds } = setup(at(10))
     loop.start()
@@ -249,5 +305,40 @@ describe('refresh', () => {
     loop.refresh()
 
     expect(waitingUntil(loop.getState())).toEqual(at(7, 10, 0, 15))
+  })
+})
+
+describe('sincronización automática apagada', () => {
+  it('no programa vueltas: queda esperando el botón', async () => {
+    const { loop, rounds } = setup(at(10), null, false)
+
+    loop.start()
+    await vi.advanceTimersByTimeAsync(24 * 60 * MINUTE)
+
+    expect(loop.getState()).toEqual({ status: 'manualOnly', lastAt: null, lastError: null })
+    expect(rounds).toHaveLength(0)
+  })
+
+  it('la vuelta manual corre igual y después vuelve a esperar el botón', async () => {
+    const { loop, rounds } = setup(at(2), null, false)
+    loop.start()
+
+    const state = await loop.syncNow()
+    await vi.advanceTimersByTimeAsync(12 * 60 * MINUTE)
+
+    expect(rounds).toHaveLength(1)
+    expect(state).toEqual({ status: 'manualOnly', lastAt: at(2).toISOString(), lastError: null })
+  })
+
+  it('al volver de una suspensión no sincroniza', async () => {
+    const { loop, rounds } = setup(at(10), null, false)
+    loop.start()
+
+    vi.setSystemTime(at(15))
+    loop.refresh()
+    await vi.advanceTimersByTimeAsync(60 * MINUTE)
+
+    expect(rounds).toHaveLength(0)
+    expect(loop.getState().status).toBe('manualOnly')
   })
 })

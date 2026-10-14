@@ -175,3 +175,29 @@ button:disabled {
 .dot-warn {
   background: var(--warn);
 }
+
+.sync {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.sync dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.sync dt {
+  color: var(--muted);
+}
+
+.sync dd {
+  margin: 0;
+  text-align: right;
+}

@@ -1,4 +1,5 @@
 import type { AuthState } from './auth'
+import type { SyncState } from './sync'
 
 /** Lo único que la interfaz puede pedirle a la lógica. Se expone como `window.app`. */
 export interface AppApi {
@@ -11,6 +12,12 @@ export interface AppApi {
     /** Devuelve la función para dejar de escuchar. */
     onChange(listener: (state: AuthState) => void): () => void
   }
+  sync: {
+    getState(): Promise<SyncState>
+    /** Sincroniza en el momento, a cualquier hora. */
+    now(): Promise<SyncState>
+    onChange(listener: (state: SyncState) => void): () => void
+  }
 }
 
 export const IpcChannel = {
@@ -18,5 +25,8 @@ export const IpcChannel = {
   authSignIn: 'auth:signIn',
   authSignOut: 'auth:signOut',
   authRetry: 'auth:retry',
-  authChanged: 'auth:changed'
+  authChanged: 'auth:changed',
+  syncGetState: 'sync:getState',
+  syncNow: 'sync:now',
+  syncChanged: 'sync:changed'
 } as const

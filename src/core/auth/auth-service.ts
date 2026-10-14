@@ -72,9 +72,18 @@ export class AuthService {
   /** Olvida las credenciales y la sesión guardadas en esta PC, y borra los datos de la cuenta. */
   signOut(): Promise<AuthState> {
     return this.exclusive(async () => {
-      await this.forget()
-      await this.data.wipe()
-      return this.setState({ status: 'signedOut' })
+      try {
+        await this.forget()
+        await this.data.wipe()
+        return this.setState({ status: 'signedOut' })
+      } catch (err) {
+        // La sesión se da por cerrada igual: la interfaz no puede seguir en "Conectado".
+        // Si quedaron datos, la próxima cuenta que entre los borra antes de usar la base.
+        return this.setState({
+          status: 'signedOut',
+          detalle: `La sesión se cerró, pero no se pudo borrar todo de esta PC: ${describe(err)}`
+        })
+      }
     })
   }
 
