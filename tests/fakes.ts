@@ -1,3 +1,4 @@
+import type { AccountData } from '../src/core/auth/account-data'
 import type { CredentialStore, Credentials } from '../src/core/auth/credential-store'
 import { MielError, type MielRequest, type MielResponse, type MielSession } from '../src/core/miel/session'
 
@@ -92,5 +93,21 @@ export class MemoryCredentialStore implements CredentialStore {
 
   async clear(): Promise<void> {
     this.saved = null
+  }
+}
+
+/** Datos de la cuenta en memoria: recuerda de quién son y cuántas veces se borraron. */
+export class MemoryAccountData implements AccountData {
+  owner: string | null = null
+  wipes = 0
+
+  async claim(usuario: string): Promise<void> {
+    if (this.owner !== null && this.owner !== usuario) this.wipes++
+    this.owner = usuario
+  }
+
+  async wipe(): Promise<void> {
+    this.owner = null
+    this.wipes++
   }
 }

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import initSqlJs from 'sql.js'
 import { describe, expect, it } from 'vitest'
+import { DatabaseAccountData } from '../src/core/db/account-data'
 import { KEY_BYTES, seal, UnreadableDataError } from '../src/core/db/cipher'
 import { AppDatabase, SettingKey, type BlobStorage } from '../src/core/db/database'
 import { MIGRATIONS } from '../src/core/db/migrations'
@@ -167,5 +168,53 @@ describe('wipe', () => {
     expect(db.setting(SettingKey.installedAt)).toBe('2026-11-01T08:00:00.000Z')
     const reopened = await AppDatabase.open({ storage, key })
     expect(reopened.setting('nota')).toBeNull()
+  })
+})
+
+describe('datos de la cuenta', () => {
+  async function account() {
+    const { open } = setup()
+    const db = await open()
+    return { db, data: new DatabaseAccountData(db) }
+  }
+
+  it('la primera cuenta se queda con la base sin borrar nada', async () => {
+    const { db, data } = await account()
+    await db.write((tx) => tx.run('INSERT INTO ajustes VALUES (?, ?)', ['nota', 'mía']))
+
+    await data.claim('alumno')
+
+    expect(db.setting(SettingKey.owner)).toBe('alumno')
+    expect(db.setting('nota')).toBe('mía')
+  })
+
+  it('la misma cuenta conserva sus datos, sin importar mayúsculas', async () => {
+    const { db, data } = await account()
+    await data.claim('alumno')
+    await db.write((tx) => tx.run('INSERT INTO ajustes VALUES (?, ?)', ['nota', 'mía']))
+
+    await data.claim('ALUMNO ')
+
+    expect(db.setting('nota')).toBe('mía')
+  })
+
+  it('otra cuenta empieza con la base vacía', async () => {
+    const { db, data } = await account()
+    await data.claim('alumno')
+    await db.write((tx) => tx.run('INSERT INTO ajustes VALUES (?, ?)', ['nota', 'mía']))
+
+    await data.claim('otra')
+
+    expect(db.setting(SettingKey.owner)).toBe('otra')
+    expect(db.setting('nota')).toBeNull()
+  })
+
+  it('wipe borra también de quién eran', async () => {
+    const { db, data } = await account()
+    await data.claim('alumno')
+
+    await data.wipe()
+
+    expect(db.setting(SettingKey.owner)).toBeNull()
   })
 })

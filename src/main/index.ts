@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { AuthService } from '../core/auth/auth-service'
+import { DatabaseAccountData } from '../core/db/account-data'
 import type { AppDatabase } from '../core/db/database'
 import { MielClient } from '../core/miel/client'
 import { FileCredentialStore } from './credential-store'
@@ -92,7 +93,12 @@ if (!app.requestSingleInstanceLock()) {
       })
       const session = new ElectronMielSession(miel.url, new EncryptedFile(join(userData, 'sesion.bin')))
       const credentials = new FileCredentialStore(new EncryptedFile(join(userData, 'credenciales.bin')))
-      const auth = new AuthService(new MielClient(session), session, credentials)
+      const auth = new AuthService(
+        new MielClient(session),
+        session,
+        credentials,
+        new DatabaseAccountData(database)
+      )
 
       registerIpc(auth, () => mainWindow)
       createWindow()

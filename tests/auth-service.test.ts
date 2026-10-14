@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { AuthService } from '../src/core/auth/auth-service'
 import { MielClient } from '../src/core/miel/client'
 import type { AuthState } from '../src/shared/auth'
-import { FakeMiel, MemoryCredentialStore } from './fakes'
+import { FakeMiel, MemoryAccountData, MemoryCredentialStore } from './fakes'
 
 function setup(saved: { usuario: string; clave: string } | null = null) {
   const miel = new FakeMiel()
   const store = new MemoryCredentialStore(saved)
-  const auth = new AuthService(new MielClient(miel), miel, store)
+  const data = new MemoryAccountData()
+  const auth = new AuthService(new MielClient(miel), miel, store, data)
   const states: AuthState[] = []
   auth.onChange((s) => states.push(s))
-  return { miel, store, auth, states }
+  return { miel, store, data, auth, states }
 }
 
 describe('signIn', () => {
@@ -173,12 +174,62 @@ describe('resume', () => {
 })
 
 describe('signOut', () => {
-  it('borra credenciales y sesión', async () => {
-    const { miel, store, auth } = setup()
+  it('borra credenciales, sesión y datos de la cuenta', async () => {
+    const { miel, store, data, auth } = setup()
     await auth.signIn('alumno', 'correcta')
 
     expect(await auth.signOut()).toEqual({ status: 'signedOut' })
     expect(store.saved).toBeNull()
     expect(await miel.hasCookies()).toBe(false)
+    expect(data.wipes).toBe(1)
+  })
+})
+
+describe('datos de la cuenta', () => {
+  it('quedan a nombre del usuario que inició sesión', async () => {
+    const { data, auth } = setup()
+
+    await auth.signIn('alumno', 'correcta')
+
+    expect(data.owner).toBe('alumno')
+    expect(data.wipes).toBe(0)
+  })
+
+  it('quedan a nombre del usuario también al retomar una sesión viva', async () => {
+    const { miel, data, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.reopenApp()
+    data.owner = null
+
+    await auth.resume()
+
+    expect(miel.logins).toHaveLength(0)
+    expect(data.owner).toBe('alumno')
+  })
+
+  it('se conservan si MIeL rechaza las credenciales guardadas', async () => {
+    const { miel, data, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.valid = { usuario: 'alumno', clave: 'nueva' }
+    miel.expire()
+    miel.reopenApp()
+
+    expect((await auth.resume()).status).toBe('rejected')
+    expect(data.owner).toBe('alumno')
+    expect(data.wipes).toBe(0)
+  })
+
+  it('se borran cuando después de un rechazo entra otra cuenta', async () => {
+    const { miel, data, auth } = setup()
+    await auth.signIn('alumno', 'correcta')
+    miel.valid = { usuario: 'otra', clave: 'clave' }
+    miel.expire()
+    miel.reopenApp()
+    await auth.resume()
+
+    await auth.signIn('otra', 'clave')
+
+    expect(data.owner).toBe('otra')
+    expect(data.wipes).toBe(1)
   })
 })

@@ -28,7 +28,9 @@ export interface OpenOptions {
 
 export const SettingKey = {
   /** Momento en que se creó la base: la primera sincronización trae solo lo posterior. */
-  installedAt: 'instalada_el'
+  installedAt: 'instalada_el',
+  /** Usuario de MIeL al que pertenecen los datos. */
+  owner: 'usuario'
 } as const
 
 let sqlJs: Promise<SqlJsStatic> | null = null
