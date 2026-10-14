@@ -1,4 +1,13 @@
-import type { Comision, Evento, MensajeResumen, Practica, TemaForo } from '../miel/pages'
+import {
+  isTeacher,
+  type Comision,
+  type Evento,
+  type MensajeCompleto,
+  type MensajeResumen,
+  type Practica,
+  type PublicacionForo,
+  type TemaForo
+} from '../miel/pages'
 import type { SyncStore, StoredComision } from '../sync/round'
 import { SettingKey, type AppDatabase, type Writer } from './database'
 
@@ -104,9 +113,10 @@ export class MielStore implements SyncStore {
         )
         if (!saved) {
           db.run(
-            `INSERT INTO foro_temas (id, comision_id, titulo, descripcion, publico, abierto, mensajes, ultimo_mensaje, sin_leer, previo, visto_el, cambio_el)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [t.id, comisionId, t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(first), this.stamp(), this.stamp()]
+            `INSERT INTO foro_temas (id, comision_id, titulo, descripcion, publico, abierto, mensajes, ultimo_mensaje, sin_leer, previo, visto_el, cambio_el, leido_mensajes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            // Los temas de la primera lectura cuentan como ya leídos: no se abren.
+            [t.id, comisionId, t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(first), this.stamp(), this.stamp(), first ? t.mensajes : null]
           )
           if (!first) news++
           continue
@@ -199,6 +209,70 @@ export class MielStore implements SyncStore {
     })
   }
 
+  pendingMessages(comisionId: string, limit: number, skip: string[] = []): string[] {
+    if (limit <= 0) return []
+    return this.db
+      .all<{ id: string }>(
+        `SELECT id FROM mensajes WHERE comision_id = ? AND previo = 0 AND texto IS NULL ${notIn(skip)}
+         ORDER BY fecha DESC, id DESC LIMIT ?`,
+        [comisionId, ...skip, limit]
+      )
+      .map((row) => row.id)
+  }
+
+  /**
+   * Guarda el texto de un mensaje abierto. Abrirlo lo marcó como leído en MIeL, y `leido`
+   * refleja siempre lo que dice MIeL. Si la persona ya lo vio en Colmena es otra cosa: la
+   * interfaz lo deduce de `visto_el` (cuándo llegó a la app), nunca de `leido`.
+   */
+  saveMessage(comisionId: string, mensaje: MensajeCompleto): Promise<number> {
+    return this.db.write((db) => {
+      const saved = db.get<{ leido: number }>('SELECT leido FROM mensajes WHERE id = ?', [mensaje.id])
+      if (!saved) return 0
+      db.run('UPDATE mensajes SET rol = ?, texto = ?, leido = 1 WHERE id = ?', [mensaje.rol, mensaje.texto, mensaje.id])
+      // El contador de la página principal baja en uno: se descuenta para no volver a
+      // entrar a la bandeja en la próxima vuelta solo por eso.
+      if (saved.leido === 0) {
+        db.run('UPDATE comisiones SET mensajes_sin_leer = MAX(mensajes_sin_leer - 1, 0) WHERE id = ?', [comisionId])
+      }
+      return 0
+    })
+  }
+
+  pendingTopics(comisionId: string, limit: number, skip: string[] = []): string[] {
+    if (limit <= 0) return []
+    return this.db
+      .all<{ id: string }>(
+        `SELECT id FROM foro_temas
+         WHERE comision_id = ? AND mensajes > 0 AND (leido_mensajes IS NULL OR leido_mensajes <> mensajes) ${notIn(skip)}
+         ORDER BY ultimo_mensaje DESC LIMIT ?`,
+        [comisionId, ...skip, limit]
+      )
+      .map((row) => row.id)
+  }
+
+  /** Guarda las publicaciones de docentes de un tema abierto. Las de alumnos no se guardan. */
+  saveTopicPosts(comisionId: string, temaId: string, publicaciones: PublicacionForo[]): Promise<number> {
+    return this.db.write((db) => {
+      const tema = db.get<{ sin_leer: number }>('SELECT sin_leer FROM foro_temas WHERE id = ?', [temaId])
+      if (!tema) return 0
+      let news = 0
+      for (const p of publicaciones) {
+        if (!isTeacher(p.rol) || db.get('SELECT 1 FROM foro_publicaciones WHERE id = ?', [p.id])) continue
+        db.run(
+          `INSERT INTO foro_publicaciones (id, tema_id, hilo_id, autor, rol, fecha, texto, visto_el)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [p.id, temaId, p.hiloId, p.autor, p.rol, p.fecha, p.texto, this.stamp()]
+        )
+        news++
+      }
+      db.run('UPDATE foro_temas SET leido_mensajes = mensajes, sin_leer = 0 WHERE id = ?', [temaId])
+      // Lo que tenía sin leer ese tema deja de figurar en el contador de la página principal.
+      db.run('UPDATE comisiones SET foro_sin_leer = MAX(foro_sin_leer - ?, 0) WHERE id = ?', [tema.sin_leer, comisionId])
+      return news
+    })
+  }
+
   lastFullCheckAt(): Date | null {
     const saved = this.db.setting(SettingKey.lastFullCheckAt)
     if (saved === null) return null
@@ -231,6 +305,11 @@ const PRACTICA_STATE = ['vencimiento', 'entrega', 'correccion', 'estado', 'nota'
  */
 function isCareerSubject(comision: Comision): boolean {
   return /^\d+$/.test(comision.codigo)
+}
+
+/** `AND id NOT IN (?, ?…)` para los ids de `skip`; vacío si no hay ninguno. */
+function notIn(skip: string[]): string {
+  return skip.length === 0 ? '' : `AND id NOT IN (${skip.map(() => '?').join(', ')})`
 }
 
 function setSetting(db: Writer, key: string, value: string): void {

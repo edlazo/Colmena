@@ -98,5 +98,25 @@ export const MIGRATIONS: readonly string[] = [
      resultado TEXT NOT NULL,
      estado INTEGER
    ) STRICT;
-   CREATE INDEX peticiones_por_hora ON peticiones (hora);`
+   CREATE INDEX peticiones_por_hora ON peticiones (hora);`,
+
+  // 4: lo que se lee al abrir mensajes y temas. Del foro se guardan solo las publicaciones
+  // de docentes. \`leido_mensajes\` es cuántos mensajes tenía el tema la última vez que la app
+  // lo abrió: si cambia, hay publicaciones nuevas.
+  `ALTER TABLE mensajes ADD COLUMN rol TEXT;
+   ALTER TABLE mensajes ADD COLUMN texto TEXT;
+   ALTER TABLE foro_temas ADD COLUMN leido_mensajes INTEGER;
+   UPDATE foro_temas SET leido_mensajes = mensajes WHERE previo = 1;
+
+   CREATE TABLE foro_publicaciones (
+     id TEXT PRIMARY KEY NOT NULL,
+     tema_id TEXT NOT NULL REFERENCES foro_temas (id) ON DELETE CASCADE,
+     hilo_id TEXT NOT NULL,
+     autor TEXT NOT NULL,
+     rol TEXT NOT NULL,
+     fecha TEXT NOT NULL,
+     texto TEXT NOT NULL,
+     visto_el TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX foro_publicaciones_por_tema ON foro_publicaciones (tema_id, fecha);`
 ]
