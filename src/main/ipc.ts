@@ -6,22 +6,33 @@ import { IpcChannel } from '../shared/api'
 
 const MAX_FIELD_LENGTH = 256
 
-export function registerIpc(
-  auth: AuthService,
-  sync: SyncLoop,
-  brake: Brake,
-  getWindow: () => BrowserWindow | null
-): void {
-  // Solo la ventana de la app puede pedirle cosas a la lógica.
-  const handle = (channel: string, handler: (...args: unknown[]) => unknown): void => {
-    ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+export interface Ipc {
+  /** Atiende un pedido de la interfaz. Solo la ventana de la app puede pedirle cosas a la lógica. */
+  handle(channel: string, handler: (...args: unknown[]) => unknown): void
+  /** Le avisa algo a la interfaz, si la ventana está abierta. */
+  send(channel: string, value?: unknown): void
+}
+
+export function createIpc(getWindow: () => BrowserWindow | null): Ipc {
+  return {
+    handle(channel, handler) {
+      ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+        const win = getWindow()
+        if (!win || event.senderFrame !== win.webContents.mainFrame) {
+          throw new Error('Origen no autorizado')
+        }
+        return handler(...args)
+      })
+    },
+    send(channel, value) {
       const win = getWindow()
-      if (!win || event.senderFrame !== win.webContents.mainFrame) {
-        throw new Error('Origen no autorizado')
-      }
-      return handler(...args)
-    })
+      if (win && !win.isDestroyed()) win.webContents.send(channel, value)
+    }
   }
+}
+
+export function registerIpc(auth: AuthService, sync: SyncLoop, brake: Brake, ipc: Ipc): void {
+  const { handle, send } = ipc
 
   handle(IpcChannel.authGetState, () => auth.getState())
   handle(IpcChannel.authSignOut, async () => {
@@ -48,10 +59,6 @@ export function registerIpc(
     return brake.getState()
   })
 
-  const send = (channel: string, state: unknown): void => {
-    const win = getWindow()
-    if (win && !win.isDestroyed()) win.webContents.send(channel, state)
-  }
   auth.onChange((state) => send(IpcChannel.authChanged, state))
   sync.onChange((state) => send(IpcChannel.syncChanged, state))
   brake.onChange((state) => send(IpcChannel.brakeChanged, state))
