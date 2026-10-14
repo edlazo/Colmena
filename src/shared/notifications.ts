@@ -23,7 +23,7 @@ export interface AppNotification {
   leida: boolean
 }
 
-/** Mensaje breve en la app, para una novedad que llegó con la ventana al frente. */
+/** Aviso en la app, para una novedad que llegó con la ventana al frente. */
 export interface Toast {
   tipo: NotificationKind
   titulo: string

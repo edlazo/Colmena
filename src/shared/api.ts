@@ -53,7 +53,7 @@ export interface AppApi {
     markAllRead(): Promise<AppNotification[]>
     /** Avisa que cambió el historial. */
     onChange(listener: () => void): () => void
-    /** Una novedad para mostrar como mensaje breve. */
+    /** Una novedad para mostrar como aviso en la app. */
     onToast(listener: (toast: Toast) => void): () => void
     /** Ir a una pantalla, por ejemplo después de tocar un aviso de Windows. */
     onNavigate(listener: (section: AppSection) => void): () => void

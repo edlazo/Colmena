@@ -46,7 +46,7 @@ export const KIND_STYLE: Record<NotificationKind, { icon: string; background: st
 }
 
 /**
- * Con la ventana de Colmena al frente, las novedades salen solo como mensaje breve en la app,
+ * Con la ventana de Colmena al frente, las novedades salen solo como aviso en la app,
  * para no repetirlas. Las entregas cercanas y el freno salen siempre también en Windows.
  */
 export function alsoInWindows(tipo: NotificationKind, windowFocused: boolean): boolean {

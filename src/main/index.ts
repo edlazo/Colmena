@@ -220,7 +220,7 @@ if (!app.requestSingleInstanceLock()) {
         store: notifications,
         planner: new NotificationPlanner(database),
         show: (notice) => {
-          // Con la ventana al frente, un mensaje breve en la app; las novedades no se repiten en Windows.
+          // Con la ventana al frente, un aviso en la app; las novedades no se repiten en Windows.
           const focused = windowFocused()
           if (focused) mainWindow?.webContents.send(IpcChannel.notificationsToast, notice)
           if (alsoInWindows(notice.tipo, focused)) notify(notice.titulo, notice.cuerpo, notice.resumen ? 'notificaciones' : 'panel')

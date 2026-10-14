@@ -926,7 +926,7 @@ mark {
   border-top: 1px solid var(--line);
 }
 
-/* Mensajes breves: abajo a la derecha, uno arriba del otro. */
+/* Avisos en la app: abajo a la derecha, uno arriba del otro. */
 .toasts {
   position: fixed;
   right: 24px;
