@@ -7,6 +7,7 @@ import {
   type Practica,
   type TemaForo
 } from '../miel/pages'
+import { MielError } from '../miel/session'
 
 /**
  * Una vuelta de sincronización:
@@ -199,8 +200,9 @@ export class SyncRound {
       try {
         novedades += await run()
       } catch (err) {
-        // Un corte frena toda la vuelta; cualquier otro error afecta solo a esa sección.
-        if (signal.aborted) throw err
+        // Un corte o el freno de emergencia frenan toda la vuelta; cualquier otro error
+        // afecta solo a esa sección.
+        if (signal.aborted || (err instanceof MielError && err.kind === 'braked')) throw err
         fallidas.push(`${label} (${err instanceof Error ? err.message : String(err)})`)
       }
     }
