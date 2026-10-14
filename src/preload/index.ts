@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IpcChannel, type AppApi } from '../shared/api'
 import type { AuthState } from '../shared/auth'
 import type { BrakeState } from '../shared/brake'
+import type { AppSection, Toast } from '../shared/notifications'
 import type { SyncState } from '../shared/sync'
 
 const api: AppApi = {
@@ -51,6 +52,26 @@ const api: AppApi = {
   },
   miel: {
     open: (path) => ipcRenderer.invoke(IpcChannel.mielOpen, path)
+  },
+  notifications: {
+    list: () => ipcRenderer.invoke(IpcChannel.notificationsList),
+    unread: () => ipcRenderer.invoke(IpcChannel.notificationsUnread),
+    markAllRead: () => ipcRenderer.invoke(IpcChannel.notificationsMarkAllRead),
+    onChange: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on(IpcChannel.notificationsChanged, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.notificationsChanged, handler)
+    },
+    onToast: (listener) => {
+      const handler = (_event: IpcRendererEvent, toast: Toast): void => listener(toast)
+      ipcRenderer.on(IpcChannel.notificationsToast, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.notificationsToast, handler)
+    },
+    onNavigate: (listener) => {
+      const handler = (_event: IpcRendererEvent, section: AppSection): void => listener(section)
+      ipcRenderer.on(IpcChannel.appNavigate, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.appNavigate, handler)
+    }
   }
 }
 

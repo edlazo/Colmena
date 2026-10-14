@@ -1,5 +1,6 @@
 import type { AuthState } from './auth'
 import type { BrakeState } from './brake'
+import type { AppNotification, AppSection, Toast } from './notifications'
 import type { PanelData } from './panel'
 import type { SyncState } from './sync'
 
@@ -44,6 +45,19 @@ export interface AppApi {
     /** Abre en el navegador una ruta de MIeL, por ejemplo la de un mensaje. */
     open(path: string): Promise<void>
   }
+  notifications: {
+    /** El historial, lo más reciente primero. */
+    list(): Promise<AppNotification[]>
+    unread(): Promise<number>
+    /** Marca todo como leído y devuelve el historial. */
+    markAllRead(): Promise<AppNotification[]>
+    /** Avisa que cambió el historial. */
+    onChange(listener: () => void): () => void
+    /** Una novedad para mostrar como mensaje breve. */
+    onToast(listener: (toast: Toast) => void): () => void
+    /** Ir a una pantalla, por ejemplo después de tocar un aviso de Windows. */
+    onNavigate(listener: (section: AppSection) => void): () => void
+  }
 }
 
 export const IpcChannel = {
@@ -65,5 +79,11 @@ export const IpcChannel = {
   reminderDiscard: 'reminder:discard',
   reminderAcceptChange: 'reminder:acceptChange',
   reminderRejectChange: 'reminder:rejectChange',
-  mielOpen: 'miel:open'
+  mielOpen: 'miel:open',
+  notificationsList: 'notifications:list',
+  notificationsUnread: 'notifications:unread',
+  notificationsMarkAllRead: 'notifications:markAllRead',
+  notificationsChanged: 'notifications:changed',
+  notificationsToast: 'notifications:toast',
+  appNavigate: 'app:navigate'
 } as const
