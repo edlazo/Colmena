@@ -7,8 +7,11 @@ import {
   parseForumTopics,
   parseInbox,
   parseMainPage,
+  isTeacher,
+  parseMessage,
   parseMielDate,
   parsePracticas,
+  parseTopic,
   UnexpectedPageError
 } from '../src/core/miel/pages'
 
@@ -89,7 +92,7 @@ describe('bandeja de entrada', () => {
     })
   })
 
-  // Marcado inferido: en la muestra real todos los mensajes estaban leídos y sin adjunto.
+  // Marcado confirmado con la captura del 14/10: mensajes sin leer y con adjunto.
   it('distingue un mensaje sin leer, con adjunto y de una práctica', () => {
     const html = fixture('mensajes')
       .replace('data-practica="0"\n                       data-estado="1"', 'data-practica="1"\n                       data-estado="0"')
@@ -255,5 +258,78 @@ describe('parseMielDate', () => {
     expect(parseMielDate('13/10/2026 13:17')).toBe('2026-10-13T13:17:00')
     expect(parseMielDate('---')).toBeNull()
     expect(parseMielDate('mañana')).toBeNull()
+  })
+})
+
+describe('mensaje abierto', () => {
+  it('lee remitente, rol, fecha y el texto con un renglón por párrafo', () => {
+    expect(parseMessage(fixture('mensaje'))).toEqual({
+      id: '70002',
+      asunto: 'Entrega del TP 1',
+      remitente: 'Docente, Ana',
+      rol: 'Tutor/a',
+      fecha: '2026-09-28T18:30:05',
+      texto: [
+        'Hola a todos.',
+        '',
+        'Les recuerdo que la entrega del TP 1 es el viernes 17/10 hasta las 23:59.',
+        '',
+        'Se entrega por el Portafolio, en un solo archivo PDF.',
+        'Cualquier duda, al foro de consultas.',
+        '',
+        'Saludos.'
+      ].join('\n')
+    })
+  })
+
+  it('avisa si llega otra página', () => {
+    expect(() => parseMessage(fixture('mensajes'))).toThrow(UnexpectedPageError)
+    expect(() => parseMessage(LOGIN)).toThrow(NotLoggedInError)
+  })
+})
+
+describe('publicaciones de un tema', () => {
+  it('lee cada publicación con su autor, rol sin la comisión, fecha y texto', () => {
+    expect(parseTopic(fixture('tema'))).toEqual([
+      {
+        id: '81001',
+        hiloId: '81001',
+        autor: 'Docente, Ana',
+        rol: 'Tutor/a',
+        fecha: '2026-10-10T09:15:00',
+        texto: 'La clase de consulta del jueves 16/10 pasa al viernes 17/10 a las 18 hs.'
+      },
+      {
+        id: '81002',
+        hiloId: '81001',
+        autor: 'ALUMNO, BRUNO',
+        rol: 'Alumno/a',
+        fecha: '2026-10-12T20:41:10',
+        texto: '¿Es presencial?'
+      },
+      {
+        id: '81003',
+        hiloId: '81001',
+        autor: 'Docente, Ana',
+        rol: 'Tutor/a',
+        fecha: '2026-10-13T13:17:23',
+        texto: 'Sí, en el aula 12.\nTraigan sus dudas por escrito.'
+      }
+    ])
+  })
+
+  it('distingue a los docentes de los alumnos', () => {
+    expect(isTeacher('Tutor/a')).toBe(true)
+    expect(isTeacher('Alumno/a')).toBe(false)
+  })
+
+  it('sin rol no cuenta como docente: ante la duda no se guarda la publicación', () => {
+    expect(isTeacher('')).toBe(false)
+    expect(isTeacher('   ')).toBe(false)
+  })
+
+  it('avisa si llega otra página', () => {
+    expect(() => parseTopic(fixture('foro'))).toThrow(UnexpectedPageError)
+    expect(() => parseTopic(LOGIN)).toThrow(NotLoggedInError)
   })
 })

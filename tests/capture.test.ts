@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { MielRequest, MielResponse, MielSession } from '../src/core/miel/session'
-import { captureSamples, findComisionIds, type CaptureReport } from '../src/main/capture'
+import { captureSamples, findComisionIds, pickMessage, pickTopic, type CaptureReport } from '../src/main/capture'
+
+const fixture = (name: string) => readFileSync(join(process.cwd(), 'fixtures', 'miel', `${name}.html`), 'utf8')
 
 const MAIN = `<a href="https://miel.unlam.edu.ar/principal/comision/4321">Álgebra</a>
 <a href="/principal/comision/8765">Física</a><a href="/mensajeria/entrada/comision/4321">2</a>`
@@ -127,5 +130,52 @@ describe('captureSamples', () => {
 
     expect(report.comision).toBeNull()
     expect(session.requests.map((r) => r.path)).toEqual(['/principal/interno/', '/calendario/calendario/'])
+  })
+})
+
+describe('abrir un mensaje y un tema', () => {
+  beforeEach(() => {
+    session.pages['/mensajeria/entrada/comision/4321'] = { status: 200, body: fixture('mensajes') }
+    session.pages['/forov2/temas/comision/4321'] = { status: 200, body: fixture('foro') }
+  })
+
+  it('abre un mensaje ya leído y un tema sin nada por leer, y los anota en el resumen', async () => {
+    const report = await capture()
+
+    expect(session.requests.map((r) => r.path)).toEqual([
+      '/principal/interno/',
+      '/portafolio/practicas/comision/4321',
+      '/mensajeria/entrada/comision/4321',
+      '/mensajeria/verEntrada/comision/4321/pag/1/from/entrada/id/70002',
+      '/forov2/temas/comision/4321',
+      '/forov2/mensajes/comision/4321/tema/80003',
+      '/calendario/calendario/'
+    ])
+    expect(report.abiertos).toEqual({ mensaje: { id: '70002', yaLeido: true }, tema: { id: '80003', yaLeido: true } })
+    expect(await readdir(dir)).toEqual(expect.arrayContaining(['mensaje.html', 'tema.html']))
+  })
+})
+
+describe('qué mensaje y qué tema abrir', () => {
+  it('si todos los mensajes están sin leer, abre el más reciente', () => {
+    const unread = fixture('mensajes').replaceAll('data-estado="1"', 'data-estado="0"')
+
+    expect(pickMessage(unread)).toEqual({ id: '70002', yaLeido: false })
+  })
+
+  it('si todos los temas tienen algo por leer, abre el primero con mensajes', () => {
+    // El tema 80003 pasa a tener un mensaje sin leer, como el 80002.
+    const html = fixture('foro').replace(
+      /(tema\/80003[\s\S]*?message<\/i>)/,
+      '$1<span class="w3-badge w3-red w3-small badge-icono">1</span>'
+    )
+
+    expect(pickTopic(html)).toEqual({ id: '80002', yaLeido: false })
+  })
+
+  it('sin mensajes, sin temas con mensajes o con una página ilegible, no abre nada', () => {
+    expect(pickMessage('<main><h1>Bandeja de Entrada</h1></main>')).toBeNull()
+    expect(pickTopic('<main><h1>Temas abiertos</h1></main>')).toBeNull()
+    expect(pickMessage('<p>otra cosa</p>')).toBeNull()
   })
 })

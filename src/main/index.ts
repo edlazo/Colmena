@@ -126,6 +126,11 @@ async function runCapture(state: AuthState, session: MielSession): Promise<void>
       '',
       ...report.paginas.map((p) => `${p.nombre}: ${p.status}`),
       '',
+      ...(['mensaje', 'tema'] as const).flatMap((kind) => {
+        const item = report.abiertos[kind]
+        return item ? [`Se abrió el ${kind} ${item.id}${item.yaLeido ? ', que ya estaba leído.' : ': quedó marcado como leído.'}`] : []
+      }),
+      '',
       'Ya podés cerrar la app.'
     ]
     await dialog.showMessageBox({ message: 'Captura de muestras terminada', detail: detail.join('\n') })
