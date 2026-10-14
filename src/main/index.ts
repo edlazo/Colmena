@@ -10,6 +10,9 @@ import { ReminderStore } from '../core/db/reminders'
 import { DatabaseRequestLog } from '../core/db/request-log'
 import { DatabaseSyncHistory } from '../core/db/sync-history'
 import { MielClient } from '../core/miel/client'
+import { NotificationPlanner } from '../core/notifications/planner'
+import { Notifier } from '../core/notifications/notifier'
+import { NotificationStore } from '../core/notifications/store'
 import { PanelService } from '../core/panel/panel-service'
 import type { MielSession } from '../core/miel/session'
 import { SyncRound } from '../core/sync/round'
@@ -68,12 +71,19 @@ function showWindow(): void {
 }
 
 /** Aviso de Windows; al tocarlo se abre la ventana. */
+/**
+ * Aviso de Windows, con el ícono de Colmena; al tocarlo se abre la ventana. Windows no deja
+ * poner botones sin registrar la app como servidor de avisos: las acciones están en la app.
+ */
 function notify(title: string, body: string): void {
   if (!Notification.isSupported()) return
-  const notice = new Notification({ title, body, icon: join(app.getAppPath(), 'resources', 'bandeja-frenada@2x.png') })
+  const notice = new Notification({ title, body, icon: join(app.getAppPath(), 'resources', 'icono.png') })
   notice.on('click', showWindow)
   notice.show()
 }
+
+/** Cada cuánto se revisa si se acerca una entrega (los avisos de 3 días, 1 día y 3 horas). */
+const DUE_CHECK_MS = 60_000
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -192,6 +202,13 @@ if (!app.requestSingleInstanceLock()) {
       const reminders = new ReminderStore(database)
       const panel = new PanelService(database, reminders)
       closeHooks.push(() => panel.recordClose())
+      const notifications = new NotificationStore(database)
+      const notifier = new Notifier({
+        db: database,
+        store: notifications,
+        planner: new NotificationPlanner(database),
+        show: (notice) => notify(notice.titulo, notice.cuerpo)
+      })
       const round = new SyncRound({
         pages: client,
         store: new MielStore(database),
@@ -218,6 +235,7 @@ if (!app.requestSingleInstanceLock()) {
             if (!signal.aborted) {
               await reminders.refresh()
               panel.changed()
+              await notifier.afterRound()
             }
           }
         }
@@ -234,7 +252,7 @@ if (!app.requestSingleInstanceLock()) {
       })
       let previous = brake.getState()
       brake.onChange((state) => {
-        if (state.status === 'stopped' && previous.status !== 'stopped') notify('Sincronización detenida', state.motivo)
+        if (state.status === 'stopped' && previous.status !== 'stopped') void notifier.brakeTripped(state.motivo, state.since)
         // Al reanudar, si la sesión había quedado sin conexión, se vuelve a intentar.
         if (state.status === 'running' && previous.status !== 'running' && auth.getState().status === 'offline') {
           void auth.resume()
@@ -249,7 +267,13 @@ if (!app.requestSingleInstanceLock()) {
           if (state.status === 'signedIn' || state.status === 'offline') loop.start()
           else if (state.status !== 'signingIn') void loop.stop()
         })
-        powerMonitor.on('resume', () => loop.refresh())
+        powerMonitor.on('resume', () => {
+          loop.refresh()
+          void notifier.tick()
+        })
+        // Los avisos de entregas cercanas no dependen de MIeL: salen aunque la sincronización esté en pausa.
+        setInterval(() => void notifier.tick(), DUE_CHECK_MS).unref()
+        void notifier.tick()
       }
       sync = loop
 
@@ -257,7 +281,7 @@ if (!app.requestSingleInstanceLock()) {
       registerIpc(auth, loop, brake, ipc)
       registerPanelIpc(panel, miel.url, ipc)
       createWindow()
-      tray = createTray({ brake, showWindow })
+      tray = createTray({ brake, sync: loop, showWindow })
       const resumed = auth.resume()
       if (capturing) void resumed.then((state) => runCapture(state, session))
 

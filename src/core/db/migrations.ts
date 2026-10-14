@@ -151,5 +151,21 @@ export const MIGRATIONS: readonly string[] = [
      -- Ruta en MIeL para abrir el texto original.
      enlace TEXT NOT NULL,
      PRIMARY KEY (tipo, fuente_id, recordatorio_id)
-   ) STRICT;`
+   ) STRICT;`,
+
+  // 6: historial de notificaciones. \`clave\` identifica de qué es cada una (por ejemplo
+  // "entrega:12:1d:2026-10-16T23:59"): la misma novedad nunca se avisa dos veces.
+  `CREATE TABLE notificaciones (
+     id INTEGER PRIMARY KEY,
+     clave TEXT NOT NULL UNIQUE,
+     -- recordatorio, entrega, prorroga, practica, docente, correccion o freno.
+     tipo TEXT NOT NULL,
+     titulo TEXT NOT NULL,
+     cuerpo TEXT NOT NULL,
+     -- Ruta de MIeL relacionada, si la hay.
+     enlace TEXT,
+     creada_el TEXT NOT NULL,
+     leida_el TEXT
+   ) STRICT;
+   CREATE INDEX notificaciones_por_fecha ON notificaciones (creada_el);`
 ]
