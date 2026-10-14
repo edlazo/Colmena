@@ -30,7 +30,9 @@ export const SettingKey = {
   /** Momento en que se creó la base: la primera sincronización trae solo lo posterior. */
   installedAt: 'instalada_el',
   /** Usuario de MIeL al que pertenecen los datos. */
-  owner: 'usuario'
+  owner: 'usuario',
+  /** Momento en que terminó la última vuelta de sincronización. */
+  lastRoundAt: 'ultima_vuelta'
 } as const
 
 let sqlJs: Promise<SqlJsStatic> | null = null

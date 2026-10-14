@@ -5,6 +5,7 @@ import { DatabaseAccountData } from '../src/core/db/account-data'
 import { KEY_BYTES, seal, UnreadableDataError } from '../src/core/db/cipher'
 import { AppDatabase, SettingKey, type BlobStorage } from '../src/core/db/database'
 import { MIGRATIONS } from '../src/core/db/migrations'
+import { DatabaseSyncHistory } from '../src/core/db/sync-history'
 
 class MemoryStorage implements BlobStorage {
   data: Uint8Array | null = null
@@ -216,5 +217,25 @@ describe('datos de la cuenta', () => {
     await data.wipe()
 
     expect(db.setting(SettingKey.owner)).toBeNull()
+  })
+})
+
+describe('historial de sincronización', () => {
+  it('sin vueltas anotadas no devuelve nada', async () => {
+    const { open } = setup()
+
+    expect(new DatabaseSyncHistory(await open()).lastRoundAt()).toBeNull()
+  })
+
+  it('recuerda la última vuelta después de reabrir la base', async () => {
+    const { open } = setup()
+    const first = await open()
+    await new DatabaseSyncHistory(first).recordRound(new Date('2026-10-14T13:20:00.000Z'))
+    await new DatabaseSyncHistory(first).recordRound(new Date('2026-10-14T13:41:00.000Z'))
+    await first.close()
+
+    const history = new DatabaseSyncHistory(await open())
+
+    expect(history.lastRoundAt()).toEqual(new Date('2026-10-14T13:41:00.000Z'))
   })
 })
