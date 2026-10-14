@@ -11,11 +11,13 @@ import {
   type BandejaDeEntrada,
   type Comision,
   type Evento,
+  type MensajeCompleto,
   type MensajeResumen,
   type Practica,
+  type PublicacionForo,
   type TemaForo
 } from '../src/core/miel/pages'
-import { IncompleteRoundError, SyncRound, type MielPages } from '../src/core/sync/round'
+import { IncompleteRoundError, MAX_OPENS_PER_ROUND, SyncRound, type MielPages } from '../src/core/sync/round'
 
 class MemoryStorage implements BlobStorage {
   data: Uint8Array | null = null
@@ -113,6 +115,29 @@ class FakePages implements MielPages {
   async calendar(): Promise<Evento[]> {
     this.open('calendario')
     return this.eventos
+  }
+
+  /** Texto de cada mensaje abierto; si no se cargó, uno genérico de una docente. */
+  messages: Record<string, Partial<MensajeCompleto>> = {}
+  /** Publicaciones de cada tema abierto. */
+  posts: Record<string, PublicacionForo[]> = {}
+
+  async message(_comisionId: string, id: string): Promise<MensajeCompleto> {
+    this.open(`mensaje ${id}`)
+    return {
+      id,
+      asunto: 'Aviso',
+      remitente: 'Docente, Ana',
+      rol: 'Tutor/a',
+      fecha: '2026-10-01T10:00:00',
+      texto: 'Texto del mensaje',
+      ...this.messages[id]
+    }
+  }
+
+  async topic(_comisionId: string, id: string): Promise<PublicacionForo[]> {
+    this.open(`tema ${id}`)
+    return this.posts[id] ?? []
   }
 
   private open(page: string): void {
@@ -217,27 +242,30 @@ describe('vueltas siguientes', () => {
     expect(waits).toEqual([])
   })
 
-  it('si sube el contador de mensajes de una materia, entra solo a esa bandeja', async () => {
+  it('si sube el contador de mensajes de una materia, entra solo a esa bandeja y abre el mensaje nuevo', async () => {
     await afterFirstRound()
     pages.comisiones[0] = comision('1001', '2001', 1)
     pages.inboxes['1001'] = [mensaje('70002', 'Cambio de aula'), mensaje('70001')]
 
     const summary = await round()
 
-    expect(pages.opened).toEqual(['principal', 'mensajes 1001'])
-    expect(summary).toEqual({ paginas: 2, novedades: 1, completa: false })
-    expect(db.get('SELECT asunto, previo FROM mensajes WHERE id = ?', ['70002'])).toEqual({
+    expect(pages.opened).toEqual(['principal', 'mensajes 1001', 'mensaje 70002'])
+    expect(summary).toEqual({ paginas: 3, novedades: 1, completa: false })
+    expect(db.get('SELECT asunto, previo, leido FROM mensajes WHERE id = ?', ['70002'])).toEqual({
       asunto: 'Cambio de aula',
-      previo: 0
+      previo: 0,
+      leido: 1
     })
   })
 
-  it('después de leer la novedad no vuelve a entrar mientras el contador siga igual', async () => {
+  it('después de abrir la novedad no vuelve a entrar: MIeL ya la cuenta como leída', async () => {
     await afterFirstRound()
     pages.comisiones[0] = comision('1001', '2001', 1)
     pages.inboxes['1001'] = [mensaje('70002'), mensaje('70001')]
     await round()
     pages.opened = []
+    // Abrirlo lo marcó como leído en MIeL: el contador vuelve a cero.
+    pages.comisiones[0] = comision('1001', '2001', 0)
 
     await round()
 
@@ -264,7 +292,7 @@ describe('vueltas siguientes', () => {
 
     const summary = await round()
 
-    expect(pages.opened).toEqual(['principal', 'foro 1001'])
+    expect(pages.opened).toEqual(['principal', 'foro 1001', 'tema 80001', 'tema 80002'])
     expect(summary.novedades).toBe(2)
     expect(db.get('SELECT mensajes, cambio_el FROM foro_temas WHERE id = ?', ['80001'])).toEqual({
       mensajes: 5,
@@ -523,5 +551,90 @@ describe('cerrar sesión durante una vuelta', () => {
 
     expect(count('comisiones')).toBe(0)
     expect(count('mensajes')).toBe(0)
+  })
+})
+
+describe('abrir mensajes y temas', () => {
+  const post = (id: string, rol: string, texto: string): PublicacionForo => ({
+    id,
+    hiloId: '90',
+    autor: rol === 'Tutor/a' ? 'Docente, Ana' : 'ALUMNO, BRUNO',
+    rol,
+    fecha: '2026-10-14T09:00:00',
+    texto
+  })
+
+  it('guarda el texto y el rol de cada mensaje nuevo', async () => {
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 1)
+    pages.inboxes['1001'] = [mensaje('70002'), mensaje('70001')]
+    pages.messages['70002'] = { texto: 'La entrega del TP 1 es el viernes 17/10.' }
+
+    await round()
+
+    expect(db.get('SELECT rol, texto FROM mensajes WHERE id = ?', ['70002'])).toEqual({
+      rol: 'Tutor/a',
+      texto: 'La entrega del TP 1 es el viernes 17/10.'
+    })
+  })
+
+  it('lo que ya estaba en la primera lectura no se abre', async () => {
+    await round()
+
+    expect(pages.opened.filter((p) => p.startsWith('mensaje ') || p.startsWith('tema '))).toEqual([])
+    expect(db.get('SELECT texto FROM mensajes WHERE id = ?', ['70001'])).toEqual({ texto: null })
+  })
+
+  it('de un tema guarda solo las publicaciones de docentes, y no lo vuelve a abrir si no cambia', async () => {
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 0, 1)
+    pages.topics['1001'] = [{ ...tema('80001', 5, '2026-10-14T09:30:00'), sinLeer: 1 }]
+    pages.posts['80001'] = [post('91', 'Tutor/a', 'El parcial pasa al 24/10.'), post('92', 'Alumno/a', '¿A qué hora?')]
+    await round()
+    pages.opened = []
+
+    pages.comisiones[0] = comision('1001', '2001', 0, 0)
+    await round()
+
+    expect(db.all('SELECT id, autor, texto FROM foro_publicaciones')).toEqual([
+      { id: '91', autor: 'Docente, Ana', texto: 'El parcial pasa al 24/10.' }
+    ])
+    expect(pages.opened).toEqual(['principal'])
+  })
+
+  it(`abre como mucho ${MAX_OPENS_PER_ROUND} por vuelta y deja el resto para las siguientes`, async () => {
+    await afterFirstRound()
+    const nuevos = Array.from({ length: 12 }, (_, i) => mensaje(String(71000 + i)))
+    pages.comisiones[0] = comision('1001', '2001', 12)
+    pages.inboxes['1001'] = nuevos
+
+    await round()
+    expect(pages.opened.filter((p) => p.startsWith('mensaje '))).toHaveLength(MAX_OPENS_PER_ROUND)
+    pages.opened = []
+
+    pages.comisiones[0] = comision('1001', '2001', 2)
+    now = new Date(now.getTime() + 20 * 60_000)
+    await round()
+
+    expect(pages.opened).toEqual(['principal', 'mensaje 71001', 'mensaje 71000'])
+  })
+
+  it('si un mensaje no se puede abrir, sigue con el resto y lo reintenta en la vuelta siguiente', async () => {
+    await afterFirstRound()
+    pages.comisiones[0] = comision('1001', '2001', 2)
+    pages.inboxes['1001'] = [mensaje('70003'), mensaje('70002'), mensaje('70001')]
+    pages.failing = 'mensaje 70003'
+
+    const error = await round().catch((err: unknown) => err)
+
+    expect((error as IncompleteRoundError).fallidas).toEqual([
+      'mensaje 70003 de Materia 1001 (No se pudo leer la página de MIeL: la página cambió)'
+    ])
+    expect(pages.opened).toContain('mensaje 70002')
+
+    pages.failing = null
+    pages.opened = []
+    await round()
+    expect(pages.opened).toContain('mensaje 70003')
   })
 })

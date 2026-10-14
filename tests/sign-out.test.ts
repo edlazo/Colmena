@@ -72,7 +72,11 @@ describe('cerrar sesión con una vuelta en curso', () => {
       inbox: async () => ({ mensajes: [], paginas: 1 }),
       forumTopics: async () => [],
       practicas: async () => [],
-      calendar: (signal) => hanging<Evento[]>(signal).then(() => [evento])
+      calendar: (signal) => hanging<Evento[]>(signal).then(() => [evento]),
+      message: async () => {
+        throw new Error('no se usa en este test')
+      },
+      topic: async () => []
     }
     const history: SyncHistory = { lastRoundAt: () => null, recordRound: async () => {} }
     const round = new SyncRound({ pages, store: new MielStore(db), ensureSession: async () => true, wait: async () => {} })

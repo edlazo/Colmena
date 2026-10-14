@@ -26,6 +26,9 @@ import { createTray } from './tray'
 
 const MIEL_URL = 'https://miel.unlam.edu.ar'
 
+/** Cuánto se espera, al salir, a que termine la vuelta en curso y se cierre la base. */
+const QUIT_TIMEOUT_MS = 10_000
+
 /**
  * En desarrollo, `MIEL_BASE_URL` apunta la app a un MIeL falso en esta PC
  * (ver `scripts/fake-miel.mjs`) para probar sin tocar el sitio real.
@@ -262,8 +265,12 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault()
     const closing = database
     database = null
-    void (sync?.stop() ?? Promise.resolve())
-      .then(() => closing.close())
-      .finally(() => app.quit())
+    const tidy = (sync?.stop() ?? Promise.resolve()).then(() => closing.close())
+    // Salir nunca queda colgado: si cerrar tarda demasiado, se sale igual. La base se
+    // guarda aparte y se renombra al final, así que cortar a mitad no la deja rota.
+    const limit = new Promise<void>((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS))
+    void Promise.race([tidy, limit])
+      .catch((err: unknown) => console.error('Error al cerrar la app', err))
+      .finally(() => app.exit(0))
   })
 }

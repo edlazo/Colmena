@@ -4,7 +4,9 @@ import {
   type BandejaDeEntrada,
   type Comision,
   type Evento,
+  type MensajeCompleto,
   type Practica,
+  type PublicacionForo,
   type TemaForo
 } from '../miel/pages'
 import { MielError } from '../miel/session'
@@ -28,6 +30,10 @@ export interface MielPages {
   forumTopics(comisionId: string, signal?: AbortSignal): Promise<TemaForo[]>
   practicas(comisionId: string, signal?: AbortSignal): Promise<Practica[]>
   calendar(signal?: AbortSignal): Promise<Evento[]>
+  /** Abre un mensaje: en MIeL queda marcado como leído. */
+  message(comisionId: string, mensajeId: string, signal?: AbortSignal): Promise<MensajeCompleto>
+  /** Abre un tema del foro: en MIeL queda marcado como leído. */
+  topic(comisionId: string, temaId: string, signal?: AbortSignal): Promise<PublicacionForo[]>
 }
 
 export interface StoredComision {
@@ -54,6 +60,14 @@ export interface SyncStore {
   saveEvents(eventos: Evento[]): Promise<number>
   lastFullCheckAt(): Date | null
   recordFullCheck(at: Date): Promise<void>
+  /** Mensajes nuevos (no de la primera lectura) que todavía no se abrieron. */
+  pendingMessages(comisionId: string, limit: number): string[]
+  /** Guarda el texto y el rol de un mensaje abierto. */
+  saveMessage(comisionId: string, mensaje: MensajeCompleto): Promise<number>
+  /** Temas con publicaciones que la app todavía no leyó. */
+  pendingTopics(comisionId: string, limit: number): string[]
+  /** Guarda las publicaciones de docentes de un tema abierto. Devuelve cuántas son nuevas. */
+  saveTopicPosts(comisionId: string, temaId: string, publicaciones: PublicacionForo[]): Promise<number>
 }
 
 export interface RoundOptions {
@@ -84,11 +98,19 @@ const FULL_CHECK_EVERY = 4 * HOUR
 /** Entre una página y la siguiente. */
 const PAGE_WAIT_MS = { min: 3_000, max: 15_000 }
 
-/** Una sección de una materia (o el calendario): se pide su página y se guarda. */
+/**
+ * Mensajes y temas que se abren como mucho en una vuelta. Los que queden se abren en las
+ * siguientes; así una vuelta nunca se acerca al límite de 40 peticiones del freno.
+ */
+export const MAX_OPENS_PER_ROUND = 10
+
+/** Una página de una materia (o el calendario): se pide y se guarda. */
 interface Step {
   /** Para informar cuál falló, por ejemplo "foro de Álgebra". */
   label: string
   run: () => Promise<number>
+  /** Páginas que hay que abrir después de esta, por ejemplo los mensajes nuevos de la bandeja. */
+  then?: () => Step[]
 }
 
 /**
@@ -149,28 +171,61 @@ export class SyncRound {
       }
     })
 
+    // Abrir un mensaje o un tema lo marca como leído en MIeL: así lo que figura sin leer
+    // es siempre lo nuevo. Lo que ya estaba en la primera lectura no se abre.
+    let opensLeft = MAX_OPENS_PER_ROUND
+    const messageOpens = (comision: StoredComision): Step[] => {
+      const ids = this.store.pendingMessages(comision.id, opensLeft)
+      opensLeft -= ids.length
+      return ids.map((id) =>
+        step(
+          `mensaje ${id} de ${comision.nombre}`,
+          () => this.pages.message(comision.id, id, signal),
+          (mensaje) => this.store.saveMessage(comision.id, mensaje)
+        )
+      )
+    }
+    const topicOpens = (comision: StoredComision): Step[] => {
+      const ids = this.store.pendingTopics(comision.id, opensLeft)
+      opensLeft -= ids.length
+      return ids.map((id) =>
+        step(
+          `tema ${id} de ${comision.nombre}`,
+          () => this.pages.topic(comision.id, id, signal),
+          (publicaciones) => this.store.saveTopicPosts(comision.id, id, publicaciones)
+        )
+      )
+    }
+
     const steps: Step[] = []
     for (const comision of shuffle(this.store.comisiones(), this.random)) {
       const sinLeer = counters.get(comision.id)
       if (!comision.seguida || sinLeer === undefined) continue
 
       if (comision.mensajesSinLeer !== sinLeer.mensajes) {
-        steps.push(
-          step(
+        steps.push({
+          ...step(
             `mensajes de ${comision.nombre}`,
             () => this.pages.inbox(comision.id, signal),
             ({ mensajes }) => this.store.saveInbox(comision.id, mensajes, sinLeer.mensajes)
-          )
-        )
+          ),
+          then: () => messageOpens(comision)
+        })
+      } else {
+        // Mensajes que quedaron sin abrir en una vuelta anterior.
+        steps.push(...messageOpens(comision))
       }
       if (comision.foroSinLeer !== sinLeer.foro) {
-        steps.push(
-          step(
+        steps.push({
+          ...step(
             `foro de ${comision.nombre}`,
             () => this.pages.forumTopics(comision.id, signal),
             (temas) => this.store.saveTopics(comision.id, temas, sinLeer.foro)
-          )
-        )
+          ),
+          then: () => topicOpens(comision)
+        })
+      } else {
+        steps.push(...topicOpens(comision))
       }
       if (full || comision.practicasLeidasEl === null) {
         steps.push(
@@ -193,12 +248,18 @@ export class SyncRound {
     }
 
     let novedades = 0
+    let paginas = 1
     const fallidas: string[] = []
-    for (const { label, run } of steps) {
+    const queue = [...steps]
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const { label, run, then } = next
       await this.wait(PAGE_WAIT_MS.min + this.random() * (PAGE_WAIT_MS.max - PAGE_WAIT_MS.min), signal)
       signal.throwIfAborted()
+      paginas++
       try {
         novedades += await run()
+        // Lo que se abre a partir de esta página va enseguida, como haría una persona.
+        if (then) queue.unshift(...then())
       } catch (err) {
         // Un corte o el freno de emergencia frenan toda la vuelta; cualquier otro error
         // afecta solo a esa sección.
@@ -212,7 +273,7 @@ export class SyncRound {
     // calendario de todas las materias se volverían a pedir en cada vuelta.
     if (full) await this.store.recordFullCheck(this.now())
 
-    const summary = { paginas: 1 + steps.length, novedades, completa: full }
+    const summary = { paginas, novedades, completa: full }
     if (fallidas.length > 0) throw new IncompleteRoundError(fallidas, summary)
     return summary
   }

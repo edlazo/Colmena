@@ -1,5 +1,10 @@
 // MIeL falso para desarrollo: imita el inicio de sesión y las páginas internas del sitio real en esta PC.
 // Uso: `npm run fake-miel` y abrir la app con MIEL_BASE_URL=http://127.0.0.1:4010 (o `npm run dev:fake`).
+//
+// Atajos para probar, con la app abierta:
+//   POST /__pruebas/mensaje-nuevo    llega un mensaje sin leer a la primera materia (1001)
+//   POST /__pruebas/mantenimiento    todo responde 503, para ver saltar el freno de emergencia
+//   POST /__pruebas/vencer-sesiones  la sesión vence, como de un día para el otro
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -16,7 +21,9 @@ const USUARIO_BLOQUEADO = 'alumno.bloqueado'
 const PAGES = [
   [/^\/principal\/interno\/$/, 'interno'],
   [/^\/mensajeria\/entrada\/comision\/(\d+)$/, 'mensajes'],
+  [/^\/mensajeria\/verEntrada\/comision\/(\d+)\/pag\/1\/from\/entrada\/id\/(\d+)$/, 'mensaje'],
   [/^\/forov2\/temas\/comision\/(\d+)$/, 'foro'],
+  [/^\/forov2\/mensajes\/comision\/(\d+)\/tema\/(\d+)$/, 'tema'],
   [/^\/portafolio\/practicas\/comision\/(\d+)$/, 'practicas'],
   [/^\/calendario\/calendario\/$/, 'calendario']
 ]
@@ -25,8 +32,27 @@ const PAGES = [
 const LOGIN_PAGE =
   '<!doctype html><title>MIeL falso</title><main><h1>MIeL falso para desarrollo</h1><form id="formLogin"></form></main>'
 
-async function internalPage(name, comision) {
-  const html = await readFile(new URL(`../fixtures/miel/${name}.html`, import.meta.url), 'utf8')
+/** Mensajes que llegaron con `/__pruebas/mensaje-nuevo`, todos en la comisión 1001. */
+const newMessages = []
+const readMessages = new Set()
+
+async function internalPage(name, comision, item) {
+  let html = await readFile(new URL(`../fixtures/miel/${name}.html`, import.meta.url), 'utf8')
+
+  if (name === 'interno') html = withUnreadBadge(html)
+  if (name === 'mensajes' && comision === '1001') html = withNewMessages(html)
+  if (name === 'mensaje') {
+    // La página de prueba es la del mensaje 70002: se adapta al mensaje pedido.
+    if (newMessages.includes(item)) readMessages.add(item)
+    html = html.replace('value="70002"', `value="${item}"`)
+  }
+  if (name === 'tema') {
+    // Las publicaciones llevan el número del tema delante, para que no se repitan entre temas.
+    html = html
+      .replace(/idMensaje-(\d+)/g, (_match, id) => `idMensaje-${item}${id}`)
+      .replace(/data-idMensajePadre="(\d+)"/g, (_match, id) => `data-idMensajePadre="${item}${id}"`)
+  }
+
   if (!comision || comision === '1001') return html
   // Las páginas de prueba son de la comisión 1001: se adaptan a la pedida para que
   // los números de mensajes, temas y prácticas no se repitan entre comisiones.
@@ -34,6 +60,32 @@ async function internalPage(name, comision) {
     .replaceAll('/comision/1001', `/comision/${comision}`)
     .replace(/\/(id|tema)\/([1-9]\d*)/g, (_match, kind, id) => `/${kind}/${comision}${id}`)
     .replace(/data-id="(\d+)"/g, (_match, id) => `data-id="${comision}${id}"`)
+}
+
+/** Contador de mensajes sin leer de la comisión 1001 en la página principal. */
+function withUnreadBadge(html) {
+  const unread = newMessages.filter((id) => !readMessages.has(id)).length
+  if (unread === 0) return html
+  return html.replace(
+    '<div class="w3-small">Mensajes</div>',
+    `<div class="w3-small">Mensajes</div>\n<span class="w3-badge w3-red w3-small">${unread}</span>`
+  )
+}
+
+/** Filas de los mensajes nuevos arriba de la bandeja de la comisión 1001, igual que en MIeL. */
+function withNewMessages(html) {
+  const rows = [...newMessages].reverse().map((id) => {
+    const read = readMessages.has(id)
+    return `<tr class="${read ? 'mensaje-leido' : 'mensaje-no-leido'}">
+                <td>${new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
+                <td>Docente, Ana</td>
+                <td class="w3-right-align"></td>
+                <td><a class="verMensaje" href="https://miel.unlam.edu.ar/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/${id}">Mensaje de prueba ${id}</a></td>
+                <td class="w3-right-align"><a href="javascript:void(0);" class="botonLeido" data-id="${id}" data-practica="0" data-estado="${read ? 1 : 0}"></a></td>
+                <td class="w3-hide-small"><span class=""></span></td>
+            </tr>`
+  })
+  return html.replace('<tr class="mensaje-leido">', `${rows.join('\n')}\n<tr class="mensaje-leido">`)
 }
 
 /** Sesiones con login hecho, por valor de la cookie PHPSESSID. */
@@ -72,6 +124,12 @@ async function handle(req, res) {
     return res.end('MIeL en mantenimiento')
   }
 
+  if (req.method === 'POST' && pathname === '/__pruebas/mensaje-nuevo') {
+    const id = String(79001 + newMessages.length)
+    newMessages.push(id)
+    return res.end(`llegó el mensaje ${id}`)
+  }
+
   if (req.method === 'POST' && pathname === '/principal/event/login/') {
     const form = await readForm(req)
     let estado = 1
@@ -95,7 +153,7 @@ async function handle(req, res) {
   res.setHeader('Content-Type', 'text/html; charset=UTF-8')
   for (const [pattern, name] of PAGES) {
     const match = pattern.exec(pathname)
-    if (req.method === 'GET' && match && logged.has(sid)) return res.end(await internalPage(name, match[1]))
+    if (req.method === 'GET' && match && logged.has(sid)) return res.end(await internalPage(name, match[1], match[2]))
   }
   res.end(LOGIN_PAGE)
 }
