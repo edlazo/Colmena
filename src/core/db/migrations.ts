@@ -118,5 +118,38 @@ export const MIGRATIONS: readonly string[] = [
      texto TEXT NOT NULL,
      visto_el TEXT NOT NULL
    ) STRICT;
-   CREATE INDEX foro_publicaciones_por_tema ON foro_publicaciones (tema_id, fecha);`
+   CREATE INDEX foro_publicaciones_por_tema ON foro_publicaciones (tema_id, fecha);`,
+
+  // 5: recordatorios. Los detectados en MIeL anotan de dónde salieron en
+  // recordatorio_fuentes; un mismo plazo encontrado en dos lugares queda como uno solo.
+  `CREATE TABLE recordatorios (
+     id INTEGER PRIMARY KEY,
+     -- manual o miel.
+     origen TEXT NOT NULL,
+     -- por_verificar, confirmado, entregado, descartado o vencido.
+     estado TEXT NOT NULL,
+     titulo TEXT NOT NULL,
+     vence TEXT NOT NULL,
+     comision_id TEXT REFERENCES comisiones (id) ON DELETE SET NULL,
+     practica_id TEXT,
+     formato TEXT,
+     notas TEXT,
+     -- Prórroga detectada: la fecha nueva queda propuesta hasta que el usuario decida.
+     propuesta_vence TEXT,
+     propuesta_frase TEXT,
+     creado_el TEXT NOT NULL,
+     cambio_el TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX recordatorios_por_vencimiento ON recordatorios (estado, vence);
+
+   CREATE TABLE recordatorio_fuentes (
+     recordatorio_id INTEGER NOT NULL REFERENCES recordatorios (id) ON DELETE CASCADE,
+     -- mensaje, foro, practica o evento.
+     tipo TEXT NOT NULL,
+     fuente_id TEXT NOT NULL,
+     frase TEXT NOT NULL,
+     -- Ruta en MIeL para abrir el texto original.
+     enlace TEXT NOT NULL,
+     PRIMARY KEY (tipo, fuente_id, recordatorio_id)
+   ) STRICT;`
 ]
