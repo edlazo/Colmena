@@ -3,5 +3,7 @@ out/
 dist/
 *.log
 *.tsbuildinfo
+# Páginas reales de MIeL capturadas para desarrollo: tienen datos personales.
+muestras/
 .env
 .env.*

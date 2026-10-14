@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>MIeL - Materias Interactivas en L&iacute;nea</title>
+</head>
+<body>
+<!-- Página de prueba: misma estructura que la página principal de MIeL, con datos inventados. -->
+<header id="encabezado" class="w3-top">
+    <div class="w3-row w3-white w3-padding-left w3-padding-right w3-padding-4">
+        <div class="w3-half w3-hide-small">
+            <div class="w3-right w3-right-align w3-margin-right nombreUsuario">
+                PRUEBA, ALUMNO<br>
+                <a href="https://miel.unlam.edu.ar/perfil/datos/"
+                   class="w3-small link"><strong>Mi perfil</strong></a> &middot;
+                <a href="https://miel.unlam.edu.ar/principal/event/logout/"
+                   id="logoutButton" class="w3-small link"><strong>Cerrar sesi&oacute;n</strong></a>
+            </div>
+        </div>
+    </div>
+</header>
+<nav id="menu-lateral" class="w3-sidenav w3-collapse">
+    <a href="https://miel.unlam.edu.ar/calendario/calendario/" class="menu-opcion "><i class="material-icons w3-left" aria-hidden="true">calendar_today</i>Calendario</a>
+</nav>
+<main class="w3-main w3-container">
+    <div class="w3-clear">
+        <h1 class="w3-left">Materias activas</h1>
+        <div class="w3-right w3-mobile">
+            <a href="javascript:void(0)" class="w3-btn w3-light-grey w3-section w3-mobile w3-hide-small btnMostrarOcultas w3-hide">
+                <i class="material-icons w3-large" aria-hidden="true">visibility</i> Ver materias ocultas <span class="w3-badge w3-light-grey-d2 w3-small cantMateriasOcultas"></span>
+            </a>
+        </div>
+    </div>
+    <div class="curso-sortable">
+        <div class="w3-light-grey w3-row w3-hover-shadow w3-section materia-bloque " data-id="1001">
+            <div class="w3-col w3-mobile w3-padding materia-descripcion">
+                <div class="w3-right botoneraDetalle">
+                    <a href="javascript:void(0)"
+                       data-mfp-src="https://miel.unlam.edu.ar/principal/cursoDetalles/id/1001"
+                       class="popup-curso tippy" style="z-index: 2" data-tippy-content="Ver detalle">
+                        <i class="material-icons w3-large" aria-hidden="true">more_vert</i>
+                    </a>
+                </div>
+                <div class="w3-right botoneraOrganizar w3-hide">
+                    <i class="material-icons w3-large tippy sort-handler" style="z-index: 2; cursor: grab"
+                       data-tippy-content="Arrastre para ordenar" aria-hidden="true">drag_handle</i>
+                    <br />
+                    <a href="javascript:void(0)" class="btnOcultarComision tippy" style="z-index: 2" data-tippy-content="Ocultar materia">
+                        <i class="material-icons w3-large" aria-hidden="true">close</i>
+                    </a>
+                </div>
+                <div class="w3-slarge materia-titulo">Álgebra y Geometría</div>
+                <div class="w3-small">
+                    2001 -
+                    Com: 01-1300 -
+                    Alumno/a
+                </div>
+            </div>
+            <div class="w3-rest w3-mobile materia-herramientas">
+                <div class="w3-row">
+                    <a href="https://miel.unlam.edu.ar/contenido/archivos/comision/1001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-green w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">import_contacts</i>
+                        <div class="w3-small">Contenidos</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/autoguia/modulos/comision/1001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-green w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">auto_stories</i>
+                        <div class="w3-small">Autogu&iacute;a</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/portafolio/practicas/comision/1001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-green w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">description</i>
+                        <div class="w3-small">Portafolio</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/mensajeria/entrada/comision/1001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">drafts</i>
+                        <div class="w3-small">Mensajes</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/forov2/temas/comision/1001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">forum</i>
+                        <div class="w3-small">Foro</div>
+                        <span class="w3-badge w3-red w3-small">1</span>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/chat/chat/comision/1001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">chat</i>
+                        <div class="w3-small">Chat</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/evaluacion/evaluaciones/comision/1001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-red w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">assignment_turned_in</i>
+                        <div class="w3-small">Evaluaci&oacute;n</div>
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="w3-light-grey w3-row w3-hover-shadow w3-section materia-bloque " data-id="1002">
+            <div class="w3-col w3-mobile w3-padding materia-descripcion">
+                <div class="w3-right botoneraDetalle">
+                    <a href="javascript:void(0)"
+                       data-mfp-src="https://miel.unlam.edu.ar/principal/cursoDetalles/id/1002"
+                       class="popup-curso tippy" style="z-index: 2" data-tippy-content="Ver detalle">
+                        <i class="material-icons w3-large" aria-hidden="true">more_vert</i>
+                    </a>
+                </div>
+                <div class="w3-slarge materia-titulo">PROGRAMACION INICIAL</div>
+                <div class="w3-small">
+                    2002 -
+                    Com: 04-2300 -
+                    Alumno/a
+                </div>
+            </div>
+            <div class="w3-rest w3-mobile materia-herramientas">
+                <div class="w3-row">
+                    <a href="https://miel.unlam.edu.ar/contenido/archivos/comision/1002"
+                       class="w3-col w3-padding-8 w3-center w3-hover-green w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">import_contacts</i>
+                        <div class="w3-small">Contenidos</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/portafolio/practicas/comision/1002"
+                       class="w3-col w3-padding-8 w3-center w3-hover-green w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">description</i>
+                        <div class="w3-small">Portafolio</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/mensajeria/entrada/comision/1002"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">drafts</i>
+                        <div class="w3-small">Mensajes</div>
+                        <span class="w3-badge w3-red w3-small">4</span>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/forov2/temas/comision/1002"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">forum</i>
+                        <div class="w3-small">Foro</div>
+                        <span class="w3-badge w3-red w3-small">12</span>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/chat/chat/comision/1002"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">chat</i>
+                        <div class="w3-small">Chat</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/encuesta/encuestas/comision/1002"
+                       class="w3-col w3-padding-8 w3-center w3-hover-red w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">note_alt</i>
+                        <div class="w3-small">Encuestas</div>
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="w3-light-grey w3-row w3-hover-shadow w3-section materia-bloque " data-id="1003">
+            <div class="w3-col w3-mobile w3-padding materia-descripcion">
+                <div class="w3-slarge materia-titulo">Introducción a la Ingeniería</div>
+                <div class="w3-small">
+                    2003 -
+                    Com: 05-4300 -
+                    Alumno/a
+                </div>
+            </div>
+            <div class="w3-rest w3-mobile materia-herramientas">
+                <div class="w3-row">
+                    <a href="https://miel.unlam.edu.ar/portafolio/practicas/comision/1003"
+                       class="w3-col w3-padding-8 w3-center w3-hover-green w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">description</i>
+                        <div class="w3-small">Portafolio</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/mensajeria/entrada/comision/1003"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">drafts</i>
+                        <div class="w3-small">Mensajes</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/forov2/temas/comision/1003"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">forum</i>
+                        <div class="w3-small">Foro</div>
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="w3-light-grey w3-row w3-hover-shadow w3-section materia-bloque " data-id="9001001">
+            <div class="w3-col w3-mobile w3-padding materia-descripcion">
+                <div class="w3-slarge materia-titulo">Tutorías-DEP </div>
+                <div class="w3-small">
+                    TUTO_DEP -
+                    Com: 2026-INGRESO-02 -
+                    Alumno/a
+                </div>
+            </div>
+            <div class="w3-rest w3-mobile materia-herramientas">
+                <div class="w3-row">
+                    <a href="https://miel.unlam.edu.ar/portafolio/practicas/comision/9001001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-green w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">description</i>
+                        <div class="w3-small">Portafolio</div>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/mensajeria/entrada/comision/9001001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">drafts</i>
+                        <div class="w3-small">Mensajes</div>
+                        <span class="w3-badge w3-red w3-small">1</span>
+                    </a>
+                    <a href="https://miel.unlam.edu.ar/forov2/temas/comision/9001001"
+                       class="w3-col w3-padding-8 w3-center w3-hover-blue w3-hover-text-white">
+                        <i class="material-icons w3-xxlarge" aria-hidden="true">forum</i>
+                        <div class="w3-small">Foro</div>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <a href="javascript:void(0)" class="w3-btn w3-light-gray w3-section w3-mobile w3-hide-medium w3-hide-large btnOrganizar">
+        Organizar materias
+    </a>
+<footer class="w3-section w3-padding-16 w3-center">
+    <hr />
+    <span class="w3-opacity">&copy; 2025 UNLaM. Todos los derechos reservados. MIeL Materias Interactivas en L&iacute;nea &reg;</span>
+</footer>
+</main>
+</body>
+</html>

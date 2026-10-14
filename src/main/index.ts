@@ -4,6 +4,9 @@ import { AuthService } from '../core/auth/auth-service'
 import { DatabaseAccountData } from '../core/db/account-data'
 import type { AppDatabase } from '../core/db/database'
 import { MielClient } from '../core/miel/client'
+import type { MielSession } from '../core/miel/session'
+import type { AuthState } from '../shared/auth'
+import { captureSamples } from './capture'
 import { FileCredentialStore } from './credential-store'
 import { openAppDatabase } from './database'
 import { EncryptedFile } from './encrypted-file'
@@ -74,6 +77,33 @@ function createWindow(): void {
   }
 }
 
+/** Herramienta de desarrollo (`npm run capturar`): guarda páginas reales de MIeL en `muestras/`. */
+async function runCapture(state: AuthState, session: MielSession): Promise<void> {
+  if (state.status !== 'signedIn') {
+    dialog.showErrorBox('Captura de muestras', 'Primero iniciá sesión en la app y después volvé a correr la captura.')
+    return
+  }
+
+  const dir = join(process.cwd(), 'muestras')
+  try {
+    const report = await captureSamples({
+      session,
+      dir,
+      comision: process.env['MIEL_CAPTURAR_COMISION'] || undefined
+    })
+    const detail = [
+      `Se guardaron en ${dir}`,
+      '',
+      ...report.paginas.map((p) => `${p.nombre}: ${p.status}`),
+      '',
+      'Ya podés cerrar la app.'
+    ]
+    await dialog.showMessageBox({ message: 'Captura de muestras terminada', detail: detail.join('\n') })
+  } catch (err) {
+    dialog.showErrorBox('Captura de muestras', err instanceof Error ? err.message : String(err))
+  }
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
@@ -102,7 +132,10 @@ if (!app.requestSingleInstanceLock()) {
 
       registerIpc(auth, () => mainWindow)
       createWindow()
-      void auth.resume()
+      const resumed = auth.resume()
+      if (!app.isPackaged && process.env['MIEL_CAPTURAR']) {
+        void resumed.then((state) => runCapture(state, session))
+      }
 
       app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow()

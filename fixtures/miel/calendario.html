@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>MIeL - Materias Interactivas en L&iacute;nea</title>
+</head>
+<body>
+<!-- Página de prueba: misma estructura que el calendario de MIeL, con datos inventados. -->
+<!-- Igual que en el sitio real, la tabla usa comillas simples y la última fila no cierra. -->
+<!-- La tabla de eventos próximos se supone igual a la de pasados: en la muestra real no había ninguno. -->
+<main class="w3-main w3-container">
+    <div class="w3-clear">
+        <h1 class="w3-left">Eventos</h1>
+        <div class="w3-right w3-mobile">
+            <a href="https://miel.unlam.edu.ar/principal/interno/"
+               class="w3-btn w3-light-grey w3-section w3-mobile">Volver</a>
+            <a href="javascript:void(0)" id="botonNuevoEvento" class="w3-btn w3-theme w3-section w3-mobile">
+                <i class="material-icons w3-large" aria-hidden="true">add</i>
+                Nuevo evento
+            </a>
+        </div>
+    </div>
+<div id="divNuevoEvento" class="w3-container w3-margin-bottom w3-light-gray w3-round" style="display: none;">
+    <span onclick="this.parentElement.style.display='none'" class="w3-closebtn">&times;</span>
+    <form id="formNuevoEvento" action="https://miel.unlam.edu.ar/calendario/event/nuevoEvento/" method="post">
+        <h5>Nuevo evento</h5>
+        <select id="nuevoEventoGuardarEn" name="nuevoEventoGuardarEn" class="w3-select w3-border">
+            <option value="0">Calendario personal</option>            </select>
+    </form>
+</div>
+<form id="formFiltrarCalendario" name="formFiltrarCalendario" method="post"
+          action="https://miel.unlam.edu.ar/calendario/calendario/">
+        <label for="filtroComision">Filtrar por materia:</label>
+        <select id="filtroComision" name="filtroComision" class="w3-select w3-border"><option value="-1">Todos los eventos</option><option value="0">Calendario personal</option><option value="1001">Álgebra y Geometría (Com: 01-1300)</option><option value="1002">PROGRAMACION INICIAL (Com: 04-2300)</option><option value="1003">Introducción a la Ingeniería (Com: 05-4300)</option><option value="9001001">Tutorías-DEP  (Com: 2026-INGRESO-02)</option></select>
+    </form><h3>Eventos pr&oacute;ximos</h3><table class='w3-table w3-bordered w3-hoverable'>
+            <thead>
+                <tr>
+                    <th style='width: 100px;'>Fecha</th>
+                    <th>Curso/Comisi&oacute;n</th>
+                    <th>Nombre del evento</th>
+                    <th>Lugar</th>
+                    <th>Horario</th>
+                    <th style='width: 150px;'>Opciones</th>
+                </tr>
+            </thead><tr>
+                <td>30/10/2026</td>
+                <td>Álgebra y Geometría (Com: 01-1300)</td>
+                <td>Primer parcial</td>
+                <td>Aula 12</td>
+                <td>19:00</td><td>&nbsp;</td></table><h3>Eventos pasados</h3><table class='w3-table w3-bordered w3-hoverable'>
+            <thead>
+                <tr>
+                    <th style='width: 100px;'>Fecha</th>
+                    <th>Curso/Comisi&oacute;n</th>
+                    <th>Nombre del evento</th>
+                    <th>Lugar</th>
+                    <th>Horario</th>
+                    <th style='width: 150px;'>Opciones</th>
+                </tr>
+            </thead><tr>
+                <td>02/10/2026</td>
+                <td>PROGRAMACION INICIAL (Com: 04-2300)</td>
+                <td>Recuerde completar encuesta &quot;Aula invertida&quot;</td>
+                <td></td>
+                <td></td><td>&nbsp;</td></table>
+    <form id="formEliminarEvento" name="formEliminarEvento" method="post"
+          action="https://miel.unlam.edu.ar/calendario/event/eliminarEvento/">
+        <input type="hidden" id="idEventoEliminar" name="idEventoEliminar" value="" />
+    </form>
+<footer class="w3-section w3-padding-16 w3-center">
+    <hr />
+    <span class="w3-opacity">&copy; 2025 UNLaM. Todos los derechos reservados. MIeL Materias Interactivas en L&iacute;nea &reg;</span>
+</footer>
+</main>
+</body>
+</html>
