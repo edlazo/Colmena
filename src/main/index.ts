@@ -10,6 +10,7 @@ import { ReminderStore } from '../core/db/reminders'
 import { DatabaseRequestLog } from '../core/db/request-log'
 import { DatabaseSyncHistory } from '../core/db/sync-history'
 import { MielClient } from '../core/miel/client'
+import { PanelService } from '../core/panel/panel-service'
 import type { MielSession } from '../core/miel/session'
 import { SyncRound } from '../core/sync/round'
 import { SyncSchedule } from '../core/sync/schedule'
@@ -21,7 +22,8 @@ import { FileCredentialStore } from './credential-store'
 import { openAppDatabase } from './database'
 import { EncryptedFile } from './encrypted-file'
 import { FileStorage } from './file-storage'
-import { registerIpc } from './ipc'
+import { createIpc, registerIpc } from './ipc'
+import { registerPanelIpc } from './panel-ipc'
 import { ElectronMielSession } from './miel-session'
 import { createTray } from './tray'
 
@@ -51,6 +53,8 @@ if (miel.fake) app.setPath('userData', `${app.getPath('userData')} (pruebas)`)
 let mainWindow: BrowserWindow | null = null
 let database: AppDatabase | null = null
 let sync: SyncLoop | null = null
+/** Lo que se guarda al salir, después de frenar la sincronización y antes de cerrar la base. */
+const closeHooks: (() => Promise<void>)[] = []
 let tray: Tray | null = null
 
 // Windows identifica los avisos de la app por este nombre.
@@ -186,6 +190,8 @@ if (!app.requestSingleInstanceLock()) {
       const auth = new AuthService(client, session, credentials, new DatabaseAccountData(database))
 
       const reminders = new ReminderStore(database)
+      const panel = new PanelService(database, reminders)
+      closeHooks.push(() => panel.recordClose())
       const round = new SyncRound({
         pages: client,
         store: new MielStore(database),
@@ -209,7 +215,10 @@ if (!app.requestSingleInstanceLock()) {
             await brake.endRound()
             await requestLog.flush()
             // También si falló alguna sección: lo que sí se leyó ya puede traer plazos.
-            if (!signal.aborted) await reminders.refresh()
+            if (!signal.aborted) {
+              await reminders.refresh()
+              panel.changed()
+            }
           }
         }
       })
@@ -244,7 +253,9 @@ if (!app.requestSingleInstanceLock()) {
       }
       sync = loop
 
-      registerIpc(auth, loop, brake, () => mainWindow)
+      const ipc = createIpc(() => mainWindow)
+      registerIpc(auth, loop, brake, ipc)
+      registerPanelIpc(panel, miel.url, ipc)
       createWindow()
       tray = createTray({ brake, showWindow })
       const resumed = auth.resume()
@@ -271,7 +282,9 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault()
     const closing = database
     database = null
-    const tidy = (sync?.stop() ?? Promise.resolve()).then(() => closing.close())
+    const tidy = (sync?.stop() ?? Promise.resolve())
+      .then(() => Promise.allSettled(closeHooks.map((hook) => hook())))
+      .then(() => closing.close())
     // Salir nunca queda colgado: si cerrar tarda demasiado, se sale igual. La base se
     // guarda aparte y se renombra al final, así que cortar a mitad no la deja rota.
     const limit = new Promise<void>((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS))

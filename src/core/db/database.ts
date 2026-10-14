@@ -36,7 +36,9 @@ export const SettingKey = {
   /** Última vez que se revisaron las prácticas y el calendario, que no tienen contador. */
   lastFullCheckAt: 'ultima_revision_completa',
   /** Primera lectura del calendario; antes de eso todos los eventos cuentan como previos. */
-  calendarReadAt: 'calendario_leido_el'
+  calendarReadAt: 'calendario_leido_el',
+  /** Cuándo se cerró la app por última vez: lo que llega después se resume al abrirla. */
+  closedAt: 'app_cerrada_el'
 } as const
 
 let sqlJs: Promise<SqlJsStatic> | null = null

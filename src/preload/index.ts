@@ -34,6 +34,23 @@ const api: AppApi = {
       ipcRenderer.on(IpcChannel.brakeChanged, handler)
       return () => ipcRenderer.removeListener(IpcChannel.brakeChanged, handler)
     }
+  },
+  panel: {
+    get: () => ipcRenderer.invoke(IpcChannel.panelGet),
+    onChange: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on(IpcChannel.panelChanged, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.panelChanged, handler)
+    }
+  },
+  reminders: {
+    confirm: (id) => ipcRenderer.invoke(IpcChannel.reminderConfirm, id),
+    discard: (id) => ipcRenderer.invoke(IpcChannel.reminderDiscard, id),
+    acceptChange: (id) => ipcRenderer.invoke(IpcChannel.reminderAcceptChange, id),
+    rejectChange: (id) => ipcRenderer.invoke(IpcChannel.reminderRejectChange, id)
+  },
+  miel: {
+    open: (path) => ipcRenderer.invoke(IpcChannel.mielOpen, path)
   }
 }
 
