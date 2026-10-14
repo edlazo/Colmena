@@ -9,6 +9,7 @@ App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://c
 | `npm install` | Instala dependencias y descarga Electron |
 | `npm run dev:fake` | Abre la app contra un MIeL falso local (no toca el sitio real) |
 | `npm run dev` | Abre la app contra el MIeL real |
+| `npm run capturar` | Guarda páginas reales de MIeL en `muestras/` (fuera de git) para escribir la lectura |
 | `npm test` | Tests de la lógica |
 | `npm run build` | Chequeo de tipos y build de producción en `out/` |
 
