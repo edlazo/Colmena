@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { NewsItem, PanelData, PendingReminder, ProposedChange, UpcomingDelivery } from '../../shared/panel'
+import { useToast } from './Toasts'
 import { Hex, Icon } from './ui'
 import { useNow, usePanel } from './usePanel'
 import { highlightDates, nextDelivery, panelSummary, sourceLabel, whileClosedList } from './view/panel'
@@ -206,11 +207,14 @@ function DeliveryList({ items, now }: { items: UpcomingDelivery[]; now: Date }) 
 function useAction(onResult: (data: PanelData) => void) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const run = async (action: () => Promise<PanelData>) => {
+  const toast = useToast()
+  /** Hace la acción y, si sale bien, lo confirma con un mensaje breve. */
+  const run = async (action: () => Promise<PanelData>, done: string) => {
     setBusy(true)
     setFailed(false)
     try {
       onResult(await action())
+      toast({ tone: 'ok', text: done })
     } catch {
       setFailed(true)
       setBusy(false)
@@ -248,11 +252,11 @@ function PendingCard({ reminder, onResult }: { reminder: PendingReminder; onResu
       )}
       {failed && <p className="hint">No se pudo guardar. Probá de nuevo.</p>}
       <div className="actions">
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run(() => window.app.reminders.confirm(reminder.id))}>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run(() => window.app.reminders.confirm(reminder.id), `Recordatorio confirmado: ${reminder.titulo}.`)}>
           <Icon name="check" />
           Confirmar
         </button>
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => window.app.reminders.discard(reminder.id))}>
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => window.app.reminders.discard(reminder.id), `Recordatorio descartado: ${reminder.titulo}.`)}>
           Descartar
         </button>
       </div>
@@ -286,10 +290,10 @@ function ChangeCard({ change, onResult }: { change: ProposedChange; onResult: (d
       {change.frase && <p className="hint">“{change.frase}”</p>}
       {failed && <p className="hint">No se pudo guardar. Probá de nuevo.</p>}
       <div className="actions">
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run(() => window.app.reminders.acceptChange(change.id))}>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run(() => window.app.reminders.acceptChange(change.id), `Nueva fecha aceptada: ${change.titulo}, ${shortDate(change.propuesta)}.`)}>
           Aceptar la nueva fecha
         </button>
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => window.app.reminders.rejectChange(change.id))}>
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => window.app.reminders.rejectChange(change.id), `Prórroga ignorada: ${change.titulo} sigue el ${shortDate(change.vence)}.`)}>
           Ignorar
         </button>
       </div>

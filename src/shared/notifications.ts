@@ -22,3 +22,14 @@ export interface AppNotification {
   creadaEl: string
   leida: boolean
 }
+
+/** Mensaje breve en la app, para una novedad que llegó con la ventana al frente. */
+export interface Toast {
+  tipo: NotificationKind
+  titulo: string
+  cuerpo: string
+  enlace: string | null
+}
+
+/** Pantallas a las que la lógica puede pedir ir, por ejemplo al tocar un aviso de Windows. */
+export type AppSection = 'panel' | 'notificaciones'

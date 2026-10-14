@@ -867,3 +867,120 @@ mark {
   align-items: center;
   gap: 8px;
 }
+
+/* Filtros */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: 500 14px/1 Roboto, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--brand);
+}
+
+.chip-count {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.chip-on {
+  background: var(--brand-ink);
+  border-color: var(--brand-ink);
+  color: var(--on-brand);
+}
+
+.chip-on .chip-count {
+  color: var(--on-brand);
+}
+
+/* Historial de notificaciones */
+.history {
+  max-width: 760px;
+  overflow: hidden;
+}
+
+.history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.history-day {
+  padding: 14px 20px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.history-foot {
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+
+/* Mensajes breves: abajo a la derecha, uno arriba del otro. */
+.toasts {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  .toast {
+    background: #213a31;
+    border: 1px solid #2c4a3f;
+  }
+}
+
+.toast p {
+  flex: 1;
+}
+
+.toast-action,
+.toast-close {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: 8px;
+  color: var(--toast-action);
+  font: 500 14px Roboto, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+
+.toast-close {
+  color: #9db8ad;
+  padding: 6px;
+}
+
+.toast-action:hover,
+.toast-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.toast :focus-visible {
+  outline-color: var(--toast-action);
+}

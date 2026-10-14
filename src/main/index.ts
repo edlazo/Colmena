@@ -18,7 +18,10 @@ import type { MielSession } from '../core/miel/session'
 import { SyncRound } from '../core/sync/round'
 import { SyncSchedule } from '../core/sync/schedule'
 import { SyncLoop } from '../core/sync/sync-loop'
+import { alsoInWindows } from '../renderer/src/view/notifications'
+import { IpcChannel } from '../shared/api'
 import type { AuthState } from '../shared/auth'
+import type { AppSection } from '../shared/notifications'
 import { FileBrakeStore } from './brake-store'
 import { captureSamples } from './capture'
 import { FileCredentialStore } from './credential-store'
@@ -26,6 +29,7 @@ import { openAppDatabase } from './database'
 import { EncryptedFile } from './encrypted-file'
 import { FileStorage } from './file-storage'
 import { createIpc, registerIpc } from './ipc'
+import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
 import { ElectronMielSession } from './miel-session'
 import { createTray } from './tray'
@@ -75,11 +79,19 @@ function showWindow(): void {
  * Aviso de Windows, con el ícono de Colmena; al tocarlo se abre la ventana. Windows no deja
  * poner botones sin registrar la app como servidor de avisos: las acciones están en la app.
  */
-function notify(title: string, body: string): void {
+function notify(title: string, body: string, section: AppSection | null = null): void {
   if (!Notification.isSupported()) return
   const notice = new Notification({ title, body, icon: join(app.getAppPath(), 'resources', 'icono.png') })
-  notice.on('click', showWindow)
+  notice.on('click', () => {
+    showWindow()
+    if (section) mainWindow?.webContents.send(IpcChannel.appNavigate, section)
+  })
   notice.show()
+}
+
+/** ¿La ventana está a la vista y es la que usa la persona? */
+function windowFocused(): boolean {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused())
 }
 
 /** Cada cuánto se revisa si se acerca una entrega (los avisos de 3 días, 1 día y 3 horas). */
@@ -207,7 +219,12 @@ if (!app.requestSingleInstanceLock()) {
         db: database,
         store: notifications,
         planner: new NotificationPlanner(database),
-        show: (notice) => notify(notice.titulo, notice.cuerpo)
+        show: (notice) => {
+          // Con la ventana al frente, un mensaje breve en la app; las novedades no se repiten en Windows.
+          const focused = windowFocused()
+          if (focused) mainWindow?.webContents.send(IpcChannel.notificationsToast, notice)
+          if (alsoInWindows(notice.tipo, focused)) notify(notice.titulo, notice.cuerpo, notice.resumen ? 'notificaciones' : 'panel')
+        }
       })
       const round = new SyncRound({
         pages: client,
@@ -280,6 +297,7 @@ if (!app.requestSingleInstanceLock()) {
       const ipc = createIpc(() => mainWindow)
       registerIpc(auth, loop, brake, ipc)
       registerPanelIpc(panel, miel.url, ipc)
+      registerNotificationsIpc(notifications, notifier, ipc)
       createWindow()
       tray = createTray({ brake, sync: loop, showWindow })
       const resumed = auth.resume()
