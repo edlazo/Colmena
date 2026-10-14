@@ -336,7 +336,10 @@ export function parseTopic(html: string): PublicacionForo[] {
   })
 }
 
-/** Publicaciones de docentes: el foro queda sin las de alumnos, que no se guardan. */
+/**
+ * Publicaciones de docentes: el foro queda sin las de alumnos, que no se guardan. Sin rol
+ * (MIeL cambió la página) no cuenta como docente: ante la duda, no se guarda.
+ */
 export function isTeacher(rol: string): boolean {
-  return !/alumn/i.test(rol)
+  return rol.trim() !== '' && !/alumn/i.test(rol)
 }

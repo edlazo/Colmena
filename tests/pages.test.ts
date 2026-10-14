@@ -323,6 +323,11 @@ describe('publicaciones de un tema', () => {
     expect(isTeacher('Alumno/a')).toBe(false)
   })
 
+  it('sin rol no cuenta como docente: ante la duda no se guarda la publicación', () => {
+    expect(isTeacher('')).toBe(false)
+    expect(isTeacher('   ')).toBe(false)
+  })
+
   it('avisa si llega otra página', () => {
     expect(() => parseTopic(fixture('foro'))).toThrow(UnexpectedPageError)
     expect(() => parseTopic(LOGIN)).toThrow(NotLoggedInError)
