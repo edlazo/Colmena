@@ -33,7 +33,8 @@ export interface MielSession {
   clear(): Promise<void>
 }
 
-export type MielErrorKind = 'network' | 'unexpected'
+/** `braked`: el freno de emergencia no dejó salir la petición. */
+export type MielErrorKind = 'network' | 'unexpected' | 'braked'
 
 export class MielError extends Error {
   readonly kind: MielErrorKind

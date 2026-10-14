@@ -85,5 +85,18 @@ export const MIGRATIONS: readonly string[] = [
      visto_el TEXT NOT NULL,
      -- MIeL no les pone número: un evento se reconoce por estos tres datos.
      UNIQUE (fecha, curso, nombre)
-   ) STRICT;`
+   ) STRICT;`,
+
+  // 3: registro de cada petición a MIeL. Nunca guarda formularios ni cookies, así que
+  // la contraseña no llega acá.
+  `CREATE TABLE peticiones (
+     id INTEGER PRIMARY KEY,
+     hora TEXT NOT NULL,
+     metodo TEXT NOT NULL,
+     pagina TEXT NOT NULL,
+     -- ok, error, frenada (el freno no la dejó salir) o cortada.
+     resultado TEXT NOT NULL,
+     estado INTEGER
+   ) STRICT;
+   CREATE INDEX peticiones_por_hora ON peticiones (hora);`
 ]

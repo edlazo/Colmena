@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { KEY_BYTES } from '../src/core/db/cipher'
 import { AppDatabase, type BlobStorage } from '../src/core/db/database'
+import { BrakeError } from '../src/core/brake/brake'
 import { DatabaseAccountData } from '../src/core/db/account-data'
 import { MielStore } from '../src/core/db/miel-store'
 import {
@@ -84,6 +85,8 @@ class FakePages implements MielPages {
   /** Errores que lanza la página principal, de a uno por pedido. */
   mainPageErrors: Error[] = []
   failing: string | null = null
+  /** Página en la que salta el freno de emergencia. */
+  braking: string | null = null
 
   async mainPage(): Promise<Comision[]> {
     this.opened.push('principal')
@@ -115,6 +118,7 @@ class FakePages implements MielPages {
   private open(page: string): void {
     this.opened.push(page)
     if (this.failing === page) throw new UnexpectedPageError('la página cambió')
+    if (this.braking === page) throw new BrakeError('Freno de emergencia activado: MIeL respondió 503 (servicio no disponible).')
   }
 }
 
@@ -435,6 +439,15 @@ describe('fallos y cortes', () => {
 
     expect(await round()).toEqual({ paginas: 2, novedades: 0, completa: false })
     expect(pages.opened).toEqual(['principal', 'foro 1001'])
+  })
+
+  it('si salta el freno de emergencia, la vuelta termina ahí sin pedir las demás secciones', async () => {
+    random = () => 0.99
+    pages.braking = 'mensajes 1001'
+
+    await expect(round()).rejects.toBeInstanceOf(BrakeError)
+    expect(pages.opened.at(-1)).toBe('mensajes 1001')
+    expect(pages.opened).not.toContain('calendario')
   })
 
   it('al cortarse no pide más páginas', async () => {
