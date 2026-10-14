@@ -50,7 +50,7 @@ export class AuthService {
           await this.data.claim(saved.usuario)
           return this.setState({ status: 'signedIn', usuario: saved.usuario })
         }
-        return await this.login(saved)
+        return await this.login(saved, false)
       } catch (err) {
         return this.setState({ status: 'offline', usuario: saved.usuario, detalle: describe(err) })
       }
@@ -62,7 +62,7 @@ export class AuthService {
     return this.exclusive(async () => {
       this.setState({ status: 'signingIn', usuario })
       try {
-        return await this.login({ usuario, clave })
+        return await this.login({ usuario, clave }, true)
       } catch (err) {
         return this.setState({ status: 'signedOut', detalle: describe(err) })
       }
@@ -87,7 +87,7 @@ export class AuthService {
     })
   }
 
-  private async login(credentials: Credentials): Promise<AuthState> {
+  private async login(credentials: Credentials, manual: boolean): Promise<AuthState> {
     const { usuario } = credentials
     const result = await this.client.login(usuario, credentials.clave)
 
@@ -101,7 +101,7 @@ export class AuthService {
     // Credenciales rechazadas: se borran para que ningún reintento automático pueda bloquear la cuenta.
     // Los datos de la cuenta se conservan: puede ser solo un cambio de contraseña.
     await this.forget()
-    return this.setState({ status: result, usuario })
+    return this.setState(result === 'rejected' ? { status: 'rejected', usuario, manual } : { status: 'blocked', usuario })
   }
 
   private async forget(): Promise<void> {

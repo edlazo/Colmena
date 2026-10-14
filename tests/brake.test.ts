@@ -7,8 +7,14 @@ const MINUTE = 60_000
 
 class MemoryBrakeStore implements BrakeStore {
   data: BrakeData | null = null
+  saves = 0
+  fails = false
   load = async (): Promise<BrakeData | null> => (this.data ? structuredClone(this.data) : null)
-  save = async (data: BrakeData): Promise<void> => void (this.data = structuredClone(data))
+  save = async (data: BrakeData): Promise<void> => {
+    if (this.fails) throw new Error('disco lleno')
+    this.saves++
+    this.data = structuredClone(data)
+  }
 }
 
 const page = (path: string): MielRequest => ({ method: 'GET', path })
@@ -202,5 +208,59 @@ describe('errores', () => {
     await brake.record({ status })
 
     expect(brake.getState()).toMatchObject({ status: 'stopped', motivo, until: null })
+  })
+})
+
+describe('cambios de la revisión', () => {
+  it('un 404 no cuenta como error de MIeL', async () => {
+    const brake = await open()
+
+    for (let i = 0; i < 5; i++) await brake.record({ status: 404 })
+
+    expect(brake.getState()).toEqual({ status: 'running' })
+  })
+
+  it('"Detener todo" funciona durante la pausa por errores, y ya no se levanta solo', async () => {
+    const brake = await open()
+    for (let i = 0; i < 3; i++) await brake.record({ failed: true })
+    expect(brake.getState().status).toBe('cooling')
+
+    await brake.trip('Lo detuviste con "Detener todo".')
+    await vi.advanceTimersByTimeAsync(60 * MINUTE)
+
+    expect(brake.getState()).toMatchObject({ status: 'stopped', until: null })
+  })
+
+  it('dentro de una vuelta guarda los conteos una sola vez, al terminarla', async () => {
+    const brake = await open()
+    const before = store.saves
+
+    brake.beginRound()
+    await admitMany(brake, 10)
+    expect(store.saves).toBe(before)
+    await brake.endRound()
+
+    expect(store.saves).toBe(before + 1)
+    expect(store.data?.dayCount).toBe(10)
+  })
+
+  it('un inicio de sesión dentro de una vuelta se guarda enseguida', async () => {
+    const brake = await open()
+    brake.beginRound()
+
+    await brake.admit(login)
+
+    expect(store.data?.logins).toHaveLength(1)
+  })
+
+  it('si no puede guardar su estado, avisa', async () => {
+    const errors: unknown[] = []
+    const brake = await Brake.open(store, { onSaveError: (err) => errors.push(err) })
+    store.fails = true
+
+    await brake.trip('Lo detuviste con "Detener todo".')
+
+    expect(errors).toHaveLength(1)
+    expect(brake.getState().status).toBe('stopped')
   })
 })

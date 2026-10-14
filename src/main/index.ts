@@ -1,9 +1,12 @@
-import { app, BrowserWindow, dialog, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, dialog, Notification, powerMonitor, shell, type Tray } from 'electron'
 import { join } from 'node:path'
 import { AuthService } from '../core/auth/auth-service'
+import { Brake } from '../core/brake/brake'
+import { BrakedSession } from '../core/brake/braked-session'
 import { DatabaseAccountData } from '../core/db/account-data'
 import type { AppDatabase } from '../core/db/database'
 import { MielStore } from '../core/db/miel-store'
+import { DatabaseRequestLog } from '../core/db/request-log'
 import { DatabaseSyncHistory } from '../core/db/sync-history'
 import { MielClient } from '../core/miel/client'
 import type { MielSession } from '../core/miel/session'
@@ -11,6 +14,7 @@ import { SyncRound } from '../core/sync/round'
 import { SyncSchedule } from '../core/sync/schedule'
 import { SyncLoop } from '../core/sync/sync-loop'
 import type { AuthState } from '../shared/auth'
+import { FileBrakeStore } from './brake-store'
 import { captureSamples } from './capture'
 import { FileCredentialStore } from './credential-store'
 import { openAppDatabase } from './database'
@@ -18,6 +22,7 @@ import { EncryptedFile } from './encrypted-file'
 import { FileStorage } from './file-storage'
 import { registerIpc } from './ipc'
 import { ElectronMielSession } from './miel-session'
+import { createTray } from './tray'
 
 const MIEL_URL = 'https://miel.unlam.edu.ar'
 
@@ -42,6 +47,25 @@ if (miel.fake) app.setPath('userData', `${app.getPath('userData')} (pruebas)`)
 let mainWindow: BrowserWindow | null = null
 let database: AppDatabase | null = null
 let sync: SyncLoop | null = null
+let tray: Tray | null = null
+
+// Windows identifica los avisos de la app por este nombre.
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'ar.colmena.notificador' : process.execPath)
+
+function showWindow(): void {
+  if (!mainWindow) return createWindow()
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+/** Aviso de Windows; al tocarlo se abre la ventana. */
+function notify(title: string, body: string): void {
+  if (!Notification.isSupported()) return
+  const notice = new Notification({ title, body, icon: join(app.getAppPath(), 'resources', 'bandeja-frenada@2x.png') })
+  notice.on('click', showWindow)
+  notice.show()
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -127,7 +151,25 @@ if (!app.requestSingleInstanceLock()) {
         storage: new FileStorage(join(userData, 'datos.db')),
         keyFile: new EncryptedFile(join(userData, 'clave-datos.bin'))
       })
-      const session = new ElectronMielSession(miel.url, new EncryptedFile(join(userData, 'sesion.bin')))
+      // Toda petición a MIeL pasa por el freno de emergencia y queda anotada en el registro.
+      let warnedSave = false
+      const brake = await Brake.open(new FileBrakeStore(new EncryptedFile(join(userData, 'freno.bin'))), {
+        onSaveError: (err) => {
+          console.error('No se pudo guardar el estado del freno de emergencia', err)
+          if (warnedSave) return
+          warnedSave = true
+          notify(
+            'No se pudo guardar el freno de emergencia',
+            'Si la app se reinicia, puede volver a hacer pedidos aunque esté detenida.'
+          )
+        }
+      })
+      const requestLog = new DatabaseRequestLog(database)
+      const session = new BrakedSession(
+        new ElectronMielSession(miel.url, new EncryptedFile(join(userData, 'sesion.bin'))),
+        brake,
+        requestLog
+      )
       const credentials = new FileCredentialStore(new EncryptedFile(join(userData, 'credenciales.bin')))
       const client = new MielClient(session)
       const auth = new AuthService(client, session, credentials, new DatabaseAccountData(database))
@@ -147,8 +189,34 @@ if (!app.requestSingleInstanceLock()) {
           if (auth.getState().status !== 'signedIn' && (await auth.resume()).status !== 'signedIn') {
             throw new Error('No hay una sesión iniciada en MIeL')
           }
-          await round.run(signal)
+          brake.beginRound()
+          requestLog.hold()
+          try {
+            await round.run(signal)
+          } finally {
+            await brake.endRound()
+            await requestLog.flush()
+          }
         }
+      })
+
+      // Un rechazo de las credenciales guardadas activa el freno: repetir el intento podría
+      // bloquear la cuenta. Uno escrito a mano no: los intentos manuales ya cuentan para el
+      // límite de inicios de sesión por hora, y un error de tipeo no obliga a tocar "Reanudar".
+      auth.onChange((state) => {
+        if (state.status === 'rejected' && !state.manual) {
+          void brake.trip('MIeL rechazó el usuario o la contraseña guardados.')
+        }
+        if (state.status === 'blocked') void brake.trip('MIeL informó que el usuario está bloqueado.')
+      })
+      let previous = brake.getState()
+      brake.onChange((state) => {
+        if (state.status === 'stopped' && previous.status !== 'stopped') notify('Sincronización detenida', state.motivo)
+        // Al reanudar, si la sesión había quedado sin conexión, se vuelve a intentar.
+        if (state.status === 'running' && previous.status !== 'running' && auth.getState().status === 'offline') {
+          void auth.resume()
+        }
+        previous = state
       })
 
       // La captura de muestras hace sus propias peticiones: no se mezcla con la sincronización.
@@ -162,8 +230,9 @@ if (!app.requestSingleInstanceLock()) {
       }
       sync = loop
 
-      registerIpc(auth, loop, () => mainWindow)
+      registerIpc(auth, loop, brake, () => mainWindow)
       createWindow()
+      tray = createTray({ brake, showWindow })
       const resumed = auth.resume()
       if (capturing) void resumed.then((state) => runCapture(state, session))
 

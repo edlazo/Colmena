@@ -30,7 +30,7 @@ El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y 
 - [x] Inicio de sesión
 - [x] Base de datos encriptada
 - [x] Sincronización con horarios (falta leer el texto de los mensajes y las publicaciones del foro)
-- [ ] Freno de emergencia
+- [x] Freno de emergencia
 - [ ] Panel y materias
 - [ ] Recordatorios
 - [ ] Notificaciones

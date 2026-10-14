@@ -40,7 +40,7 @@ describe('signIn', () => {
 
     const state = await auth.signIn('alumno', 'incorrecta')
 
-    expect(state).toEqual({ status: 'rejected', usuario: 'alumno' })
+    expect(state).toEqual({ status: 'rejected', usuario: 'alumno', manual: true })
     expect(store.saved).toBeNull()
     expect(miel.logins).toHaveLength(1)
     expect(miel.persisted).toBe(0)
@@ -133,7 +133,7 @@ describe('resume', () => {
   it('si MIeL rechaza las credenciales guardadas, las borra y no reintenta nunca', async () => {
     const { miel, store, auth } = setup({ usuario: 'alumno', clave: 'vieja' })
 
-    expect(await auth.resume()).toEqual({ status: 'rejected', usuario: 'alumno' })
+    expect(await auth.resume()).toEqual({ status: 'rejected', usuario: 'alumno', manual: false })
     expect(store.saved).toBeNull()
 
     await auth.resume()

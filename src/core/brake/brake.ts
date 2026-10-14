@@ -12,7 +12,7 @@ import { MielError, type MielRequest } from '../miel/session'
  * | Más de 2 inicios de sesión en una hora              | Se detiene                       |
  * | La misma página más de 3 veces en una vuelta        | Se detiene                       |
  * | Más de 40 peticiones en una vuelta o 300 en un día  | Se detiene hasta el día siguiente |
- * | 3 errores seguidos                                  | Espera 5 minutos, después 15     |
+ * | 3 errores seguidos (de red o 5xx)                   | Espera 5 minutos, después 15     |
  * | 5 errores seguidos, o MIeL responde 429 o 503       | Se detiene                       |
  * | El usuario toca "Detener todo"                      | Se detiene                       |
  */
@@ -58,6 +58,15 @@ export interface BrakeStore {
 
 export type RequestOutcome = { status: number } | { failed: true }
 
+export interface BrakeOptions {
+  now?: () => Date
+  /**
+   * Se llama si no se puede guardar el estado del freno. Sin guardar, un "Detener todo"
+   * no sobrevive a reiniciar la app: alguien tiene que enterarse.
+   */
+  onSaveError?: (err: unknown) => void
+}
+
 type Listener = (state: BrakeState) => void
 
 const MINUTE = 60_000
@@ -66,22 +75,26 @@ const HOUR = 60 * MINUTE
 export class Brake {
   private readonly store: BrakeStore
   private readonly now: () => Date
+  private readonly onSaveError: (err: unknown) => void
   private readonly listeners = new Set<Listener>()
   private data: BrakeData
   private cut = new AbortController()
   private round: { count: number; pages: Map<string, number> } | null = null
   private expiry: ReturnType<typeof setTimeout> | null = null
   private saving: Promise<void> = Promise.resolve()
+  /** Hay conteos de la vuelta en curso sin guardar: se guardan todos juntos al terminarla. */
+  private dirty = false
 
-  private constructor(store: BrakeStore, data: BrakeData, now: () => Date) {
+  private constructor(store: BrakeStore, data: BrakeData, options: BrakeOptions) {
     this.store = store
     this.data = data
-    this.now = now
+    this.now = options.now ?? (() => new Date())
+    this.onSaveError = options.onSaveError ?? (() => {})
   }
 
-  static async open(store: BrakeStore, now: () => Date = () => new Date()): Promise<Brake> {
+  static async open(store: BrakeStore, options: BrakeOptions = {}): Promise<Brake> {
     const saved = await store.load()
-    const brake = new Brake(store, saved ?? { state: { status: 'running' }, day: '', dayCount: 0, logins: [], errors: 0 }, now)
+    const brake = new Brake(store, saved ?? { state: { status: 'running' }, day: '', dayCount: 0, logins: [], errors: 0 }, options)
     brake.refresh()
     brake.scheduleExpiry()
     return brake
@@ -137,6 +150,12 @@ export class Brake {
       this.round.count++
       this.round.pages.set(path, (this.round.pages.get(path) ?? 0) + 1)
     }
+    // Dentro de una vuelta, los conteos se guardan al terminarla. Un inicio de sesión se
+    // guarda enseguida: es el límite que cuida que no se bloquee la cuenta.
+    if (this.round && path !== LOGIN_PATH) {
+      this.dirty = true
+      return
+    }
     await this.save()
   }
 
@@ -147,7 +166,9 @@ export class Brake {
       return this.trip(`MIeL respondió ${outcome.status} (${reason}).`)
     }
 
-    const failed = 'failed' in outcome || outcome.status >= 400
+    // Solo cuentan los errores de red y los 5xx: un 404 (por ejemplo, de una comisión que
+    // ya no existe) no dice que MIeL esté fallando.
+    const failed = 'failed' in outcome || outcome.status >= 500
     if (!failed) {
       if (this.data.errors === 0) return
       this.data.errors = 0
@@ -189,8 +210,12 @@ export class Brake {
     this.round = { count: 0, pages: new Map() }
   }
 
-  endRound(): void {
+  /** Termina la vuelta y guarda los conteos que quedaron pendientes. */
+  async endRound(): Promise<void> {
     this.round = null
+    if (!this.dirty) return
+    this.dirty = false
+    await this.save()
   }
 
   private async refuse(motivo: string, until: Date | null = null): Promise<never> {
@@ -239,7 +264,8 @@ export class Brake {
 
   private save(): Promise<void> {
     const snapshot = structuredClone(this.data)
-    this.saving = this.saving.then(() => this.store.save(snapshot)).catch(() => undefined)
+    this.dirty = false
+    this.saving = this.saving.then(() => this.store.save(snapshot)).catch((err: unknown) => this.onSaveError(err))
     return this.saving
   }
 

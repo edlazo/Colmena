@@ -39,6 +39,9 @@ async function internalPage(name, comision) {
 /** Sesiones con login hecho, por valor de la cookie PHPSESSID. */
 const logged = new Set()
 
+/** Con el modo mantenimiento prendido, todo responde 503: sirve para ver saltar el freno de emergencia. */
+let maintenance = false
+
 function sessionId(req) {
   const match = /(?:^|;\s*)PHPSESSID=([^;]+)/.exec(req.headers.cookie ?? '')
   return match?.[1] ?? null
@@ -59,6 +62,15 @@ async function handle(req, res) {
   }
   // Se registra la ruta, nunca el cuerpo: ahí viaja la contraseña.
   console.log(`${new Date().toISOString()} ${req.method} ${pathname}`)
+
+  if (req.method === 'POST' && pathname === '/__pruebas/mantenimiento') {
+    maintenance = !maintenance
+    return res.end(maintenance ? 'mantenimiento prendido' : 'mantenimiento apagado')
+  }
+  if (maintenance) {
+    res.statusCode = 503
+    return res.end('MIeL en mantenimiento')
+  }
 
   if (req.method === 'POST' && pathname === '/principal/event/login/') {
     const form = await readForm(req)
