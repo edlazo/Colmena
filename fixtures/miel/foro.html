@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>MIeL - Materias Interactivas en L&iacute;nea</title>
+</head>
+<body>
+<!-- Página de prueba: misma estructura que los temas del foro de MIeL, con datos inventados. -->
+<main class="w3-main w3-container">
+    <div class="w3-clear">
+        <h1 class="w3-left">Temas abiertos</h1>
+        <div class="w3-right w3-mobile">
+            <button id="botonMarcarTemasLeidos" class="w3-btn w3-light-grey w3-section w3-mobile w3-hide">
+                <i class="material-icons w3-large" aria-hidden="true">done_all</i> Marcar todos como le&iacute;dos
+            </button>
+        </div>
+    </div>
+    <ul class="w3-ul"><div class="foro-tema w3-border-bottom w3-padding w3-left-align w3-hover-light-gray">
+    <a href="https://miel.unlam.edu.ar/forov2/mensajes/comision/1001/tema/80001" style="text-decoration: none;">
+        <div class="w3-row">
+            <div class="foro-icono w3-col w3-hide-small w3-margin-right" title="Tema abierto" style="width:50px">
+                <i class="material-icons w3-xxlarge w3-margin-right w3-text-dark-grey" aria-hidden="true">message</i>
+            </div>
+            <div class="w3-rest w3-margin-right">
+                <div class="w3-medium">
+                    <strong>General</strong>
+                </div>
+                <div class="w3-padding-4">Tema para debates y consultas en general. Comisión 01-1300.</div>
+                <div class="w3-text-grey">
+                    0 mensajes
+                </div>
+            </div>
+        </div>
+    </a>
+</div><div class="foro-tema w3-border-bottom w3-padding w3-left-align w3-hover-light-gray">
+    <a href="https://miel.unlam.edu.ar/forov2/mensajes/comision/1001/tema/80002" style="text-decoration: none;">
+        <div class="w3-row">
+            <div class="foro-icono w3-col w3-hide-small w3-margin-right" title="Tema abierto" style="width:50px">
+                <i class="material-icons w3-xxlarge w3-margin-right w3-text-dark-grey" aria-hidden="true">message</i><span class="w3-badge w3-red w3-small badge-icono">1</span>
+            </div>
+            <div class="w3-rest w3-margin-right">
+                <div class="w3-medium">
+                    <strong>Clases de consultas</strong>
+                    <span class="w3-badge w3-red w3-small w3-hide-medium w3-hide-large">1</span>
+                </div>
+                <div class="w3-padding-4">
+                    <span class="w3-text-indigo"><i class="material-icons w3-large" aria-hidden="true">group</i>
+                                Tema p&uacute;blico - </span>Espacio de consultas</div>
+                <div class="w3-text-grey">
+                    42 mensajes
+                     &middot; &Uacute;ltimo mensaje 13/10/2026 13:17:23
+                </div>
+            </div>
+        </div>
+    </a>
+</div><div class="foro-tema w3-border-bottom w3-padding w3-left-align w3-hover-light-gray">
+    <a href="https://miel.unlam.edu.ar/forov2/mensajes/comision/1001/tema/80003" style="text-decoration: none;">
+        <div class="w3-row">
+            <div class="foro-icono w3-col w3-hide-small w3-margin-right" title="Tema abierto" style="width:50px">
+                <i class="material-icons w3-xxlarge w3-margin-right w3-text-dark-grey" aria-hidden="true">message</i>
+            </div>
+            <div class="w3-rest w3-margin-right">
+                <div class="w3-medium">
+                    <strong>TP -Trabajos Prácticos Obligatorios </strong>
+                </div>
+                <div class="w3-padding-4">
+                    <span class="w3-text-indigo"><i class="material-icons w3-large" aria-hidden="true">group</i>
+                                Tema p&uacute;blico - </span>Habilitación y cierre de TP</div>
+                <div class="w3-text-grey">
+                    1 mensajes
+                     &middot; &Uacute;ltimo mensaje 28/09/2026 12:58:10
+                </div>
+            </div>
+        </div>
+    </a>
+</div><script>$("#botonMarcarTemasLeidos").removeClass("w3-hide")</script>
+<div id="divNuevoTema"
+     class="w3-container w3-margin-bottom w3-light-grey w3-left-align w3-section w3-round"
+     style="display:none;">
+    <span onclick="this.parentElement.style.display='none'" class="w3-closebtn">&times;</span>
+    <h5>Crear nuevo tema</h5>
+    <form id="formNuevoTema" name="formNuevoTema" method="post"
+          action="https://miel.unlam.edu.ar/forov2/event/nuevoTema/comision/1001">
+        <input type="hidden" name="codComision" value="1001" />
+    </form>
+</div>
+<footer class="w3-section w3-padding-16 w3-center">
+    <hr />
+    <span class="w3-opacity">&copy; 2025 UNLaM. Todos los derechos reservados. MIeL Materias Interactivas en L&iacute;nea &reg;</span>
+</footer>
+</main>
+</body>
+</html>

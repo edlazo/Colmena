@@ -1,0 +1,76 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  parseCalendar,
+  parseForumTopics,
+  parseInbox,
+  parseMainPage,
+  parsePracticas
+} from '../src/core/miel/pages'
+
+/**
+ * Lee las páginas reales capturadas con `npm run capturar`. La carpeta `muestras/` queda
+ * fuera de git, así que estos tests solo corren en la PC de quien hizo la captura.
+ * Sirven para detectar si MIeL cambió sus páginas.
+ */
+const dir = join(process.cwd(), 'muestras')
+const read = (name: string) => readFileSync(join(dir, `${name}.html`), 'utf8')
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/
+
+describe.skipIf(!existsSync(join(dir, 'interno.html')))('páginas reales capturadas', () => {
+  it('página principal', () => {
+    const comisiones = parseMainPage(read('interno'))
+
+    expect(comisiones.length).toBeGreaterThan(0)
+    for (const c of comisiones) {
+      expect(c.id).toMatch(/^\d+$/)
+      expect(c.nombre).not.toBe('')
+      expect(c.codigo).not.toBe('')
+      expect(c.comision).not.toBe('')
+      expect(c.rol).not.toBe('')
+      expect(c.sinLeer.mensajes).toBeGreaterThanOrEqual(0)
+      expect(c.sinLeer.foro).toBeGreaterThanOrEqual(0)
+    }
+    expect(new Set(comisiones.map((c) => c.id)).size).toBe(comisiones.length)
+  })
+
+  it('bandeja de entrada', () => {
+    const { mensajes, paginas } = parseInbox(read('mensajes'))
+
+    expect(paginas).toBeGreaterThanOrEqual(1)
+    for (const m of mensajes) {
+      expect(m.id).toMatch(/^\d+$/)
+      expect(m.fecha).toMatch(DATE)
+      expect(m.remitente).not.toBe('')
+      expect(m.asunto).not.toBe('')
+    }
+  })
+
+  it('temas del foro', () => {
+    for (const t of parseForumTopics(read('foro'))) {
+      expect(t.id).toMatch(/^\d+$/)
+      expect(t.titulo).not.toBe('')
+      expect(t.descripcion).not.toMatch(/^group|Tema p[uú]blico/)
+      expect(t.mensajes).toBeGreaterThanOrEqual(0)
+      if (t.mensajes > 0) expect(t.ultimoMensaje).toMatch(DATE_TIME)
+    }
+  })
+
+  it('prácticas', () => {
+    for (const p of parsePracticas(read('practicas'))) {
+      expect(p.id).toMatch(/^\d+$/)
+      expect(p.nombre).not.toBe('')
+      expect(p.tipo).not.toBe('')
+    }
+  })
+
+  it('calendario', () => {
+    for (const e of parseCalendar(read('calendario'))) {
+      expect(e.fecha).toMatch(DATE)
+      expect(e.nombre).not.toBe('')
+    }
+  })
+})
