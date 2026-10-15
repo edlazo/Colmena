@@ -68,6 +68,12 @@ let sync: SyncLoop | null = null
 /** Lo que se guarda al salir, después de frenar la sincronización y antes de cerrar la base. */
 const closeHooks: (() => Promise<void>)[] = []
 let tray: Tray | null = null
+/** Se está saliendo de verdad (Salir, o Windows apagándose): la ventana ya no se esconde. */
+let quitting = false
+
+/** Al arrancar con Windows, la app abre junto al reloj, sin mostrar la ventana. */
+const START_HIDDEN_ARG = '--oculta'
+const startHidden = process.argv.includes(START_HIDDEN_ARG)
 
 // Windows identifica los avisos de la app por este nombre.
 if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'ar.colmena.notificador' : process.execPath)
@@ -121,7 +127,16 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('ready-to-show', () => {
+    if (!startHidden) mainWindow?.show()
+  })
+  // Como Discord: cerrar la ventana la esconde y la app sigue junto al reloj, sincronizando y
+  // avisando. Para salir del todo está "Salir" en el menú del ícono.
+  mainWindow.on('close', (event) => {
+    if (quitting) return
+    event.preventDefault()
+    mainWindow?.hide()
+  })
   mainWindow.on('closed', () => {
     mainWindow = null
   })
@@ -179,10 +194,9 @@ async function runCapture(state: AuthState, session: MielSession): Promise<void>
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
+  // Abrir Colmena de nuevo (por ejemplo desde el menú Inicio) muestra la ventana que ya corre.
   app.on('second-instance', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.focus()
+    if (mainWindow) showWindow()
   })
 
   void app
@@ -310,6 +324,13 @@ if (!app.requestSingleInstanceLock()) {
       registerThemeIpc(join(userData, 'tema.txt'), ipc)
       createWindow()
       tray = createTray({ brake, sync: loop, showWindow })
+      // Arranca sola con Windows, oculta. Solo la app instalada: en desarrollo se registraría el
+      // Electron del proyecto. Si ya está registrada no se toca: así se respeta si la persona la
+      // desactivó en el Administrador de tareas.
+      const atLogin = { args: [START_HIDDEN_ARG] }
+      if (app.isPackaged && !app.getLoginItemSettings(atLogin).openAtLogin) {
+        app.setLoginItemSettings({ ...atLogin, openAtLogin: true })
+      }
       const resumed = auth.resume()
       if (capturing) void resumed.then((state) => runCapture(state, session))
 
@@ -330,6 +351,7 @@ if (!app.requestSingleInstanceLock()) {
   // Antes de salir se frena la sincronización, se espera la vuelta en curso y se termina de
   // guardar la base de datos.
   app.on('before-quit', (event) => {
+    quitting = true
     if (!database) return
     event.preventDefault()
     const closing = database
