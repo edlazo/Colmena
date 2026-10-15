@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byFilter, canMarkDelivered, deliveredAction, FILTERS, reminderLine, remaining, statusNote } from '../src/renderer/src/view/reminders'
+import { byFilter, canMarkDelivered, canRestore, deliveredAction, FILTERS, reminderLine, remaining, statusNote } from '../src/renderer/src/view/reminders'
 import type { Recordatorio } from '../src/shared/reminders'
 
 const NOW = new Date(2026, 9, 14, 15, 2)
@@ -47,6 +47,14 @@ describe('lista', () => {
     expect(canMarkDelivered(reminder({ estado: 'vencido' }))).toBe(true)
     expect(canMarkDelivered(reminder({ estado: 'por_verificar' }))).toBe(false)
     expect(deliveredAction(reminder()).label).toBe('Ya lo entregué')
+  })
+
+  it('"Volver a activar" en los descartados y en los entregados a mano, por si fue sin querer', () => {
+    expect(canRestore(reminder({ estado: 'descartado' }))).toBe(true)
+    expect(canRestore(reminder({ estado: 'entregado' }))).toBe(true)
+    expect(canRestore(reminder({ estado: 'entregado', grupal: true, practica: 'CAJA BLANCA' }))).toBe(true)
+    expect(canRestore(reminder({ estado: 'entregado', practica: 'TP 1' }))).toBe(false)
+    expect(canRestore(reminder())).toBe(false)
   })
 
   it('una práctica individual se da por entregada sola, cuando MIeL muestra la entrega', () => {

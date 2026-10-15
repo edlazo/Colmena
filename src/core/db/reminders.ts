@@ -133,12 +133,12 @@ export class ReminderStore {
     return this.move(id, ['por_verificar', 'confirmado', 'vencido'], 'entregado')
   }
 
-  /** "Volver a activar" uno descartado: queda confirmado, o vencido si la fecha ya pasó. */
+  /** "Volver a activar" uno descartado o dado por entregado por error: queda confirmado, o vencido si la fecha ya pasó. */
   restore(id: number): Promise<void> {
     return this.db.write((db) => {
       db.run(
         `UPDATE recordatorios SET estado = CASE WHEN vence < ?1 THEN 'vencido' ELSE 'confirmado' END, cambio_el = ?1
-         WHERE id = ?2 AND estado = 'descartado'`,
+         WHERE id = ?2 AND estado IN ('descartado', 'entregado')`,
         [localStamp(this.now()), id]
       )
     })

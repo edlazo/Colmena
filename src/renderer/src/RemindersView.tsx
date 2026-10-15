@@ -6,7 +6,7 @@ import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
 import { sentence } from './view/materias'
 import { highlightDates, sourceLabel } from './view/panel'
-import { byFilter, canMarkDelivered, deliveredAction, FILTERS, reminderLine, remaining, STATUS, statusNote, type ReminderFilter } from './view/reminders'
+import { byFilter, canMarkDelivered, canRestore, deliveredAction, FILTERS, reminderLine, remaining, STATUS, statusNote, type ReminderFilter } from './view/reminders'
 import { longDate, shortDate } from './view/time'
 
 /** Qué se ve a la derecha de la lista: nada, el detalle de uno, o el editor. */
@@ -270,12 +270,13 @@ function ReminderDetail({ reminder: r, now, onEdit, onClose }: { reminder: Recor
           </button>
         )}
         {canMarkDelivered(r) && <MarkDelivered reminder={r} className="btn btn-primary" />}
-        {r.estado === 'descartado' ? (
+        {canRestore(r) && (
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => act(() => window.app.reminders.restore(r.id), `Recordatorio activo de nuevo: ${r.titulo}.`)}>
             <Icon name="undo" />
             Volver a activar
           </button>
-        ) : (
+        )}
+        {r.estado !== 'descartado' && (
           <button type="button" className="btn btn-secondary" onClick={onEdit}>
             <Icon name="edit" />
             Editar

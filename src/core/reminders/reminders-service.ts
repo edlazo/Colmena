@@ -54,7 +54,7 @@ export class RemindersService {
     return this.act(() => this.store.markDelivered(id))
   }
 
-  /** "Volver a activar" uno descartado. */
+  /** "Volver a activar" uno descartado o dado por entregado por error. */
   restore(id: number): Promise<void> {
     return this.act(() => this.store.restore(id))
   }

@@ -27,6 +27,13 @@ export const byFilter = (list: Recordatorio[], filter: ReminderFilter) => (filte
  */
 export const canMarkDelivered = (r: Recordatorio) => (r.grupal || r.practica === null) && (r.estado === 'confirmado' || r.estado === 'vencido')
 
+/**
+ * "Volver a activar": uno descartado, o uno dado por entregado a mano por error. Los de una
+ * práctica individual los marca MIeL: si se reactivaran, se volverían a marcar solos.
+ */
+export const canRestore = (r: Recordatorio) =>
+  r.estado === 'descartado' || (r.estado === 'entregado' && (r.grupal || r.practica === null))
+
 /** El texto y el ícono del botón para darlo por entregado. */
 export const deliveredAction = (r: Recordatorio) =>
   r.grupal ? { label: 'Lo entregó otro compañero', icon: 'group' } : { label: 'Ya lo entregué', icon: 'check' }
