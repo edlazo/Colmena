@@ -1,12 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseForumTopics, parseInbox } from '../core/miel/pages'
+import { parseForumTopics, parseInbox, parsePracticas } from '../core/miel/pages'
 import type { MielSession } from '../core/miel/session'
 
 /**
  * Captura de páginas reales de MIeL para escribir y probar la lectura.
  * Es una herramienta de desarrollo (`npm run capturar`): no corre en la app instalada.
- * Además de las listas abre un mensaje y un tema del foro. Elige uno que ya esté leído si lo
+ * Además de las listas abre una práctica, un mensaje y un tema del foro. Elige uno que ya esté leído si lo
  * hay, así no se marca nada nuevo como leído; si no hay, abre el más reciente.
  */
 
@@ -39,7 +39,7 @@ export interface CaptureReport {
   comisiones: string[]
   comision: string | null
   paginas: CapturedPage[]
-  abiertos: { mensaje: OpenedItem | null; tema: OpenedItem | null }
+  abiertos: { practica: string | null; mensaje: OpenedItem | null; tema: OpenedItem | null }
 }
 
 const MAIN_PAGE = '/principal/interno/'
@@ -60,7 +60,7 @@ export async function captureSamples(options: CaptureOptions): Promise<CaptureRe
   const { session, dir } = options
   const random = options.random ?? Math.random
   const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-  const report: CaptureReport = { comisiones: [], comision: null, paginas: [], abiertos: { mensaje: null, tema: null } }
+  const report: CaptureReport = { comisiones: [], comision: null, paginas: [], abiertos: { practica: null, mensaje: null, tema: null } }
 
   await mkdir(dir, { recursive: true })
 
@@ -87,7 +87,12 @@ export async function captureSamples(options: CaptureOptions): Promise<CaptureRe
     report.comision = options.comision ?? report.comisiones[0] ?? null
     const comision = report.comision
     if (comision !== null) {
-      await capture('practicas', `/portafolio/practicas/comision/${comision}`)
+      const practicas = await capture('practicas', `/portafolio/practicas/comision/${comision}`)
+      const practica = practicas === null ? null : pickPractica(practicas)
+      if (practica) {
+        report.abiertos.practica = practica
+        await capture('practica', `/portafolio/entregas/comision/${comision}/id/${practica}`)
+      }
 
       const inbox = await capture('mensajes', `/mensajeria/entrada/comision/${comision}`)
       const mensaje = inbox === null ? null : pickMessage(inbox)
@@ -108,6 +113,16 @@ export async function captureSamples(options: CaptureOptions): Promise<CaptureRe
   } finally {
     // El resumen se escribe aunque la captura se corte a la mitad.
     await writeFile(join(dir, 'captura.json'), JSON.stringify(report, null, 2))
+  }
+}
+
+/** Una práctica corregida si hay, porque trae historial y observaciones; si no, una entregada o la primera. */
+export function pickPractica(html: string): string | null {
+  try {
+    const practicas = parsePracticas(html).filter((p) => p.id !== '0')
+    return (practicas.find((p) => p.correccion) ?? practicas.find((p) => p.entrega) ?? practicas[0])?.id ?? null
+  } catch {
+    return null
   }
 }
 

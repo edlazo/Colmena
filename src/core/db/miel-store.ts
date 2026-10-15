@@ -4,6 +4,7 @@ import {
   type Evento,
   type MensajeCompleto,
   type MensajeResumen,
+  type PasoHistorial,
   type Practica,
   type PublicacionForo,
   type TemaForo
@@ -148,9 +149,11 @@ export class MielStore implements SyncStore {
         )
         if (!saved) {
           db.run(
-            `INSERT INTO practicas (comision_id, id, nombre, unidad, tipo, vencimiento, entrega, correccion, estado, nota, previo, visto_el, cambio_el)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [comisionId, p.id, p.nombre, p.unidad, p.tipo, p.vencimiento, p.entrega, p.correccion, p.estado, p.nota, flag(first), this.stamp(), this.stamp()]
+            `INSERT INTO practicas (comision_id, id, nombre, unidad, tipo, vencimiento, entrega, correccion, estado, nota, previo, visto_el, cambio_el, detalle_de)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            // En la primera lectura el detalle cuenta como visto, igual que lo demás.
+            [comisionId, p.id, p.nombre, p.unidad, p.tipo, p.vencimiento, p.entrega, p.correccion, p.estado, p.nota, flag(first), this.stamp(), this.stamp(),
+             first ? `${p.entrega ?? ''}|${p.correccion ?? ''}` : null]
           )
           if (!first) news++
           continue
@@ -239,6 +242,42 @@ export class MielStore implements SyncStore {
     })
   }
 
+  pendingPracticas(comisionId: string, limit: number, skip: string[] = []): string[] {
+    if (limit <= 0) return []
+    return this.db
+      .all<{ id: string }>(
+        `SELECT id FROM practicas
+         WHERE comision_id = ? AND (entrega IS NOT NULL OR correccion IS NOT NULL) AND detalle_de IS NOT ${DETAIL_KEY} ${notIn(skip)}
+         ORDER BY cambio_el DESC LIMIT ?`,
+        [comisionId, ...skip, limit]
+      )
+      .map((row) => row.id)
+  }
+
+  /** Guarda el historial de una práctica. Devuelve cuántas entregas o correcciones son nuevas. */
+  savePractica(comisionId: string, practicaId: string, historial: PasoHistorial[]): Promise<number> {
+    return this.db.write((db) => {
+      if (!db.get('SELECT 1 FROM practicas WHERE comision_id = ? AND id = ?', [comisionId, practicaId])) return 0
+      let news = 0
+      for (const p of historial) {
+        const key = [comisionId, practicaId, p.tipo, p.fecha]
+        if (!db.get('SELECT 1 FROM practica_historial WHERE comision_id = ? AND practica_id = ? AND tipo = ? AND fecha = ?', key)) news++
+        const e = p.tipo === 'entrega' ? p : null
+        const c = p.tipo === 'correccion' ? p : null
+        db.run(
+          `INSERT INTO practica_historial (comision_id, practica_id, tipo, fecha, numero, archivo, grupo, mensaje, estado, nota, observaciones, corrector, visto_el)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT DO UPDATE SET numero = excluded.numero, archivo = excluded.archivo, grupo = excluded.grupo, mensaje = excluded.mensaje,
+             estado = excluded.estado, nota = excluded.nota, observaciones = excluded.observaciones, corrector = excluded.corrector`,
+          [...key, e?.numero ?? null, e?.archivo ?? null, e?.grupo ?? null, e?.mensaje ?? null,
+           c?.estado ?? null, c?.nota ?? null, c?.observaciones ?? null, c?.corrector ?? null, this.stamp()]
+        )
+      }
+      db.run(`UPDATE practicas SET detalle_de = ${DETAIL_KEY} WHERE comision_id = ? AND id = ?`, [comisionId, practicaId])
+      return news
+    })
+  }
+
   pendingTopics(comisionId: string, limit: number, skip: string[] = []): string[] {
     if (limit <= 0) return []
     return this.db
@@ -298,6 +337,9 @@ export class MielStore implements SyncStore {
 }
 
 const PRACTICA_STATE = ['vencimiento', 'entrega', 'correccion', 'estado', 'nota'] as const
+
+/** Entrega y corrección que muestra la lista de prácticas: si no coinciden con `detalle_de`, hay que abrir el detalle. */
+const DETAIL_KEY = "COALESCE(entrega, '') || '|' || COALESCE(correccion, '')"
 
 /**
  * Las materias de la carrera tienen un código numérico. Las que no, como Tutorías,

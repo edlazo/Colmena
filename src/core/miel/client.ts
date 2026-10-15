@@ -5,12 +5,14 @@ import {
   parseInbox,
   parseMainPage,
   parseMessage,
+  parsePractica,
   parsePracticas,
   parseTopic,
   type BandejaDeEntrada,
   type Comision,
   type Evento,
   type MensajeCompleto,
+  type PasoHistorial,
   type Practica,
   type PublicacionForo,
   type TemaForo
@@ -27,6 +29,7 @@ const Paths = {
   inbox: (comisionId: string) => `/mensajeria/entrada/comision/${comisionId}`,
   forumTopics: (comisionId: string) => `/forov2/temas/comision/${comisionId}`,
   practicas: (comisionId: string) => `/portafolio/practicas/comision/${comisionId}`,
+  practica: (comisionId: string, practicaId: string) => `/portafolio/entregas/comision/${comisionId}/id/${practicaId}`,
   calendar: '/calendario/calendario/',
   message: (comisionId: string, mensajeId: string) =>
     `/mensajeria/verEntrada/comision/${comisionId}/pag/1/from/entrada/id/${mensajeId}`,
@@ -104,6 +107,11 @@ export class MielClient implements MielPages {
 
   async practicas(comisionId: string, signal?: AbortSignal): Promise<Practica[]> {
     return parsePracticas(await this.open(Paths.practicas(comisionId), signal))
+  }
+
+  /** Historial de entregas y correcciones de una práctica. */
+  async practica(comisionId: string, practicaId: string, signal?: AbortSignal): Promise<PasoHistorial[]> {
+    return parsePractica(await this.open(Paths.practica(comisionId, practicaId), signal))
   }
 
   /** Abre un mensaje. En MIeL queda marcado como leído. */

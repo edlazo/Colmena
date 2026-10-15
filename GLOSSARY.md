@@ -35,6 +35,10 @@ Tiene dos sentidos, y el contexto dice cuál. Como acción, el archivo enviado a
 **Corrección**:
 La devolución de un docente sobre una entrega: cambia el estado de la práctica (por ejemplo VISTO) o le pone nota.
 
+**Historial de la práctica**:
+Las entregas y correcciones de una práctica, de la más nueva a la más vieja, con las observaciones del docente. Colmena lo lee del detalle de la práctica en MIeL cuando cambia su entrega o su corrección. De una entrega grupal guarda solo el nombre del grupo, nunca los integrantes.
+_Evitar_: historial a secas (ese es el de las notificaciones)
+
 **Mensaje**:
 Un mensaje de la bandeja de entrada de MIeL de una comisión. Nunca un aviso de Colmena.
 _Evitar_: mail, correo
@@ -54,7 +58,7 @@ Una fecha límite de entrega que Colmena sigue para avisar a tiempo. Puede salir
 _Evitar_: alarma, deadline, vencimiento (para el recordatorio en sí)
 
 **Fecha detectada**:
-Un plazo que Colmena encontró en un mensaje, una publicación, una práctica o el calendario de MIeL, y que todavía no se confirmó.
+Un plazo que Colmena encontró en un mensaje, una publicación, una práctica, las observaciones de una corrección o el calendario de MIeL, y que todavía no se confirmó.
 
 **Fuente**:
 De dónde salió un recordatorio detectado: la frase original y el lugar de MIeL donde está. Un recordatorio puede tener varias fuentes.

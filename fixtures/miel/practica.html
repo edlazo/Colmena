@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>MIeL - Materias Interactivas en L&iacute;nea</title>
+</head>
+<body>
+<!-- Página de prueba: misma estructura que el detalle de una práctica en MIeL, con datos inventados. -->
+<main class="w3-main w3-container">
+    <div class="w3-clear">
+        <h1 class="w3-left">Entrega de pr&aacute;cticas</h1>
+        <div class="w3-right w3-mobile">
+            <a href="https://miel.unlam.edu.ar/portafolio/practicas/comision/1001"
+               class="w3-btn w3-theme w3-section w3-mobile">
+                Volver
+            </a>
+        </div>
+    </div>
+    <div>2001-Álgebra y Geometría - Guía de ejercicios N2 &middot; <a href="https://miel.unlam.edu.ar/contenido/event/descargarElemento/comision/1001/a/2001%5C_guia_unidad_2.pdf/id/90001"
+        class="link" target="_blank">[Descargar]</a></div>
+    <div class="w3-text-gray italic"></div>
+    <div class="w3-section">Entrega <strong>obligatoria</strong> <strong>grupal</strong></div>
+    <!-- formulario para realizar nueva entrega -->
+    <div class="w3-container w3-margin-bottom w3-light-gray w3-round">
+        <form id="formNuevaEntrega" name="formNuevaEntrega" method="post" enctype="multipart/form-data"
+              action="https://miel.unlam.edu.ar/portafolio/event/nuevaEntrega/comision/1001">
+            <input type="hidden" id="codPractica" name="codPractica" value="90001" />
+            <h5>Nueva entrega</h5>
+            <div class="w3-row">
+                <div class="w3-padding-4 w3-col l6">
+                    <label for="tutorDestinatario">Seleccione el docente destinatario:</label>
+                    <select id="tutorDestinatario" name="tutorDestinatario" class="w3-select w3-border">
+                        <option value="" disabled>-- Seleccione el docente destinatario --</option>
+                        <option value="0">Todos los docentes de la comisi&oacute;n</option><option value="5001">DOCENTE, ANA</option>                    </select>
+                </div>
+            </div>
+            <div class="w3-padding-4">
+                <label for="observaciones">Mensaje para el docente (opcional):</label>
+                <textarea id="observaciones" name="observaciones" rows="3" class="w3-input w3-border fixed-x"></textarea>
+            </div>
+            <div class="w3-row">
+                <div class="w3-col m4 w3-section w3-padding-4 w3-right-align">
+                    <a href="javascript:void(0);" id="botonEnviarEntrega" class="w3-btn w3-theme w3-mobile">Enviar pr&aacute;ctica</a>
+                </div>
+            </div>
+        </form>
+    </div>
+    <br />
+    <div class="w3-padding correccion">
+        <div class="w3-row w3-padding-4">
+            <strong>CORRECCI&Oacute;N</strong>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Fecha y hora:</div>
+            <div class="w3-col m9">06/10/2026 18:30:00</div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Estado:</div>
+            <div class="w3-col m9">A CORREGIR</div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Calificaci&oacute;n:</div>
+            <div class="w3-col m9">4</div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Observaciones:</div>
+            <div class="w3-col m9">
+                Falta justificar el ejercicio 3.<br />Vuelvan a entregar antes del 24/10.<br />
+            </div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Corregido por:</div>
+            <div class="w3-col m9">DOCENTE, ANA</div>
+        </div>
+    </div>
+    <div class="w3-padding entrega">
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col"><strong>1º ENTREGA</strong></div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Fecha y hora:</div>
+            <div class="w3-col m9">03/10/2026 21:05:40</div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Pr&aacute;ctica enviada:</div>
+            <div class="w3-col m9">
+                <div><i class="material-icons w3-large w3-text-gray" aria-hidden="true">attach_file</i>&nbsp;
+                    <a href="https://miel.unlam.edu.ar/portafolio/event/descargarEntrega/comision/1001/id/95001" class="link" target="_blank">
+                        guia-2-grupo-3.pdf
+                    </a>
+                </div></div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Entrega grupal:</div>
+            <div class="w3-col m9">S&Iacute; - <strong>Grupo 03</strong><br />- ALUMNO, BETO (10000001)<br />- ALUMNA, CARLA (10000002)</div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Mensaje:</div>
+            <div class="w3-col m9">Entrega del grupo 3</div>
+        </div>
+    </div>
+    <div class="w3-padding correccion">
+        <div class="w3-row w3-padding-4">
+            <strong>CORRECCI&Oacute;N</strong>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Fecha y hora:</div>
+            <div class="w3-col m9">01/10/2026 09:00:00</div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Estado:</div>
+            <div class="w3-col m9">VENCIDO</div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Calificaci&oacute;n:</div>
+            <div class="w3-col m9">---</div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Observaciones:</div>
+            <div class="w3-col m9">
+                ---<br />
+            </div>
+        </div>
+        <div class="w3-row w3-padding-4">
+            <div class="w3-col m3">Corregido por:</div>
+            <div class="w3-col m9">DOCENTE, ANA</div>
+        </div>
+    </div>
+    <div class="w3-right-align">
+        <a href="https://miel.unlam.edu.ar/portafolio/practicas/comision/1001"
+           class="w3-btn w3-theme w3-section w3-mobile">
+            Volver
+        </a>
+    </div>
+</main>
+</body>
+</html>

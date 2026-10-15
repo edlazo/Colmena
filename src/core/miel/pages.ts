@@ -62,6 +62,32 @@ export interface Practica {
   nota: string | null
 }
 
+/** Una entrega hecha, tal como figura en el historial de la práctica. */
+export interface EntregaHecha {
+  tipo: 'entrega'
+  /** 1 para "1º ENTREGA"; una entrega nueva se suma a las anteriores. */
+  numero: number | null
+  fecha: string
+  archivo: string | null
+  /** Nombre del grupo si fue grupal, por ejemplo `Grupo 03`. */
+  grupo: string | null
+  /** Mensaje para el docente. */
+  mensaje: string | null
+}
+
+/** Una corrección del docente. Puede llegar sin entrega, por ejemplo para marcarla vencida. */
+export interface Correccion {
+  tipo: 'correccion'
+  fecha: string
+  /** `VISTO`, `VENCIDO`, `APROBADO` o lo que escriba MIeL. */
+  estado: string | null
+  nota: string | null
+  observaciones: string | null
+  corrector: string | null
+}
+
+export type PasoHistorial = EntregaHecha | Correccion
+
 export interface Evento {
   fecha: string
   /** Comisión a la que pertenece, o `null` si no corresponde a ninguna de las propias. */
@@ -201,6 +227,48 @@ export function parsePracticas(html: string): Practica[] {
       correccion: dateOrText(correccion),
       estado: optional(estado),
       nota: optional(nota)
+    }
+  })
+}
+
+/**
+ * Historial de una práctica: entregas y correcciones, de la más nueva a la más vieja. De una
+ * entrega grupal se guarda solo el nombre del grupo: la lista trae nombres y DNI de otros alumnos.
+ */
+export function parsePractica(html: string): PasoHistorial[] {
+  const doc = openPage(html, 'Entrega de prácticas')
+  return all('main .entrega, main .correccion', doc).map((block) => {
+    // Cada dato es un renglón con la etiqueta a la izquierda (m3) y el valor a la derecha (m9).
+    const field = (label: string): Element | null => {
+      const row = all('.w3-row', block).find((r) => plain(text(first('.m3', r))).startsWith(plain(label)))
+      return row ? first('.m9', row) : null
+    }
+    const value = (label: string): string | null => {
+      const cell = field(label)
+      return cell ? optional(cell) : null
+    }
+    const fecha = requireDate(text(field('Fecha y hora')), 'un paso del historial de la práctica')
+
+    if ((attr(block, 'class') ?? '').split(/\s+/).includes('correccion')) {
+      const observaciones = richText(field('Observaciones'))
+      return {
+        tipo: 'correccion',
+        fecha,
+        estado: value('Estado'),
+        nota: value('Calificación'),
+        observaciones: /^-*$/.test(observaciones) ? null : observaciones,
+        corrector: value('Corregido por')
+      }
+    }
+    const grupal = field('Entrega grupal')
+    const enviada = field('Práctica enviada')
+    return {
+      tipo: 'entrega',
+      numero: Number(/(\d+)/.exec(text(first('strong', block)))?.[1] ?? 0) || null,
+      fecha,
+      archivo: (enviada && text(first('a', enviada))) || null,
+      grupo: grupal && plain(text(grupal)).startsWith('si') ? text(first('strong', grupal)) || null : null,
+      mensaje: value('Mensaje')
     }
   })
 }

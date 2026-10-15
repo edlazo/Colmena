@@ -25,7 +25,7 @@ export interface UpcomingDelivery {
 
 /** De dónde salió un recordatorio detectado. */
 export interface ReminderSource {
-  tipo: 'mensaje' | 'foro' | 'practica' | 'evento'
+  tipo: 'mensaje' | 'foro' | 'practica' | 'evento' | 'correccion'
   /** La frase original, con la fecha. */
   frase: string
   enlace: string

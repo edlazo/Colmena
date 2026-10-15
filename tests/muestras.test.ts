@@ -7,6 +7,7 @@ import {
   parseInbox,
   parseMainPage,
   parseMessage,
+  parsePractica,
   parsePracticas,
   parseTopic
 } from '../src/core/miel/pages'
@@ -66,6 +67,14 @@ describe.skipIf(!existsSync(join(dir, 'interno.html')))('páginas reales captura
       expect(p.id).toMatch(/^\d+$/)
       expect(p.nombre).not.toBe('')
       expect(p.tipo).not.toBe('')
+    }
+  })
+
+  it.skipIf(!existsSync(join(dir, 'practica.html')))('detalle de una práctica', () => {
+    for (const paso of parsePractica(read('practica'))) {
+      expect(paso.fecha).toMatch(DATE_TIME)
+      if (paso.tipo === 'entrega') expect(paso.archivo).not.toBeNull()
+      else expect(paso.estado).not.toBeNull()
     }
   })
 

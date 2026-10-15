@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { MielRequest, MielResponse, MielSession } from '../src/core/miel/session'
-import { captureSamples, findComisionIds, pickMessage, pickTopic, type CaptureReport } from '../src/main/capture'
+import { captureSamples, findComisionIds, pickMessage, pickPractica, pickTopic, type CaptureReport } from '../src/main/capture'
 
 const fixture = (name: string) => readFileSync(join(process.cwd(), 'fixtures', 'miel', `${name}.html`), 'utf8')
 
@@ -133,30 +133,49 @@ describe('captureSamples', () => {
   })
 })
 
-describe('abrir un mensaje y un tema', () => {
+describe('abrir una práctica, un mensaje y un tema', () => {
   beforeEach(() => {
+    session.pages['/portafolio/practicas/comision/4321'] = { status: 200, body: fixture('practicas') }
     session.pages['/mensajeria/entrada/comision/4321'] = { status: 200, body: fixture('mensajes') }
     session.pages['/forov2/temas/comision/4321'] = { status: 200, body: fixture('foro') }
   })
 
-  it('abre un mensaje ya leído y un tema sin nada por leer, y los anota en el resumen', async () => {
+  it('abre una práctica, un mensaje ya leído y un tema sin nada por leer, y los anota en el resumen', async () => {
     const report = await capture()
 
     expect(session.requests.map((r) => r.path)).toEqual([
       '/principal/interno/',
       '/portafolio/practicas/comision/4321',
+      '/portafolio/entregas/comision/4321/id/90001',
       '/mensajeria/entrada/comision/4321',
       '/mensajeria/verEntrada/comision/4321/pag/1/from/entrada/id/70002',
       '/forov2/temas/comision/4321',
       '/forov2/mensajes/comision/4321/tema/80003',
       '/calendario/calendario/'
     ])
-    expect(report.abiertos).toEqual({ mensaje: { id: '70002', yaLeido: true }, tema: { id: '80003', yaLeido: true } })
-    expect(await readdir(dir)).toEqual(expect.arrayContaining(['mensaje.html', 'tema.html']))
+    expect(report.abiertos).toEqual({ practica: '90001', mensaje: { id: '70002', yaLeido: true }, tema: { id: '80003', yaLeido: true } })
+    expect(await readdir(dir)).toEqual(expect.arrayContaining(['practica.html', 'mensaje.html', 'tema.html']))
   })
 })
 
-describe('qué mensaje y qué tema abrir', () => {
+describe('qué práctica, qué mensaje y qué tema abrir', () => {
+  it('prefiere una práctica corregida, después una entregada; nunca "Otras prácticas"', () => {
+    const html = fixture('practicas')
+    const row = html.match(/<tr>\s*<td class="w3-small ">[\s\S]*?<\/tr>/)![0]
+    // Una copia de la práctica 90001 como 90002, entregada el 10/10 y, si se pide, corregida el 12/10.
+    const copy = (correccion: string) =>
+      row
+        .replaceAll('90001', '90002')
+        .replace(/(VER\][\s\S]*?<td[^>]*>)---(<\/td>\s*<td[^>]*>)---/, (_, before, between) => `${before}10/10/2026${between}${correccion}`)
+    const withRow = (extra: string) => html.replace('</table>', `${extra}</table>`)
+
+    expect(pickPractica(html)).toBe('90001')
+    expect(pickPractica(withRow(copy('---')))).toBe('90002')
+    expect(pickPractica(withRow(copy('---').replaceAll('90002', '90003') + copy('12/10/2026')))).toBe('90002')
+    expect(pickPractica('<p>otra cosa</p>')).toBeNull()
+  })
+
+
   it('si todos los mensajes están sin leer, abre el más reciente', () => {
     const unread = fixture('mensajes').replaceAll('data-estado="1"', 'data-estado="0"')
 

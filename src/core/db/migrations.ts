@@ -167,5 +167,32 @@ export const MIGRATIONS: readonly string[] = [
      creada_el TEXT NOT NULL,
      leida_el TEXT
    ) STRICT;
-   CREATE INDEX notificaciones_por_fecha ON notificaciones (creada_el);`
+   CREATE INDEX notificaciones_por_fecha ON notificaciones (creada_el);`,
+
+  // 7: historial de cada práctica, de su página de detalle. \`detalle_de\` es la entrega y la
+  // corrección que mostraba la lista la última vez que se abrió el detalle: si cambian, se
+  // vuelve a abrir. Lo que ya estaba guardado no se abre: no es una novedad.
+  `ALTER TABLE practicas ADD COLUMN detalle_de TEXT;
+   UPDATE practicas SET detalle_de = COALESCE(entrega, '') || '|' || COALESCE(correccion, '');
+
+   CREATE TABLE practica_historial (
+     comision_id TEXT NOT NULL,
+     practica_id TEXT NOT NULL,
+     -- entrega o correccion.
+     tipo TEXT NOT NULL,
+     fecha TEXT NOT NULL,
+     -- De una entrega: número, archivo, grupo (solo el nombre, nunca los integrantes) y mensaje.
+     numero INTEGER,
+     archivo TEXT,
+     grupo TEXT,
+     mensaje TEXT,
+     -- De una corrección.
+     estado TEXT,
+     nota TEXT,
+     observaciones TEXT,
+     corrector TEXT,
+     visto_el TEXT NOT NULL,
+     PRIMARY KEY (comision_id, practica_id, tipo, fecha),
+     FOREIGN KEY (comision_id, practica_id) REFERENCES practicas (comision_id, id) ON DELETE CASCADE
+   ) STRICT;`
 ]

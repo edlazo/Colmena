@@ -5,6 +5,7 @@ import {
   type Comision,
   type Evento,
   type MensajeCompleto,
+  type PasoHistorial,
   type Practica,
   type PublicacionForo,
   type TemaForo
@@ -29,6 +30,8 @@ export interface MielPages {
   inbox(comisionId: string, signal?: AbortSignal): Promise<BandejaDeEntrada>
   forumTopics(comisionId: string, signal?: AbortSignal): Promise<TemaForo[]>
   practicas(comisionId: string, signal?: AbortSignal): Promise<Practica[]>
+  /** Historial de entregas y correcciones de una práctica. */
+  practica(comisionId: string, practicaId: string, signal?: AbortSignal): Promise<PasoHistorial[]>
   calendar(signal?: AbortSignal): Promise<Evento[]>
   /** Abre un mensaje: en MIeL queda marcado como leído. */
   message(comisionId: string, mensajeId: string, signal?: AbortSignal): Promise<MensajeCompleto>
@@ -64,6 +67,10 @@ export interface SyncStore {
   pendingMessages(comisionId: string, limit: number, skip?: string[]): string[]
   /** Guarda el texto y el rol de un mensaje abierto. */
   saveMessage(comisionId: string, mensaje: MensajeCompleto): Promise<number>
+  /** Prácticas cuya entrega o corrección cambió desde la última vez que se abrió su detalle, sin las de `skip`. */
+  pendingPracticas(comisionId: string, limit: number, skip?: string[]): string[]
+  /** Guarda el historial de una práctica. */
+  savePractica(comisionId: string, practicaId: string, historial: PasoHistorial[]): Promise<number>
   /** Temas con publicaciones que la app todavía no leyó, sin los de `skip`. */
   pendingTopics(comisionId: string, limit: number, skip?: string[]): string[]
   /** Guarda las publicaciones de docentes de un tema abierto. Devuelve cuántas son nuevas. */
@@ -99,7 +106,7 @@ const FULL_CHECK_EVERY = 4 * HOUR
 const PAGE_WAIT_MS = { min: 3_000, max: 15_000 }
 
 /**
- * Mensajes y temas que se abren como mucho en una vuelta. Los que queden se abren en las
+ * Mensajes, temas y prácticas que se abren como mucho en una vuelta. Los que queden se abren en las
  * siguientes; así una vuelta nunca se acerca al límite de 40 peticiones del freno.
  */
 export const MAX_OPENS_PER_ROUND = 10
@@ -143,7 +150,7 @@ export class SyncRound {
   private readonly wait: (ms: number, signal: AbortSignal) => Promise<void>
   private readonly random: () => number
   private readonly now: () => Date
-  /** Intentos fallidos de abrir cada mensaje (`mensaje:<id>`) o tema (`tema:<id>`). */
+  /** Intentos fallidos de abrir cada mensaje (`mensaje:<id>`), tema (`tema:<id>`) o práctica (`practica:<comisión>/<id>`). */
   private readonly openFailures = new Map<string, number>()
 
   constructor(options: RoundOptions) {
@@ -229,6 +236,25 @@ export class SyncRound {
       )
     }
 
+    // El detalle de una práctica no marca nada como leído: se abre cuando cambia su entrega o su corrección.
+    const practicaOpens = (comision: StoredComision): Step[] => {
+      const failed = given('practica')
+        .filter((key) => key.startsWith(`${comision.id}/`))
+        .map((key) => key.slice(comision.id.length + 1))
+      const ids = this.store.pendingPracticas(comision.id, opensLeft, failed)
+      opensLeft -= ids.length
+      return ids.map((id) =>
+        counted(
+          `practica:${comision.id}/${id}`,
+          step(
+            `práctica ${id} de ${comision.nombre}`,
+            () => this.pages.practica(comision.id, id, signal),
+            (historial) => this.store.savePractica(comision.id, id, historial)
+          )
+        )
+      )
+    }
+
     const steps: Step[] = []
     for (const comision of shuffle(this.store.comisiones(), this.random)) {
       const sinLeer = counters.get(comision.id)
@@ -260,13 +286,16 @@ export class SyncRound {
         steps.push(...topicOpens(comision))
       }
       if (full || comision.practicasLeidasEl === null) {
-        steps.push(
-          step(
+        steps.push({
+          ...step(
             `prácticas de ${comision.nombre}`,
             () => this.pages.practicas(comision.id, signal),
             (practicas) => this.store.savePracticas(comision.id, practicas)
-          )
-        )
+          ),
+          then: () => practicaOpens(comision)
+        })
+      } else {
+        steps.push(...practicaOpens(comision))
       }
     }
     if (full) {

@@ -40,6 +40,8 @@ export function sourceLabel(source: ReminderSource | null): string {
       return 'En el vencimiento de la práctica en MIeL'
     case 'evento':
       return 'En el calendario de MIeL'
+    case 'correccion':
+      return source.autor ? `En la corrección de ${source.autor}` : 'En una corrección'
   }
 }
 

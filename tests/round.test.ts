@@ -13,6 +13,7 @@ import {
   type Evento,
   type MensajeCompleto,
   type MensajeResumen,
+  type PasoHistorial,
   type Practica,
   type PublicacionForo,
   type TemaForo
@@ -110,6 +111,14 @@ class FakePages implements MielPages {
   async practicas(id: string): Promise<Practica[]> {
     this.open(`practicas ${id}`)
     return this.practicasOf[id] ?? []
+  }
+
+  /** Historial de cada práctica, por `<comisión>/<práctica>`. */
+  historiales: Record<string, PasoHistorial[]> = {}
+
+  async practica(comisionId: string, id: string): Promise<PasoHistorial[]> {
+    this.open(`practica ${comisionId}/${id}`)
+    return this.historiales[`${comisionId}/${id}`] ?? []
   }
 
   async calendar(): Promise<Evento[]> {
@@ -556,6 +565,69 @@ describe('cerrar sesión durante una vuelta', () => {
 
     expect(count('comisiones')).toBe(0)
     expect(count('mensajes')).toBe(0)
+  })
+})
+
+describe('detalle de las prácticas', () => {
+  const corregida = (id: string, correccion: string): Practica => ({ ...practica(id), entrega: '2026-10-03T21:05:40', correccion })
+  const historial: PasoHistorial[] = [
+    { tipo: 'correccion', fecha: '2026-10-06T18:30:00', estado: 'A CORREGIR', nota: '4', observaciones: 'Entregar antes del 24/10.', corrector: 'DOCENTE, ANA' },
+    { tipo: 'entrega', numero: 1, fecha: '2026-10-03T21:05:40', archivo: 'tp.pdf', grupo: null, mensaje: null }
+  ]
+  const fullRound = () => {
+    now = new Date(now.getTime() + 4 * HOUR)
+    pages.opened = []
+    return round()
+  }
+
+  it('lo que ya estaba entregado o corregido en la primera lectura no se abre', async () => {
+    pages.practicasOf['1001'] = [corregida('90001', '2026-10-06T18:30:00')]
+
+    await round()
+
+    expect(pages.opened.filter((p) => p.startsWith('practica '))).toEqual([])
+  })
+
+  it('cuando cambia la corrección, abre el detalle enseguida y guarda el historial', async () => {
+    await afterFirstRound()
+    pages.practicasOf['1001'] = [corregida('90001', '2026-10-06T18:30:00')]
+    pages.historiales['1001/90001'] = historial
+
+    const summary = await fullRound()
+
+    expect(pages.opened.indexOf('practica 1001/90001')).toBe(pages.opened.indexOf('practicas 1001') + 1)
+    expect(db.all('SELECT tipo, fecha, nota, observaciones, archivo FROM practica_historial ORDER BY fecha DESC')).toEqual([
+      { tipo: 'correccion', fecha: '2026-10-06T18:30:00', nota: '4', observaciones: 'Entregar antes del 24/10.', archivo: null },
+      { tipo: 'entrega', fecha: '2026-10-03T21:05:40', nota: null, observaciones: null, archivo: 'tp.pdf' }
+    ])
+    // La corrección en la lista y las dos del historial.
+    expect(summary.novedades).toBe(3)
+
+    await fullRound()
+    expect(pages.opened).not.toContain('practica 1001/90001')
+  })
+
+  it('una práctica sin entregas ni correcciones no se abre', async () => {
+    await afterFirstRound()
+    pages.practicasOf['1001'] = [practica('90001'), practica('90002')]
+
+    await fullRound()
+
+    expect(pages.opened.filter((p) => p.startsWith('practica '))).toEqual([])
+  })
+
+  it('si el detalle no se puede leer, lo reintenta en la vuelta siguiente sin releer la lista', async () => {
+    await afterFirstRound()
+    pages.practicasOf['1001'] = [corregida('90001', '2026-10-06T18:30:00')]
+    pages.failing = 'practica 1001/90001'
+    await fullRound().catch(() => undefined)
+
+    pages.failing = null
+    pages.opened = []
+    now = new Date(now.getTime() + 20 * 60_000)
+    await round()
+
+    expect(pages.opened).toEqual(['principal', 'practica 1001/90001'])
   })
 })
 

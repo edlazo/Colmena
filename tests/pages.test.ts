@@ -10,6 +10,7 @@ import {
   isTeacher,
   parseMessage,
   parseMielDate,
+  parsePractica,
   parsePracticas,
   parseTopic,
   UnexpectedPageError
@@ -189,6 +190,51 @@ describe('prácticas', () => {
       estado: 'Aprobado',
       nota: '8'
     })
+  })
+})
+
+describe('detalle de una práctica', () => {
+  it('lee entregas y correcciones, de la más nueva a la más vieja', () => {
+    expect(parsePractica(fixture('practica'))).toEqual([
+      {
+        tipo: 'correccion',
+        fecha: '2026-10-06T18:30:00',
+        estado: 'A CORREGIR',
+        nota: '4',
+        observaciones: 'Falta justificar el ejercicio 3.\nVuelvan a entregar antes del 24/10.',
+        corrector: 'DOCENTE, ANA'
+      },
+      {
+        tipo: 'entrega',
+        numero: 1,
+        fecha: '2026-10-03T21:05:40',
+        archivo: 'guia-2-grupo-3.pdf',
+        grupo: 'Grupo 03',
+        mensaje: 'Entrega del grupo 3'
+      },
+      { tipo: 'correccion', fecha: '2026-10-01T09:00:00', estado: 'VENCIDO', nota: null, observaciones: null, corrector: 'DOCENTE, ANA' }
+    ])
+  })
+
+  it('nunca guarda los integrantes del grupo', () => {
+    expect(JSON.stringify(parsePractica(fixture('practica')))).not.toMatch(/ALUMN|10000001/)
+  })
+
+  it('sin entregas ni correcciones, el historial queda vacío', () => {
+    const html = fixture('practica').replace(/<br \/>\s*<div class="w3-padding correccion">[\s\S]*<div class="w3-right-align">/, '<div>')
+
+    expect(parsePractica(html)).toEqual([])
+  })
+
+  it('una entrega individual no tiene grupo', () => {
+    const html = fixture('practica').replace(/S&Iacute; - <strong>Grupo 03<\/strong>[^<]*(<br \/>[^<]*)*/, 'NO')
+
+    expect(parsePractica(html)[1]).toMatchObject({ tipo: 'entrega', grupo: null })
+  })
+
+  it('otra página, o sin sesión, es un error', () => {
+    expect(() => parsePractica(fixture('practicas'))).toThrow(UnexpectedPageError)
+    expect(() => parsePractica(LOGIN)).toThrow(NotLoggedInError)
   })
 })
 

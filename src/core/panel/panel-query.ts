@@ -118,7 +118,13 @@ export class PanelQuery {
         ? this.db.get<{ autor: string; fecha: string }>('SELECT remitente AS autor, fecha FROM mensajes WHERE id = ?', [f.fuente_id])
         : f.tipo === 'foro'
           ? this.db.get<{ autor: string; fecha: string }>('SELECT autor, fecha FROM foro_publicaciones WHERE id = ?', [f.fuente_id])
-          : undefined
+          : f.tipo === 'correccion'
+            ? this.db.get<{ autor: string | null; fecha: string }>(
+                // `fuente_id` es `<comisión>/<práctica>/<fecha>`: por partes se busca con la clave primaria.
+                "SELECT corrector AS autor, fecha FROM practica_historial WHERE comision_id = ? AND practica_id = ? AND tipo = 'correccion' AND fecha = ?",
+                f.fuente_id.split('/')
+              )
+            : undefined
     return { tipo: f.tipo, frase: f.frase, enlace: f.enlace, autor: author?.autor ?? null, fecha: author?.fecha ?? null }
   }
 
