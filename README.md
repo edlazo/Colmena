@@ -1,4 +1,4 @@
-# Notificador Universitario
+# Colmena
 
 App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://claude.ai/artifact/MHQHqZqrVqSqQ281pVFw77>
 
@@ -31,6 +31,21 @@ El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y 
 - [x] Base de datos encriptada
 - [x] Sincronización con horarios, con el texto de los mensajes, las publicaciones de docentes en los foros y el historial de cada práctica
 - [x] Freno de emergencia
-- [ ] Panel y materias (el panel está; de materias, la lógica, y la pantalla espera el diseño)
-- [x] Recordatorios (la lógica; la pantalla espera el diseño)
-- [x] Notificaciones
+- [x] Panel y materias
+- [x] Recordatorios
+- [x] Notificaciones, con la app en segundo plano junto al reloj
+
+Falta darla por buena: según la especificación, dos semanas de uso comparando lo que muestra la app con lo que se ve en MIeL.
+
+## Etapa 2: entregas
+
+Ninguna entrega sale sin confirmación: en MIeL una entrega no se puede borrar ni reemplazar.
+
+- [ ] Elegir qué entregar: botón "Entregar" desde una práctica o un recordatorio enlazado, o arrastrando el archivo
+- [ ] Revisar antes de enviar: el archivo (que no esté vacío y pese menos de 40 MB) y la práctica (si ya tiene una entrega y si es grupal)
+- [ ] Confirmación con materia, práctica, docente destinatario, grupo, archivo y mensaje, y una cuenta regresiva de 10 segundos con "Deshacer" (se cancela si se cierra la app o salta el freno)
+- [ ] Modo simulación: todos los pasos menos el envío
+- [ ] Envío real, sin mandar dos veces y sin cortar un archivo a mitad de camino
+- [ ] Comprobación en MIeL: la entrega figura con fecha y hora, queda en el historial, el recordatorio pasa a entregado y sale el aviso "Entrega registrada"
+
+Se da por buena con una entrega real comprobada en MIeL por cada tipo: individual y grupal.
