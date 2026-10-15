@@ -25,10 +25,18 @@ const open = (path: string | null) => {
 }
 
 /** Panel principal: próximas entregas, recordatorios por verificar y novedades de docentes. */
+const DISMISSED_KEY = 'colmena:resumen-cerrado'
+
 export function PanelView() {
   const { data, apply } = usePanel()
   const now = useNow()
-  const [closedHidden, setClosedHidden] = useState(false)
+  // El "desde" del resumen que se cerró con la ×. Se guarda para que no vuelva al cambiar de
+  // pantalla ni al reabrir la app; con un "desde" nuevo, el resumen vuelve a aparecer.
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISSED_KEY))
+  const dismiss = (desde: string) => {
+    localStorage.setItem(DISMISSED_KEY, desde)
+    setDismissed(desde)
+  }
 
   if (data === null) return null
   const next = nextDelivery(data)
@@ -44,16 +52,17 @@ export function PanelView() {
         </div>
       </header>
 
-      {data.mientrasCerrada && !closedHidden && (
-        <section className="panel closed-strip" aria-label="Lo que llegó mientras la app estaba cerrada">
+      {data.mientrasCerrada && data.mientrasCerrada.desde !== dismissed && (
+        <section className="panel closed-strip" aria-label="Lo que llegó desde la última vez">
           <Hex background="var(--honey)" color="var(--on-honey)">
             <Icon name="inbox" size={18} />
           </Hex>
           <p className="closed-text">
-            Mientras Colmena estuvo cerrada, desde {seenAt(data.mientrasCerrada.desde, now)}, llegaron{' '}
+            {/* Sin "mientras no estabas": lo que llega con la ventana abierta también suma, hasta esconderla de nuevo. */}
+            Desde {seenAt(data.mientrasCerrada.desde, now)}, llegaron{' '}
             <strong>{whileClosedList(data.mientrasCerrada)}</strong>.
           </p>
-          <button type="button" className="btn btn-ghost btn-small" aria-label="Cerrar el resumen" onClick={() => setClosedHidden(true)}>
+          <button type="button" className="btn btn-ghost btn-small" aria-label="Cerrar el resumen" onClick={() => data.mientrasCerrada && dismiss(data.mientrasCerrada.desde)}>
             <Icon name="close" />
           </button>
         </section>

@@ -123,8 +123,9 @@ _Evitar_: toast, popup
 Una notificación mostrada dentro de la ventana de Colmena, abajo a la derecha, que se va sola.
 _Evitar_: mensaje breve, toast, snackbar
 
-**Mientras estuvo cerrada**:
-El resumen de las novedades que llegaron desde la última vez que se cerró Colmena.
+**Mientras no estabas**:
+El resumen de las novedades que llegaron desde la última vez que se escondió la ventana o se salió de Colmena. Minimizar no cuenta.
+_Evitar_: mientras estuvo cerrada (cerrar la ventana no cierra Colmena)
 
 ### Cuenta y desarrollo
 

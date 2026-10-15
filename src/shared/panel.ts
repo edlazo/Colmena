@@ -73,9 +73,9 @@ export interface NewsItem {
   nuevo: boolean
 }
 
-/** Lo que llegó mientras la app estuvo cerrada. */
+/** Lo que llegó mientras no estabas: desde que se escondió la ventana o se salió de la app. */
 export interface WhileClosed {
-  /** Cuándo se cerró la app por última vez (ISO). */
+  /** Cuándo se escondió la ventana o se salió de la app por última vez (ISO). */
   desde: string
   mensajes: number
   publicaciones: number

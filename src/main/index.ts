@@ -68,6 +68,8 @@ let sync: SyncLoop | null = null
 /** Lo que se guarda al salir, después de frenar la sincronización y antes de cerrar la base. */
 const closeHooks: (() => Promise<void>)[] = []
 let tray: Tray | null = null
+/** Se llama al esconder la ventana con la X: desde ahí cuenta "mientras no estabas". */
+let onHide: (() => void) | null = null
 /** Se está saliendo de verdad (Salir, o Windows apagándose): la ventana ya no se esconde. */
 let quitting = false
 
@@ -136,6 +138,7 @@ function createWindow(): void {
     if (quitting) return
     event.preventDefault()
     mainWindow?.hide()
+    onHide?.()
   })
   mainWindow.on('closed', () => {
     mainWindow = null
@@ -232,7 +235,9 @@ if (!app.requestSingleInstanceLock()) {
 
       const reminders = new ReminderStore(database)
       const panel = new PanelService(database, reminders)
-      closeHooks.push(() => panel.recordClose())
+      onHide = () => void panel.recordClose()
+      // Al salir con la ventana escondida queda el momento en que se escondió: lo de después no se vio.
+      closeHooks.push(() => (mainWindow?.isVisible() ? panel.recordClose() : Promise.resolve()))
       const materias = new MateriasService(database)
       const notifications = new NotificationStore(database)
       const notifier = new Notifier({

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { KEY_BYTES } from '../src/core/db/cipher'
 import { AppDatabase, type BlobStorage } from '../src/core/db/database'
 import { ReminderStore } from '../src/core/db/reminders'
@@ -79,4 +79,56 @@ it('el cierre anotado se usa la próxima vez que se abre la app', async () => {
   await service().recordClose(closed)
 
   expect(service().get().mientrasCerrada).toMatchObject({ desde: closed.toISOString(), mensajes: 1 })
+})
+
+describe('mientras no estabas: cuenta desde la última vez que se escondió la ventana', () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 9, day, hour, minute)
+  const message = (id: string, seenAt: Date) =>
+    db.write((tx) =>
+      tx.run(
+        `INSERT INTO mensajes (id, comision_id, fecha, remitente, asunto, leido, adjunto, de_practica, previo, visto_el)
+         VALUES (?, '1001', '2026-10-14T09:00:00', 'Ríos, Paula', ?, 0, 0, 0, 0, ?)`,
+        [id, `Aviso ${id}`, seenAt.toISOString()]
+      )
+    )
+
+  beforeEach(async () => {
+    await db.write((tx) =>
+      tx.run(
+        `INSERT INTO comisiones (id, nombre, codigo, comision, rol, orden, seguida) VALUES ('1001', 'Matemática Discreta', '3621', '01', 'Alumno/a', 0, 1)`
+      )
+    )
+  })
+
+  it('esconder la ventana cambia el "desde" sin reiniciar la app', async () => {
+    const panel = service()
+    await panel.recordClose(at(13, 23, 58))
+    await message('7', at(14, 9))
+    await panel.recordClose(at(14, 9, 30))
+    await message('8', at(14, 15))
+
+    expect(panel.get().mientrasCerrada).toMatchObject({ desde: at(14, 9, 30).toISOString(), mensajes: 1 })
+  })
+
+  it('"Nuevo" es solo lo que llegó después de esconder la ventana', async () => {
+    const panel = service()
+    await message('7', at(14, 9))
+    await panel.recordClose(at(14, 9, 30))
+    await message('8', at(14, 15))
+
+    expect(panel.get().novedades.map((n) => [n.titulo, n.nuevo])).toEqual([
+      ['Aviso 8', true],
+      ['Aviso 7', false]
+    ])
+  })
+
+  it('esconder la ventana avisa que cambió el panel, para que la pantalla lo vuelva a pedir', async () => {
+    const panel = service()
+    let changes = 0
+    panel.onChange(() => changes++)
+
+    await panel.recordClose(at(14, 9, 30))
+
+    expect(changes).toBe(1)
+  })
 })
