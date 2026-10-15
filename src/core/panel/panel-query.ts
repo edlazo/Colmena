@@ -34,8 +34,8 @@ export class PanelQuery {
   }
 
   /**
-   * `closedAt` es cuándo se cerró la app la vez anterior (ISO), o `null` si es la primera
-   * vez: lo que la app vio después cuenta como novedad "mientras estuvo cerrada".
+   * `closedAt` es cuándo se escondió la ventana o se salió de la app por última vez (ISO), o
+   * `null` si nunca pasó: lo que la app vio después cuenta como novedad "mientras no estabas".
    */
   read(closedAt: string | null): PanelData {
     const now = this.now()

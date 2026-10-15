@@ -14,18 +14,16 @@ export class PanelService {
   private readonly reminders: ReminderStore
   private readonly query: PanelQuery
   private readonly listeners = new Set<Listener>()
-  /** Cuándo se cerró la app la vez anterior: se lee una vez, al abrir. */
-  private readonly closedAt: string | null
 
   constructor(db: AppDatabase, reminders: ReminderStore, query: PanelQuery = new PanelQuery(db)) {
     this.db = db
     this.reminders = reminders
     this.query = query
-    this.closedAt = db.setting(SettingKey.closedAt)
   }
 
   get(): PanelData {
-    return this.query.read(this.closedAt)
+    // Se lee cada vez: cambia cada vez que se esconde la ventana, con la app abierta.
+    return this.query.read(this.db.setting(SettingKey.closedAt))
   }
 
   onChange(listener: Listener): () => void {
@@ -54,11 +52,15 @@ export class PanelService {
     return this.act(() => this.reminders.rejectProposal(id))
   }
 
-  /** Anota cuándo se cerró la app: lo que llegue después es lo de "mientras estuvo cerrada". */
+  /**
+   * Anota cuándo se escondió la ventana o se salió de la app: lo que llegue después es lo de
+   * "mientras no estabas". Minimizar no cuenta.
+   */
   async recordClose(at: Date = new Date()): Promise<void> {
     await this.db.write((db) => {
       db.run('INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?, ?)', [SettingKey.closedAt, at.toISOString()])
     })
+    this.changed()
   }
 
   private async act(change: () => Promise<void>): Promise<PanelData> {
