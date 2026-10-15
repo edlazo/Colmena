@@ -37,12 +37,11 @@ export function Hex({
   )
 }
 
-/** Logo de Colmena: una celda de miel con el centro verde, igual que el ícono de la app. */
+/** Logo de Colmena: una celda de miel con el centro vacío, igual que el ícono de la app. */
 export function Logo({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={Math.round(size * 1.125)} viewBox="0 0 32 36" aria-hidden="true">
-      <path d="M16 1.5 30.5 9.8v16.4L16 34.5 1.5 26.2V9.8Z" fill="#F2B01E" />
-      <path d="M16 11 22.9 15v8L16 27l-6.9-4v-8Z" fill="#004A39" />
+      <path d="M16 1.5 30.5 9.8v16.4L16 34.5 1.5 26.2V9.8ZM16 11 9.1 15v8l6.9 4 6.9-4v-8Z" fill="#F2B01E" fillRule="evenodd" />
     </svg>
   )
 }
