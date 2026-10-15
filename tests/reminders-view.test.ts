@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byFilter, canMarkDelivered, canRestore, deliveredAction, FILTERS, reminderLine, remaining, statusNote } from '../src/renderer/src/view/reminders'
+import { byFilter, canDeliver, canMarkDelivered, deliverIsMain, canRestore, deliveredAction, FILTERS, reminderLine, remaining, statusNote } from '../src/renderer/src/view/reminders'
 import type { Recordatorio } from '../src/shared/reminders'
 
 const NOW = new Date(2026, 9, 14, 15, 2)
@@ -59,6 +59,20 @@ describe('lista', () => {
 
   it('una práctica individual se da por entregada sola, cuando MIeL muestra la entrega', () => {
     expect(canMarkDelivered(reminder({ practica: 'TP 1' }))).toBe(false)
+  })
+
+  it('"Entregar" en los enlazados a una práctica, aunque ya tengan una entrega', () => {
+    expect(canDeliver(reminder({ practica: 'TP 1' }))).toBe(true)
+    expect(canDeliver(reminder({ practica: 'TP 1', estado: 'entregado' }))).toBe(true)
+    expect(canDeliver(reminder({ practica: 'TP 1', estado: 'descartado' }))).toBe(false)
+    expect(canDeliver(reminder())).toBe(false)
+  })
+
+  it('"Entregar" no es la acción principal si falta confirmarlo o ya hay una entrega', () => {
+    expect(deliverIsMain(reminder({ practica: 'TP 1' }))).toBe(true)
+    expect(deliverIsMain(reminder({ practica: 'TP 1', estado: 'por_verificar' }))).toBe(false)
+    expect(deliverIsMain(reminder({ practica: 'TP 1', estado: 'entregado' }))).toBe(false)
+    expect(deliverIsMain(reminder({ practica: 'TP 1', entregadaEl: '2026-09-29T18:00:00' }))).toBe(false)
   })
 })
 

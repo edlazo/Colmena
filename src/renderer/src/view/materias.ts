@@ -1,5 +1,5 @@
 import type { EventoDeMateria, MateriaDetalle, PasoDePractica, PracticaDeMateria, RecordatorioDeMateria } from '../../../shared/materias'
-import { longDate, parseLocal, seenAt } from './time'
+import { longDate, parseLocal, seenAt, type Urgency } from './time'
 
 /**
  * Cómo se muestran las materias y sus prácticas. Las fechas de MIeL llegan como
@@ -7,6 +7,16 @@ import { longDate, parseLocal, seenAt } from './time'
  */
 
 export type Tone = 'ok' | 'info' | 'warn' | 'danger' | 'neutral'
+
+/** El tono de la etiqueta de una cuenta regresiva. Lo vencido va gris: ya no hay nada que apurar. */
+export const URGENCY_TONE: Record<Urgency, Tone> = { danger: 'danger', warn: 'warn', neutral: 'neutral', past: 'neutral' }
+
+/** Si ya tiene alguna entrega: la fecha de la lista de prácticas o una entrega en el historial. */
+export const hasDelivery = (p: PracticaDeMateria) => Boolean(p.entrega) || p.historial.some((paso) => paso.tipo === 'entrega')
+
+/** El formato anotado en un recordatorio enlazado a la práctica, para recordarlo al entregar. */
+export const practicaFormato = (m: MateriaDetalle, practicaId: string) =>
+  m.recordatorios.find((r) => r.practicaId === practicaId && r.formato)?.formato ?? null
 
 export interface PracticaStatus {
   tone: Tone

@@ -48,6 +48,7 @@
   --toast-line: transparent;
   --toast-hover: rgba(255, 255, 255, 0.08);
   --toast-shadow: rgba(16, 36, 28, 0.24);
+  --scrim: rgba(16, 36, 28, 0.4);
   /* Degradados: el fondo toma un poco del verde de marca para no verse plano. */
   --bg-glow: rgba(0, 150, 116, 0.2);
   --bg-glow-2: rgba(99, 203, 95, 0.16);
@@ -101,6 +102,7 @@
     --toast-bg: #213a31;
     --toast-line: #2c4a3f;
     --toast-shadow: rgba(0, 0, 0, 0.4);
+    --scrim: rgba(0, 0, 0, 0.6);
     --bg-glow: rgba(0, 220, 169, 0.13);
     --bg-glow-2: rgba(99, 203, 95, 0.08);
     --side-end: #040b08;
@@ -1593,4 +1595,137 @@ mark {
 
 .toast :focus-visible {
   outline-color: var(--toast-action);
+}
+
+/* Entregar práctica: un diálogo sobre la ventana */
+.delivery {
+  width: min(600px, calc(100vw - 32px));
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+
+.delivery::backdrop {
+  background: var(--scrim);
+}
+
+.delivery-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 24px 16px;
+}
+
+.delivery-head h1 {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+}
+
+.delivery-what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.delivery-practica {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.delivery-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 24px;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.delivery-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.delivery-steps li + li::before {
+  content: '';
+  width: 40px;
+  height: 1px;
+  margin-right: 4px;
+  background: var(--line);
+}
+
+.delivery-steps [aria-current='step'] {
+  color: var(--brand-ink);
+}
+
+.delivery-body {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 20px;
+  text-align: center;
+  border: 2px dashed var(--brand);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+}
+
+.drop:hover,
+.drop-over {
+  background: var(--brand-soft);
+}
+
+.drop-title {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.drop-pick {
+  position: relative;
+}
+
+.drop-pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.drop-pick:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.delivery-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.delivery-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
 }

@@ -3,8 +3,9 @@ import type { MateriaDetalle, MateriaResumen, MensajeDeMateria, PracticaDeMateri
 import type { ReminderStatus } from '../../shared/panel'
 import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
-import { calendar, counting, deadline, docente, grupo, inOrder, isStamp, personName, postedAt, practicaLine, practicaStatus, sentence, type Tone } from './view/materias'
-import { countdown, dayAndTime, hexCountdown, longDate, urgency, type Urgency } from './view/time'
+import { deliveriesEnabled, DeliveryDialog } from './DeliveryDialog'
+import { calendar, counting, deadline, docente, grupo, hasDelivery, inOrder, isStamp, personName, postedAt, practicaLine, practicaFormato, practicaStatus, sentence, URGENCY_TONE, type Tone } from './view/materias'
+import { countdown, dayAndTime, hexCountdown, longDate, urgency } from './view/time'
 
 type Tab = 'practicas' | 'mensajes' | 'foros' | 'calendario'
 
@@ -22,8 +23,6 @@ const REMINDER_TAG: Record<ReminderStatus, { tone: Tone; icon: string; label: st
   vencido: { tone: 'danger', icon: 'event_busy', label: 'Vencido' },
   descartado: { tone: 'neutral', icon: 'close', label: 'Descartado' }
 }
-
-const URGENCY: Record<Urgency, Tone> = { danger: 'danger', warn: 'warn', neutral: 'neutral', past: 'neutral' }
 
 const open = (path: string) => void window.app.miel.open(path)
 
@@ -185,7 +184,7 @@ function PracticasTab({ practicas, now, onPick }: { practicas: PracticaDeMateria
             </span>
             <StatusTag {...practicaStatus(p, now)} />
             {counting(p, now) && (
-              <span className={`tag tag-${URGENCY[urgency(p.vencimiento, now)]}`}>
+              <span className={`tag tag-${URGENCY_TONE[urgency(p.vencimiento, now)]}`}>
                 <Icon name="schedule" />
                 {countdown(p.vencimiento, now)}
               </span>
@@ -303,6 +302,7 @@ function PracticaView({ materia, practica: p, onBack }: { materia: MateriaDetall
   const status = practicaStatus(p, now)
   const team = grupo(p.historial)
   const pasos = inOrder(p.historial)
+  const [delivering, setDelivering] = useState(false)
 
   return (
     <div className="practica">
@@ -332,13 +332,27 @@ function PracticaView({ materia, practica: p, onBack }: { materia: MateriaDetall
             {p.tipo && <StatusTag tone="neutral" icon="assignment" label={p.tipo} />}
           </div>
           <div className="actions">
-            <button type="button" className="btn btn-primary" onClick={() => open(p.enlace)}>
+            {deliveriesEnabled && (
+              // Con una entrega hecha, una nueva suma una 2º entrega que no se borra: no va como acción principal.
+              <button type="button" className={hasDelivery(p) ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => setDelivering(true)}>
+                <Icon name="upload_file" />
+                Entregar
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost" onClick={() => open(p.enlace)}>
               <Icon name="open_in_new" />
               Ver en MIeL
             </button>
           </div>
         </div>
       </section>
+
+      {delivering && (
+        <DeliveryDialog
+          target={{ practica: p.nombre, materia: materia.nombre, vence: isStamp(p.vencimiento) ? p.vencimiento : null, formato: practicaFormato(materia, p.id) }}
+          onClose={() => setDelivering(false)}
+        />
+      )}
 
       <section className="panel practica-history" aria-labelledby="historial">
         <h2 id="historial" className="section-title">

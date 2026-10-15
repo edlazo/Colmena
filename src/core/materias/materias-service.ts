@@ -62,7 +62,7 @@ export class MateriasService {
         [id]
       ),
       recordatorios: this.db.all<RecordatorioDeMateria>(
-        `SELECT id, titulo, vence, estado FROM recordatorios WHERE comision_id = ? AND estado <> 'descartado' ORDER BY vence`,
+        `SELECT id, titulo, vence, estado, practica_id AS practicaId, formato FROM recordatorios WHERE comision_id = ? AND estado <> 'descartado' ORDER BY vence`,
         [id]
       )
     }

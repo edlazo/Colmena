@@ -67,7 +67,7 @@ Se da por buena cuando una versión publicada llega sola a una PC con la app ins
 
 Ninguna entrega sale sin confirmación: en MIeL una entrega no se puede borrar ni reemplazar.
 
-- [ ] Elegir qué entregar: botón "Entregar" desde una práctica o un recordatorio enlazado, o arrastrando el archivo
+- [x] Elegir qué entregar: botón "Entregar" desde una práctica o un recordatorio enlazado, o arrastrando el archivo
 - [ ] Revisar antes de enviar: el archivo (que no esté vacío y pese menos de 40 MB) y la práctica (si ya tiene una entrega y si es grupal)
 - [ ] Confirmación con materia, práctica, docente destinatario, grupo, archivo y mensaje, y una cuenta regresiva de 10 segundos con "Deshacer" (se cancela si se cierra la app o salta el freno)
 - [ ] Modo simulación: todos los pasos menos el envío

@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { MateriaResumen } from '../../shared/materias'
 import type { DatosDeRecordatorio, Recordatorio } from '../../shared/reminders'
+import { deliveriesEnabled, DeliveryDialog } from './DeliveryDialog'
 import { useToast } from './Toasts'
 import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
 import { sentence } from './view/materias'
 import { highlightDates, sourceLabel } from './view/panel'
-import { byFilter, canMarkDelivered, canRestore, deliveredAction, FILTERS, reminderLine, remaining, STATUS, statusNote, type ReminderFilter } from './view/reminders'
+import { byFilter, canDeliver, canMarkDelivered, deliverIsMain, canRestore, deliveredAction, FILTERS, reminderLine, remaining, STATUS, statusNote, type ReminderFilter } from './view/reminders'
 import { longDate, shortDate } from './view/time'
 
 /** Qué se ve a la derecha de la lista: nada, el detalle de uno, o el editor. */
@@ -173,6 +174,8 @@ function ReminderRow({ reminder: r, selected, onOpen, onEdit }: { reminder: Reco
 function ReminderDetail({ reminder: r, now, onEdit, onClose }: { reminder: Recordatorio; now: Date; onEdit: () => void; onClose: () => void }) {
   const { busy, run } = useAction()
   const act = (action: () => Promise<unknown>, done: string) => void run(action, done)
+  const [delivering, setDelivering] = useState(false)
+  const deliver = deliveriesEnabled && canDeliver(r)
 
   return (
     <section className="panel reminder-side" aria-labelledby="rec-titulo">
@@ -269,7 +272,13 @@ function ReminderDetail({ reminder: r, now, onEdit, onClose }: { reminder: Recor
             Confirmar
           </button>
         )}
-        {canMarkDelivered(r) && <MarkDelivered reminder={r} className="btn btn-primary" />}
+        {deliver && (
+          <button type="button" className={deliverIsMain(r) ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => setDelivering(true)}>
+            <Icon name="upload_file" />
+            Entregar
+          </button>
+        )}
+        {canMarkDelivered(r) && <MarkDelivered reminder={r} className={deliver ? 'btn btn-secondary' : 'btn btn-primary'} />}
         {canRestore(r) && (
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => act(() => window.app.reminders.restore(r.id), `Recordatorio activo de nuevo: ${r.titulo}.`)}>
             <Icon name="undo" />
@@ -288,6 +297,13 @@ function ReminderDetail({ reminder: r, now, onEdit, onClose }: { reminder: Recor
           </button>
         )}
       </div>
+
+      {delivering && (
+        <DeliveryDialog
+          target={{ practica: r.practica!, materia: r.materia ?? 'Sin materia', vence: r.vence, formato: r.formato }}
+          onClose={() => setDelivering(false)}
+        />
+      )}
     </section>
   )
 }
