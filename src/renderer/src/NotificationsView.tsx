@@ -71,7 +71,7 @@ export function NotificationsView({ list, setList }: { list: AppNotification[] |
             </Hex>
             <div>
               <h2 className="section-title">No hay notificaciones</h2>
-              <p className="hint">Cuando llegue una novedad o se acerque una entrega, la vas a ver acá. Se guardan los últimos 30 días.</p>
+              <p className="hint">Cuando llegue una novedad o se acerque una entrega, la vas a ver acá.</p>
             </div>
           </div>
         ) : (
