@@ -49,7 +49,7 @@ export interface AppApi {
     rejectChange(id: number): Promise<PanelData>
     /** "Lo entregó otro compañero". */
     markDelivered(id: number): Promise<void>
-    /** "Volver a activar" uno descartado. */
+    /** "Volver a activar" uno descartado o dado por entregado por error. */
     restore(id: number): Promise<void>
     edit(id: number, datos: DatosDeRecordatorio): Promise<void>
     create(datos: DatosDeRecordatorio): Promise<void>

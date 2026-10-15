@@ -97,6 +97,15 @@ describe('acciones', () => {
     expect(estados()).toEqual({ Futuro: 'confirmado', Pasado: 'vencido', Activo: 'confirmado' })
   })
 
+  it('volver a activar uno dado por entregado por error', async () => {
+    await reminder(1, 'confirmado', 'TP grupal', '2026-10-20T20:00')
+    await service.markDelivered(1)
+
+    await service.restore(1)
+
+    expect(estados()).toEqual({ 'TP grupal': 'confirmado' })
+  })
+
   it('editar uno vencido con una fecha por delante lo vuelve a confirmar', async () => {
     await reminder(1, 'vencido', 'TP 1', '2026-10-01T20:00')
 
