@@ -54,14 +54,14 @@ Falta darla por buena: según la especificación, dos semanas de uso comparando 
 Las versiones nuevas llegan solas a cada PC con la app instalada: nadie vuelve a instalar a mano.
 
 - [x] Instalador de Windows (`npm run instalador`)
-- [ ] Publicar cada versión como release de GitHub, en un repositorio aparte (el del código es privado y la app no puede leerlo)
+- [x] Publicar cada versión como release de GitHub, en un repositorio aparte (el del código es privado y la app no puede leerlo)
 - [x] Búsqueda automática al abrir la app y una vez por día, con la descarga en segundo plano
 - [x] Botón "Actualizar" en la barra de arriba y aviso de Windows cuando hay una versión lista; si nadie lo toca, se instala al salir de la app
 - [x] En Cuenta, la versión instalada y "Buscar actualizaciones"
-- [ ] Que actualizar conserve los datos, la sesión y los recordatorios, y nunca pase durante una entrega
+- [x] Que actualizar conserve los datos, la sesión y los recordatorios (que nunca pase durante una entrega va con las entregas, en la etapa 3)
 - [x] Sacar de la ventana "Actualizar ahora" y "Detener todo" (también de la franja del freno): la sincronización y el freno son automáticos, y "Detener todo" queda en el menú del ícono junto al reloj. En `npm run dev`, que sincroniza con el botón, queda "Sincronizar ahora"
 
-Se da por buena cuando una versión publicada llega sola a una PC con la app instalada y se instala con el botón, sin perder datos ni la sesión.
+Se da por buena cuando una versión publicada llega sola a una PC con la app instalada y se instala con el botón, sin perder datos ni la sesión. Dada por buena el 15/10/2026: la 0.2.1 llegó sola a la 0.2.0 y se instaló conservando todo.
 
 ## Etapa 3: entregas
 
@@ -72,6 +72,7 @@ Ninguna entrega sale sin confirmación: en MIeL una entrega no se puede borrar n
 - [ ] Confirmación con materia, práctica, docente destinatario, grupo, archivo y mensaje, y una cuenta regresiva de 10 segundos con "Deshacer" (se cancela si se cierra la app o salta el freno)
 - [ ] Modo simulación: todos los pasos menos el envío
 - [ ] Envío real, sin mandar dos veces y sin cortar un archivo a mitad de camino
+- [ ] Que una actualización nunca se instale durante una entrega (cuenta regresiva o envío en curso)
 - [ ] Comprobación en MIeL: la entrega figura con fecha y hora, queda en el historial, el recordatorio pasa a entregado y sale el aviso "Entrega registrada"
 
 Se da por buena con una entrega real comprobada en MIeL por cada tipo: individual y grupal.
