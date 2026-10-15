@@ -8,7 +8,7 @@ App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://c
 | --- | --- |
 | `npm install` | Instala dependencias y descarga Electron |
 | `npm run dev:fake` | Abre la app contra un MIeL falso local (no toca el sitio real) |
-| `npm run dev` | Abre la app contra el MIeL real; solo sincroniza con el botón "Actualizar ahora" |
+| `npm run dev` | Abre la app contra el MIeL real; solo sincroniza con el botón "Sincronizar ahora" |
 | `npm run dev:auto` | Igual, con la sincronización automática prendida |
 | `npm run capturar` | Guarda páginas reales de MIeL en `muestras/` (fuera de git) para escribir la lectura |
 | `npm test` | Tests de la lógica |
@@ -56,10 +56,10 @@ Las versiones nuevas llegan solas a cada PC con la app instalada: nadie vuelve a
 - [x] Instalador de Windows (`npm run instalador`)
 - [ ] Publicar cada versión como release de GitHub, en un repositorio aparte (el del código es privado y la app no puede leerlo)
 - [x] Búsqueda automática al abrir la app y una vez por día, con la descarga en segundo plano
-- [ ] Botón "Actualizar" en la barra de arriba y aviso de Windows cuando hay una versión lista; si nadie lo toca, se instala al salir de la app
-- [ ] En Cuenta, la versión instalada y "Buscar actualizaciones"
+- [x] Botón "Actualizar" en la barra de arriba y aviso de Windows cuando hay una versión lista; si nadie lo toca, se instala al salir de la app
+- [x] En Cuenta, la versión instalada y "Buscar actualizaciones"
 - [ ] Que actualizar conserve los datos, la sesión y los recordatorios, y nunca pase durante una entrega
-- [ ] Sacar de la ventana "Actualizar ahora" y "Detener todo": la sincronización y el freno son automáticos, y "Detener todo" queda en el menú del ícono junto al reloj
+- [x] Sacar de la ventana "Actualizar ahora" y "Detener todo" (también de la franja del freno): la sincronización y el freno son automáticos, y "Detener todo" queda en el menú del ícono junto al reloj. En `npm run dev`, que sincroniza con el botón, queda "Sincronizar ahora"
 
 Se da por buena cuando una versión publicada llega sola a una PC con la app instalada y se instala con el botón, sin perder datos ni la sesión.
 

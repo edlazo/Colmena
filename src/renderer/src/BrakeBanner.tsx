@@ -4,7 +4,10 @@ import { useBrakeState } from './useBrakeState'
 const CLOCK = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const
 const DAY_AND_TIME = new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', ...CLOCK })
 
-/** Franja de alerta arriba de todo mientras el freno de emergencia no deja salir peticiones. */
+/**
+ * Franja de alerta arriba de todo mientras el freno de emergencia no deja salir peticiones.
+ * "Detener todo" no está en la ventana: está en el menú del ícono junto al reloj.
+ */
 export function BrakeBanner() {
   const brake = useBrakeState()
   if (brake === null || brake.status === 'running') return null
@@ -16,7 +19,6 @@ export function BrakeBanner() {
         <p className="strip-text">
           <strong>Pausa por errores.</strong> {brake.motivo}
         </p>
-        <StopButton />
       </section>
     )
   }
@@ -35,24 +37,12 @@ export function BrakeBanner() {
             : ' Sigue así aunque cierres la app, hasta que la reanudes.'}
         </p>
       </div>
-      {brake.until === null ? (
+      {brake.until === null && (
         <button type="button" className="btn btn-primary" onClick={() => void window.app.brake.resume()}>
           <Icon name="play_arrow" />
           Reanudar
         </button>
-      ) : (
-        <StopButton />
       )}
     </section>
-  )
-}
-
-/** Mientras el freno se vaya a levantar solo, se puede detener del todo. */
-function StopButton() {
-  return (
-    <button type="button" className="btn btn-danger" onClick={() => void window.app.brake.stop()}>
-      <Icon name="pan_tool" />
-      Detener todo
-    </button>
   )
 }

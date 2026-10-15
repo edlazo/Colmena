@@ -28,8 +28,7 @@ describe('syncView', () => {
       title: 'Sincronización activa',
       last: '14:52',
       next: '15:14',
-      canSyncNow: true,
-      canStop: true
+      canSyncNow: false
     })
   })
 
@@ -37,24 +36,27 @@ describe('syncView', () => {
     const view = syncView(waiting({ nextAt: iso(7, 9, 15), lastAt: iso(22, 51) }), running, at(23, 10))
 
     expect(view).toMatchObject({ tone: 'paused', icon: 'bedtime', title: 'En pausa por horario', detail: 'Vuelve a las 07:09' })
-    expect(view?.canSyncNow).toBe(true)
+    expect(view?.canSyncNow).toBe(false)
   })
 
-  it('con el freno activado: detenida, sin poder actualizar ni detener de nuevo', () => {
+  it('con el freno activado: detenida', () => {
     const brake: BrakeState = { status: 'stopped', motivo: 'MIeL respondió 503.', since: iso(15), until: null }
 
     expect(syncView(waiting(), brake, at(15, 5))).toMatchObject({
       tone: 'stopped',
       title: 'Sincronización detenida',
-      canSyncNow: false,
-      canStop: false
+      canSyncNow: false
     })
   })
 
-  it('en la pausa por errores se puede detener del todo', () => {
+  it('en la pausa por errores lo dice', () => {
     const brake: BrakeState = { status: 'cooling', motivo: 'Hubo 3 errores seguidos.', until: iso(15, 40) }
 
-    expect(syncView(waiting(), brake, at(15, 35))).toMatchObject({ tone: 'paused', canSyncNow: false, canStop: true })
+    expect(syncView(waiting(), brake, at(15, 35))).toMatchObject({ tone: 'paused', title: 'En pausa por errores', canSyncNow: false })
+  })
+
+  it('"Sincronizar ahora" solo en la copia de desarrollo que sincroniza con el botón', () => {
+    expect(syncView({ status: 'manualOnly', lastAt: null, lastError: null }, running, at(15))).toMatchObject({ canSyncNow: true })
   })
 
   it('si la última vuelta falló, lo dice y deja el motivo', () => {

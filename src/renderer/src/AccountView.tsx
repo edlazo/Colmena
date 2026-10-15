@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { AuthState } from '../../shared/auth'
 import type { MateriaResumen } from '../../shared/materias'
 import { Icon } from './ui'
+import { useUpdates } from './useUpdates'
+import { canCheck, updateLine } from './view/updates'
 
 type SessionState = Extract<AuthState, { status: 'signedIn' | 'offline' }>
 
@@ -49,7 +51,43 @@ export function AccountView({ auth }: { auth: SessionState }) {
       </section>
 
       <FollowedMaterias />
+      <Updates />
     </>
+  )
+}
+
+/** La versión instalada y la búsqueda de versiones nuevas, que también corre sola una vez por día. */
+function Updates() {
+  const state = useUpdates()
+  if (state === null) return null
+
+  return (
+    <section className="panel account-card" aria-labelledby="actualizaciones">
+      <h2 id="actualizaciones" className="section-title">
+        Actualizaciones
+      </h2>
+      <p>
+        Versión instalada: <strong>{state.current}</strong>
+      </p>
+      <p className="hint" role="status">
+        {updateLine(state)}
+      </p>
+      {state.status !== 'disabled' && (
+        <div className="actions">
+          {state.status === 'ready' ? (
+            <button type="button" className="btn btn-primary" onClick={() => void window.app.updates.install()}>
+              <Icon name="system_update_alt" />
+              Actualizar
+            </button>
+          ) : (
+            <button type="button" className="btn btn-secondary" disabled={!canCheck(state)} onClick={() => void window.app.updates.check()}>
+              <Icon name="refresh" />
+              Buscar actualizaciones
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   )
 }
 

@@ -10,7 +10,6 @@ export interface TrayView {
   icon: TrayIcon
   /** Primera línea del menú y texto al pasar el mouse: el estado en palabras. */
   status: string
-  canSyncNow: boolean
   /** "Reanudar" cuando el freno espera a la persona; "Detener todo" en cualquier otro caso. */
   brakeAction: 'stop' | 'resume'
 }
@@ -21,7 +20,7 @@ const TOOLTIP_MAX = 127
 export function trayView(sync: SyncState | null, brake: BrakeState | null, now: Date = new Date()): TrayView {
   const brakeAction = brake?.status === 'stopped' && brake.until === null ? 'resume' : 'stop'
   const view = syncView(sync, brake, now)
-  if (view === null) return { icon: 'bandeja', status: 'Colmena: sin sesión iniciada', canSyncNow: false, brakeAction }
+  if (view === null) return { icon: 'bandeja', status: 'Colmena: sin sesión iniciada', brakeAction }
 
   const byTone: Record<SyncTone, { icon: TrayIcon; status: string }> = {
     ok: { icon: 'bandeja', status: `Colmena: próxima vuelta ${view.next}` },
@@ -34,7 +33,7 @@ export function trayView(sync: SyncState | null, brake: BrakeState | null, now: 
     error: { icon: 'bandeja-error', status: 'Colmena: la última vuelta falló' }
   }
   const { icon, status } = byTone[view.tone]
-  return { icon, status: clip(status), canSyncNow: view.canSyncNow, brakeAction }
+  return { icon, status: clip(status), brakeAction }
 }
 
 function clip(text: string): string {
