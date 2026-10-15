@@ -633,6 +633,383 @@ p {
   }
 }
 
+/* Materias */
+.materias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.materias-list {
+  flex: 1 1 240px;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.subj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+}
+
+.subj-list-off {
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-panel);
+}
+
+.subj {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: 500 14px/20px Roboto, 'Segoe UI', sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.subj:hover {
+  background: var(--neutral-soft);
+}
+
+.subj[aria-current='true'] {
+  background: var(--brand-soft);
+  font-weight: 700;
+}
+
+.subj-list-off .subj {
+  color: var(--text-2);
+}
+
+.subj-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.materia {
+  flex: 3 1 560px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.materia-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 20px 14px;
+}
+
+.materia-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.materia-title h2 {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+}
+
+.materia-title .hint {
+  margin-top: 4px;
+}
+
+.materia-notice {
+  margin: 0 20px 14px;
+}
+
+/* Interruptor: un botón con role="switch"; el estado lo dice aria-checked. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 500 14px Roboto, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition: background-color 150ms ease;
+}
+
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 150ms ease;
+}
+
+.switch[aria-checked='true'] .switch-track {
+  background: var(--brand-ink);
+}
+
+.switch[aria-checked='true'] .switch-track::after {
+  transform: translateX(16px);
+}
+
+.switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-track,
+  .switch-track::after {
+    transition: none;
+  }
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.tab {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font: 500 14px Roboto, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--brand-ink);
+  border-bottom-color: var(--brand-ink);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rows > li:first-child > .row,
+.rows > li.row:first-child {
+  border-top: 0;
+}
+
+.row-button {
+  width: 100%;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-button:hover,
+.row-button[aria-current='true'] {
+  background: var(--bg);
+}
+
+.row-button:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab-empty,
+.tab-note {
+  padding: 16px 20px;
+}
+
+.tab-note + .rows {
+  border-top: 1px solid var(--line);
+}
+
+.post-text {
+  margin-top: 6px;
+  color: var(--text);
+}
+
+.mail {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.mail-list {
+  flex: 1 1 260px;
+  border-right: 1px solid var(--line);
+}
+
+.mail-read {
+  flex: 2 1 340px;
+  min-width: 0;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mail-read h3 {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 700;
+}
+
+.mail-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 68ch;
+  font-size: 15px;
+  line-height: 23px;
+  white-space: pre-line;
+}
+
+.mail-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.mail-foot .hint {
+  flex: 1 1 200px;
+}
+
+/* Detalle de una práctica */
+.practica {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.back-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.practica-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  padding: 24px;
+  border-radius: var(--radius-panel);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-soft-line);
+}
+
+.practica-body {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.practica-body .page-title {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+.practica-history {
+  padding: 20px;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Cada paso se une al siguiente con una línea, como una línea de tiempo. */
+.step {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding-bottom: 22px;
+}
+
+.step::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 36px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--line);
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step:last-child::before {
+  display: none;
+}
+
+.step-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.step-body h3 {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+}
+
+.step-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.step-quote {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  line-height: 21px;
+  max-width: 68ch;
+}
+
 /* Panel principal */
 .section-title {
   font-size: 16px;
