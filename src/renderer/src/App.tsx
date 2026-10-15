@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { AccountView } from './AccountView'
 import { BrakeBanner } from './BrakeBanner'
 import { LoginScreen } from './LoginScreen'
+import { MateriasView } from './MateriasView'
 import { NotificationsView, useNotifications } from './NotificationsView'
 import { PanelView } from './PanelView'
 import { Sidebar, type NavItem } from './Sidebar'
 import { ToastHost } from './Toasts'
 import { useAuthState } from './useAuthState'
 
-type Section = 'panel' | 'notificaciones' | 'cuenta'
+type Section = 'panel' | 'materias' | 'notificaciones' | 'cuenta'
 
 export function App() {
   const auth = useAuthState()
@@ -24,6 +25,7 @@ export function App() {
 
   const sections: NavItem<Section>[] = [
     { id: 'panel', label: 'Panel', icon: 'space_dashboard' },
+    { id: 'materias', label: 'Materias', icon: 'menu_book' },
     {
       id: 'notificaciones',
       label: 'Notificaciones',
@@ -40,6 +42,7 @@ export function App() {
           <div className="content-inner">
             <BrakeBanner />
             {section === 'panel' && <PanelView />}
+            {section === 'materias' && <MateriasView />}
             {section === 'notificaciones' && <NotificationsView list={notifications.list} setList={notifications.setList} />}
             {section === 'cuenta' && <AccountView auth={auth} />}
           </div>
