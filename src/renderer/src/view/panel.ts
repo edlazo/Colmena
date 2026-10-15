@@ -28,6 +28,9 @@ export function whileClosedList(w: WhileClosed): string {
   return items.length === 1 ? items[0]! : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`
 }
 
+/** "llegó" si llegó una sola cosa, "llegaron" si fueron más. */
+export const whileClosedVerb = (w: WhileClosed) => (w.mensajes + w.publicaciones + w.practicas + w.correcciones === 1 ? 'llegó' : 'llegaron')
+
 /** De dónde salió un recordatorio, para mostrar arriba del texto original. */
 export function sourceLabel(source: ReminderSource | null): string {
   if (!source) return 'Detectado en MIeL'

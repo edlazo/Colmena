@@ -3,7 +3,7 @@ import type { NewsItem, PanelData, PendingReminder, ProposedChange, UpcomingDeli
 import { useToast } from './Toasts'
 import { Hex, Icon } from './ui'
 import { useNow, usePanel } from './usePanel'
-import { highlightDates, nextDelivery, panelSummary, sourceLabel, whileClosedList } from './view/panel'
+import { highlightDates, nextDelivery, panelSummary, sourceLabel, whileClosedList, whileClosedVerb } from './view/panel'
 import { countdown, dayAndTime, greeting, hexCountdown, longDate, seenAt, shortDate, today, urgency, type Urgency } from './view/time'
 
 const URGENCY_TAG: Record<Urgency, string> = {
@@ -59,7 +59,7 @@ export function PanelView() {
           </Hex>
           <p className="closed-text">
             {/* Sin "mientras no estabas": lo que llega con la ventana abierta también suma, hasta esconderla de nuevo. */}
-            Desde {seenAt(data.mientrasCerrada.desde, now)}, llegaron{' '}
+            Desde {seenAt(data.mientrasCerrada.desde, now)}, {whileClosedVerb(data.mientrasCerrada)}{' '}
             <strong>{whileClosedList(data.mientrasCerrada)}</strong>.
           </p>
           <button type="button" className="btn btn-ghost btn-small" aria-label="Cerrar el resumen" onClick={() => data.mientrasCerrada && dismiss(data.mientrasCerrada.desde)}>
