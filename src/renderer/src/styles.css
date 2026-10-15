@@ -641,12 +641,9 @@ p {
   gap: 20px;
 }
 
-.materias-list {
+.materias > .subj-list {
   flex: 1 1 240px;
-  max-width: 300px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  max-width: 290px;
 }
 
 .subj-list {
@@ -654,11 +651,6 @@ p {
   flex-direction: column;
   gap: 2px;
   padding: 6px;
-}
-
-.subj-list-off {
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-panel);
 }
 
 .subj {
@@ -685,47 +677,19 @@ p {
   font-weight: 700;
 }
 
-.subj-list-off .subj {
-  color: var(--text-2);
-}
-
 .subj-name {
   flex: 1;
   min-width: 0;
 }
 
 .materia {
-  flex: 3 1 560px;
+  flex: 3 1 520px;
   min-width: 0;
-  overflow: hidden;
-}
-
-.materia-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 20px 20px 14px;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.materia-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.materia-title h2 {
-  font-size: 22px;
-  line-height: 28px;
-  font-weight: 700;
-}
-
-.materia-title .hint {
-  margin-top: 4px;
-}
-
-.materia-notice {
-  margin: 0 20px 14px;
-}
 
 /* Interruptor: un botón con role="switch"; el estado lo dice aria-checked. */
 .switch {
@@ -782,10 +746,15 @@ p {
   }
 }
 
+.follow-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .tabs {
   display: flex;
   gap: 4px;
-  padding: 0 20px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
 }
@@ -808,6 +777,41 @@ p {
 .tab[aria-selected='true'] {
   color: var(--brand-ink);
   border-bottom-color: var(--brand-ink);
+}
+
+.tabpanel.panel {
+  overflow: hidden;
+}
+
+.practica-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.practica-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 20px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.practica-card:hover {
+  border-color: var(--line-strong);
+}
+
+.practica-card-title {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
 }
 
 .rows {

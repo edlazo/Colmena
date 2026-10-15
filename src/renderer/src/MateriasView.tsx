@@ -3,7 +3,7 @@ import type { MateriaDetalle, MateriaResumen, MensajeDeMateria, PracticaDeMateri
 import type { ReminderStatus } from '../../shared/panel'
 import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
-import { calendar, counting, deadline, grupo, inOrder, isStamp, personName, postedAt, practicaLine, practicaStatus, sentence, type Tone } from './view/materias'
+import { calendar, counting, deadline, docente, grupo, inOrder, isStamp, personName, postedAt, practicaLine, practicaStatus, sentence, type Tone } from './view/materias'
 import { countdown, dayAndTime, hexCountdown, longDate, urgency, type Urgency } from './view/time'
 
 type Tab = 'practicas' | 'mensajes' | 'foros' | 'calendario'
@@ -27,7 +27,7 @@ const URGENCY: Record<Urgency, Tone> = { danger: 'danger', warn: 'warn', neutral
 
 const open = (path: string) => void window.app.miel.open(path)
 
-/** Materias: la lista para elegir una, todo lo guardado de la elegida y el detalle de sus prácticas. */
+/** Materias: la lista de las seguidas, todo lo guardado de la elegida y el detalle de sus prácticas. Cuáles seguir se elige en Cuenta. */
 export function MateriasView() {
   const [list, setList] = useState<MateriaResumen[] | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -49,8 +49,9 @@ export function MateriasView() {
     }
   }, [])
 
-  // La primera seguida, hasta que se elija otra.
-  const current = selected ?? list?.find((m) => m.seguida)?.id ?? list?.[0]?.id ?? null
+  const seguidas = list?.filter((m) => m.seguida) ?? []
+  // La primera, hasta que se elija otra.
+  const current = seguidas.find((m) => m.id === selected)?.id ?? seguidas[0]?.id ?? null
 
   useEffect(() => {
     if (current === null) return
@@ -62,53 +63,32 @@ export function MateriasView() {
   }, [current, version])
 
   if (list === null) return null
-  if (list.length === 0) return <NoMaterias />
+  if (seguidas.length === 0) return <NoMaterias any={list.length > 0} />
 
   const pick = (id: string) => {
     setSelected(id)
     setPractica(null)
-  }
-  const follow = async (id: string, seguida: boolean) => {
-    setList(await window.app.materias.follow(id, seguida))
-    setVersion((v) => v + 1)
   }
 
   const shown = detail?.id === current ? detail : null
   const practicaShown = shown?.practicas.find((p) => p.id === practica)
   if (shown && practicaShown) return <PracticaView materia={shown} practica={practicaShown} onBack={() => setPractica(null)} />
 
-  const seguidas = list.filter((m) => m.seguida)
-  const otras = list.filter((m) => !m.seguida)
-
   return (
     <div className="materias">
-      <section className="materias-list" aria-labelledby="mis-materias">
-        <h1 id="mis-materias" className="page-title">
-          Materias
-        </h1>
-        {seguidas.length > 0 && (
-          <nav aria-label="Materias seguidas" className="panel subj-list">
-            {seguidas.map((m) => (
-              <SubjectLink key={m.id} materia={m} current={m.id === current} onPick={pick} />
-            ))}
-          </nav>
-        )}
-        {otras.length > 0 && (
-          <nav aria-label="Materias sin seguir" className="subj-list subj-list-off">
-            {otras.map((m) => (
-              <SubjectLink key={m.id} materia={m} current={m.id === current} onPick={pick} />
-            ))}
-          </nav>
-        )}
-        <p className="hint">El número es cuántas entregas tiene por delante.</p>
-      </section>
+      <h1 className="sr-only">Materias</h1>
+      <nav aria-label="Materias seguidas" className="panel subj-list">
+        {seguidas.map((m) => (
+          <SubjectLink key={m.id} materia={m} current={m.id === current} onPick={pick} />
+        ))}
+      </nav>
 
-      {shown && <MateriaPanel key={shown.id} materia={shown} onFollow={follow} onPractica={setPractica} />}
+      {shown && <MateriaPanel key={shown.id} materia={shown} onPractica={setPractica} />}
     </div>
   )
 }
 
-function NoMaterias() {
+function NoMaterias({ any }: { any: boolean }) {
   return (
     <>
       <h1 className="page-title">Materias</h1>
@@ -117,8 +97,8 @@ function NoMaterias() {
           <Icon name="menu_book" size={24} />
         </Hex>
         <div>
-          <h2 className="section-title">Todavía no hay materias</h2>
-          <p className="hint">Aparecen después de la primera sincronización con MIeL.</p>
+          <h2 className="section-title">{any ? 'No seguís ninguna materia' : 'Todavía no hay materias'}</h2>
+          <p className="hint">{any ? 'Elegí en Cuenta cuáles lee la app.' : 'Aparecen después de la primera sincronización con MIeL.'}</p>
         </div>
       </section>
     </>
@@ -129,62 +109,27 @@ function SubjectLink({ materia, current, onPick }: { materia: MateriaResumen; cu
   return (
     <button type="button" className="subj" aria-current={current ? 'true' : undefined} onClick={() => onPick(materia.id)}>
       <span className="subj-name">{materia.nombre}</span>
-      {!materia.seguida ? (
-        <span className="tag tag-neutral">Sin seguir</span>
-      ) : (
-        materia.pendientes > 0 && (
-          <span className="tag tag-honey" aria-label={`${materia.pendientes} entregas por delante`}>
-            {materia.pendientes}
-          </span>
-        )
+      {materia.pendientes > 0 && (
+        <span className="tag tag-honey" aria-label={`${materia.pendientes} entregas por delante`}>
+          {materia.pendientes}
+        </span>
       )}
     </button>
   )
 }
 
-function MateriaPanel({
-  materia,
-  onFollow,
-  onPractica
-}: {
-  materia: MateriaDetalle
-  onFollow: (id: string, seguida: boolean) => Promise<void>
-  onPractica: (id: string) => void
-}) {
+function MateriaPanel({ materia, onPractica }: { materia: MateriaDetalle; onPractica: (id: string) => void }) {
   const [tab, setTab] = useState<Tab>('practicas')
-  const [busy, setBusy] = useState(false)
   const now = useNow()
 
-  const toggle = async () => {
-    setBusy(true)
-    try {
-      await onFollow(materia.id, !materia.seguida)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <section className="panel materia" aria-labelledby="materia">
-      <header className="materia-head">
-        <div className="materia-title">
-          <h2 id="materia">{materia.nombre}</h2>
-          <p className="hint">
-            Comisión {materia.comision}. Código {materia.codigo}.
-          </p>
-        </div>
-        <button type="button" role="switch" aria-checked={materia.seguida} className="switch" disabled={busy} onClick={() => void toggle()}>
-          <span className="switch-track" aria-hidden="true" />
-          Seguir esta materia
-        </button>
+    <section className="materia" aria-labelledby="materia">
+      <header>
+        <h2 id="materia" className="page-title">
+          {materia.nombre}
+        </h2>
+        <p className="page-sub">{docente(materia) ?? `Comisión ${materia.comision}`}</p>
       </header>
-
-      {!materia.seguida && (
-        <p className="notice notice-info materia-notice">
-          <Icon name="info" />
-          <span>Sin seguir, la app no la lee en MIeL. Lo que ya estaba guardado se sigue viendo acá.</span>
-        </p>
-      )}
 
       <div className="tabs" role="tablist" aria-label="Secciones de la materia">
         {TABS.map((t) => (
@@ -203,7 +148,7 @@ function MateriaPanel({
         ))}
       </div>
 
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tabpanel">
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className={tab === 'practicas' ? 'tabpanel' : 'tabpanel panel'}>
         {tab === 'practicas' && <PracticasTab practicas={materia.practicas} now={now} onPick={onPractica} />}
         {tab === 'mensajes' && <MensajesTab mensajes={materia.mensajes} now={now} />}
         {tab === 'foros' && <ForosTab materia={materia} now={now} />}
@@ -227,20 +172,21 @@ function StatusTag({ tone, icon, label }: { tone: Tone; icon: string; label: str
 }
 
 function PracticasTab({ practicas, now, onPick }: { practicas: PracticaDeMateria[]; now: Date; onPick: (id: string) => void }) {
-  if (practicas.length === 0) return <Empty>Todavía no hay prácticas publicadas.</Empty>
+  if (practicas.length === 0) return <p className="panel hint tab-empty">Todavía no hay prácticas publicadas.</p>
   return (
-    <ul className="rows">
+    <ul className="practica-cards">
       {practicas.map((p) => (
         <li key={p.id}>
-          <button type="button" className="row row-button" onClick={() => onPick(p.id)}>
+          <button type="button" className="panel practica-card" onClick={() => onPick(p.id)}>
+            <Icon name="assignment" style={{ color: 'var(--brand)' }} />
             <span className="row-main">
-              <span className="row-title">{p.nombre}</span>
-              <span className="hint">{practicaLine(p, now)}</span>
+              <span className="practica-card-title">{p.nombre}</span>
+              <span className="hint">{practicaLine(p)}</span>
             </span>
             <StatusTag {...practicaStatus(p, now)} />
             {counting(p, now) && (
-              <span className={`tag tag-${URGENCY[urgency(p.vencimiento, now)]} countdown`}>
-                <Icon name="timer" />
+              <span className={`tag tag-${URGENCY[urgency(p.vencimiento, now)]}`}>
+                <Icon name="schedule" />
                 {countdown(p.vencimiento, now)}
               </span>
             )}

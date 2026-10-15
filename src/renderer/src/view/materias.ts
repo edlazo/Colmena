@@ -1,4 +1,4 @@
-import type { EventoDeMateria, PasoDePractica, PracticaDeMateria, RecordatorioDeMateria } from '../../../shared/materias'
+import type { EventoDeMateria, MateriaDetalle, PasoDePractica, PracticaDeMateria, RecordatorioDeMateria } from '../../../shared/materias'
 import { longDate, parseLocal, seenAt } from './time'
 
 /**
@@ -26,14 +26,11 @@ export function postedAt(stamp: string, now: Date): string {
   return sentence(/^\d/.test(seen) ? `hoy ${seen}` : seen)
 }
 
-/** "29/09". */
-const dayMonth = (stamp: string) => `${stamp.slice(8, 10)}/${stamp.slice(5, 7)}`
-
-/** Lo más importante de una práctica en una etiqueta: la nota, la corrección, la entrega o si venció. */
+/** En qué está una práctica: el estado de la corrección, si se entregó o si venció. La nota va aparte. */
 export function practicaStatus(p: PracticaDeMateria, now: Date): PracticaStatus {
-  if (p.nota) return { tone: 'ok', icon: 'check_circle', label: p.estado ? `${sentence(p.estado)}, nota ${p.nota}` : `Nota ${p.nota}` }
-  if (p.estado) return { tone: 'info', icon: 'grading', label: sentence(p.estado) }
-  if (p.entrega) return { tone: 'ok', icon: 'check_circle', label: isStamp(p.entrega) ? `Entregada el ${dayMonth(p.entrega)}` : 'Entregada' }
+  if (p.estado) return { tone: 'info', icon: /^visto$/i.test(p.estado) ? 'visibility' : 'grading', label: sentence(p.estado) }
+  if (p.nota) return { tone: 'ok', icon: 'check_circle', label: 'Corregida' }
+  if (p.entrega) return { tone: 'ok', icon: 'check_circle', label: 'Entregada' }
   if (closed(p, now)) return { tone: 'danger', icon: 'event_busy', label: 'Vencida' }
   return { tone: 'neutral', icon: 'radio_button_unchecked', label: 'Sin entregar' }
 }
@@ -45,9 +42,23 @@ export const closed = (p: PracticaDeMateria, now: Date) => isStamp(p.vencimiento
 export const counting = (p: PracticaDeMateria, now: Date): p is PracticaDeMateria & { vencimiento: string } =>
   isStamp(p.vencimiento) && !closed(p, now)
 
-/** "Unidad 3. Obligatoria. Vence el viernes 16/10 a las 23:59". */
-export function practicaLine(p: PracticaDeMateria, now: Date): string {
-  return [p.unidad, p.tipo, deadline(p, now)].filter(Boolean).join('. ')
+/** "Obligatoria · Grupal · Nota 8". La fecha la dice la cuenta regresiva. */
+export function practicaLine(p: PracticaDeMateria): string {
+  return [p.tipo, modalidad(p), p.nota && `Nota ${p.nota}`].filter(Boolean).join(' · ')
+}
+
+/**
+ * Grupal si alguna entrega fue de un grupo o si MIeL lo dice en el nombre.
+ * shortcut: MIeL no marca las individuales; si aparece una grupal sin "grupal" en el nombre y sin entregas, se ve como individual.
+ */
+export const modalidad = (p: PracticaDeMateria) => (grupo(p.historial) || /grupal/i.test(p.nombre) ? 'Grupal' : 'Individual')
+
+/** "Paula Ríos · Tutor/a": quién escribe en la materia, del último mensaje que diga su rol. */
+export function docente(m: MateriaDetalle): string | null {
+  const mensaje = m.mensajes.find((x) => x.rol !== null)
+  if (mensaje) return `${personName(mensaje.remitente)} · ${mensaje.rol}`
+  const publicacion = m.publicaciones[0]
+  return publicacion ? personName(publicacion.autor) : null
 }
 
 /** "Vence el viernes 16/10 a las 23:59", "Cerró el ...", o lo que haya mostrado MIeL. */
