@@ -60,6 +60,10 @@ const api: AppApi = {
       return () => ipcRenderer.removeListener(IpcChannel.materiasChanged, handler)
     }
   },
+  theme: {
+    get: () => ipcRenderer.invoke(IpcChannel.themeGet),
+    set: (theme) => ipcRenderer.invoke(IpcChannel.themeSet, theme)
+  },
   miel: {
     open: (path) => ipcRenderer.invoke(IpcChannel.mielOpen, path)
   },

@@ -51,6 +51,11 @@ export interface AppApi {
     /** Avisa que cambiaron los datos (terminó una vuelta): hay que volver a pedirlos. */
     onChange(listener: () => void): () => void
   }
+  /** El modo de la interfaz. Se guarda en esta PC y se aplica al abrir la app. */
+  theme: {
+    get(): Promise<Theme>
+    set(theme: Theme): Promise<Theme>
+  }
   miel: {
     /** Abre en el navegador una ruta de MIeL, por ejemplo la de un mensaje. */
     open(path: string): Promise<void>
@@ -69,6 +74,11 @@ export interface AppApi {
     onNavigate(listener: (section: AppSection) => void): () => void
   }
 }
+
+/** `system` sigue el modo elegido en Windows. */
+export type Theme = 'system' | 'light' | 'dark'
+
+export const isTheme = (value: unknown): value is Theme => value === 'system' || value === 'light' || value === 'dark'
 
 export const IpcChannel = {
   authGetState: 'auth:getState',
@@ -93,6 +103,8 @@ export const IpcChannel = {
   materiasGet: 'materias:get',
   materiasFollow: 'materias:follow',
   materiasChanged: 'materias:changed',
+  themeGet: 'theme:get',
+  themeSet: 'theme:set',
   mielOpen: 'miel:open',
   notificationsList: 'notifications:list',
   notificationsUnread: 'notifications:unread',

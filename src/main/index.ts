@@ -33,6 +33,7 @@ import { createIpc, registerIpc } from './ipc'
 import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
 import { registerMateriasIpc } from './materias-ipc'
+import { registerThemeIpc } from './theme'
 import { ElectronMielSession } from './miel-session'
 import { createTray } from './tray'
 
@@ -303,6 +304,7 @@ if (!app.requestSingleInstanceLock()) {
       registerPanelIpc(panel, miel.url, ipc)
       registerMateriasIpc(materias, ipc)
       registerNotificationsIpc(notifications, notifier, ipc)
+      registerThemeIpc(join(userData, 'tema.txt'), ipc)
       createWindow()
       tray = createTray({ brake, sync: loop, showWindow })
       const resumed = auth.resume()
