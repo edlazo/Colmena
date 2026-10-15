@@ -78,6 +78,9 @@ const startHidden = process.argv.includes(START_HIDDEN_ARG)
 // Windows identifica los avisos de la app por este nombre.
 if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'ar.colmena.notificador' : process.execPath)
 
+/** El ícono de Colmena: el de la ventana, la barra de tareas y los avisos de Windows. */
+const APP_ICON = join(app.getAppPath(), 'resources', 'icono.png')
+
 function showWindow(): void {
   if (!mainWindow) return createWindow()
   if (mainWindow.isMinimized()) mainWindow.restore()
@@ -92,7 +95,7 @@ function showWindow(): void {
  */
 function notify(title: string, body: string, section: AppSection | null = null): void {
   if (!Notification.isSupported()) return
-  const notice = new Notification({ title, body, icon: join(app.getAppPath(), 'resources', 'icono.png') })
+  const notice = new Notification({ title, body, icon: APP_ICON })
   notice.on('click', () => {
     showWindow()
     if (section) mainWindow?.webContents.send(IpcChannel.appNavigate, section)
@@ -117,6 +120,8 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     title: 'Colmena',
+    // En la app instalada el ícono del .exe lo pone el instalador; en desarrollo sería el de Electron.
+    icon: APP_ICON,
     // El fondo de la ventana mientras carga la interfaz: el de cada modo, sin destellos.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0B1813' : '#F4FAF4',
     webPreferences: {
