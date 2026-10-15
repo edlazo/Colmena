@@ -23,6 +23,10 @@ export class DatabaseAccountData implements AccountData {
   wipe(): Promise<void> {
     return this.db.wipe()
   }
+
+  nombre(): string | null {
+    return this.db.setting(SettingKey.nombre)
+  }
 }
 
 function sameUser(a: string, b: string): boolean {

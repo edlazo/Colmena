@@ -4,7 +4,7 @@ import { DatabaseAccountData } from '../src/core/db/account-data'
 import { KEY_BYTES } from '../src/core/db/cipher'
 import { AppDatabase, type BlobStorage } from '../src/core/db/database'
 import { MielStore } from '../src/core/db/miel-store'
-import type { Comision, Evento } from '../src/core/miel/pages'
+import type { Comision, Evento, PaginaPrincipal } from '../src/core/miel/pages'
 import { SyncRound, type MielPages } from '../src/core/sync/round'
 import { SyncSchedule } from '../src/core/sync/schedule'
 import { SyncLoop, type SyncHistory } from '../src/core/sync/sync-loop'
@@ -37,15 +37,15 @@ describe('cerrar sesión con una vuelta en curso', () => {
     const db = await openDb()
     const account = new DatabaseAccountData(db)
     await account.claim('cuenta.a')
-    let release!: (c: Comision[]) => void
-    const pages = { mainPage: () => new Promise<Comision[]>((r) => (release = r)) } as unknown as MielPages
+    let release!: (page: PaginaPrincipal) => void
+    const pages = { mainPage: () => new Promise<PaginaPrincipal>((r) => (release = r)) } as unknown as MielPages
     const round = new SyncRound({ pages, store: new MielStore(db), ensureSession: async () => true, wait: async () => {} })
 
     const abort = new AbortController()
     const running = round.run(abort.signal).catch((e: unknown) => e)
     abort.abort() // sync.stop()
     await account.wipe() // auth.signOut()
-    release([materiaDeA])
+    release({ comisiones: [materiaDeA], nombre: 'CUENTA, A' })
     await running
     await account.claim('cuenta.b')
 
@@ -68,7 +68,7 @@ describe('cerrar sesión con una vuelta en curso', () => {
     const evento: Evento = { fecha: '2026-10-30', comisionId: null, curso: 'Calendario personal', nombre: 'Estudiar', lugar: '', horario: '' }
     // La página principal llega; el calendario, con un evento personal, queda en camino.
     const pages: MielPages = {
-      mainPage: async () => [materiaDeA],
+      mainPage: async () => ({ comisiones: [materiaDeA], nombre: null }),
       inbox: async () => ({ mensajes: [], paginas: 1 }),
       forumTopics: async () => [],
       practicas: async () => [],

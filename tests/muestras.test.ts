@@ -9,7 +9,8 @@ import {
   parseMessage,
   parsePractica,
   parsePracticas,
-  parseTopic
+  parseTopic,
+  parseUserName
 } from '../src/core/miel/pages'
 
 /**
@@ -25,6 +26,7 @@ const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/
 
 describe.skipIf(!existsSync(join(dir, 'interno.html')))('páginas reales capturadas', () => {
   it('página principal', () => {
+    expect(parseUserName(read('interno'))).toMatch(/^[^,]+, .+/)
     const comisiones = parseMainPage(read('interno'))
 
     expect(comisiones.length).toBeGreaterThan(0)

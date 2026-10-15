@@ -10,6 +10,7 @@ import { Sidebar, type NavItem } from './Sidebar'
 import { ToastHost } from './Toasts'
 import { Topbar } from './Topbar'
 import { useAuthState } from './useAuthState'
+import { accountName } from './view/account'
 
 type Section = 'panel' | 'materias' | 'recordatorios' | 'notificaciones' | 'cuenta'
 
@@ -39,7 +40,7 @@ export function App() {
       <div className="app">
         <Sidebar items={sections} current={section} onNavigate={setSection} />
         <main className="content">
-          <Topbar usuario={auth.usuario} accountOpen={section === 'cuenta'} onAccount={() => setSection('cuenta')} />
+          <Topbar cuenta={accountName(auth)} accountOpen={section === 'cuenta'} onAccount={() => setSection('cuenta')} />
           <div className="content-inner">
             <BrakeBanner />
             {section === 'panel' && <PanelView />}

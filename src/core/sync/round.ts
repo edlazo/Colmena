@@ -4,6 +4,7 @@ import {
   type BandejaDeEntrada,
   type Comision,
   type Evento,
+  type PaginaPrincipal,
   type MensajeCompleto,
   type PasoHistorial,
   type Practica,
@@ -26,7 +27,7 @@ import { MielError } from '../miel/session'
 
 /** Páginas de MIeL que lee una vuelta. Lo cumple `MielClient`. Con la señal cortada, el pedido se cancela. */
 export interface MielPages {
-  mainPage(signal?: AbortSignal): Promise<Comision[]>
+  mainPage(signal?: AbortSignal): Promise<PaginaPrincipal>
   inbox(comisionId: string, signal?: AbortSignal): Promise<BandejaDeEntrada>
   forumTopics(comisionId: string, signal?: AbortSignal): Promise<TemaForo[]>
   practicas(comisionId: string, signal?: AbortSignal): Promise<Practica[]>
@@ -56,7 +57,8 @@ export interface StoredComision {
 /** Dónde se guarda lo leído. Lo cumple `MielStore`. Cada `save` devuelve cuántas novedades encontró. */
 export interface SyncStore {
   comisiones(): StoredComision[]
-  saveComisiones(list: Comision[]): Promise<string[]>
+  /** También guarda el nombre de la persona, si MIeL lo mostró. */
+  saveComisiones(list: Comision[], nombre?: string | null): Promise<string[]>
   saveInbox(comisionId: string, mensajes: BandejaDeEntrada['mensajes'], sinLeer: number): Promise<number>
   saveTopics(comisionId: string, temas: TemaForo[], sinLeer: number): Promise<number>
   savePracticas(comisionId: string, practicas: Practica[]): Promise<number>
@@ -177,11 +179,11 @@ export class SyncRound {
    * `IncompleteRoundError` con las que no se pudieron leer.
    */
   async run(signal: AbortSignal): Promise<RoundSummary> {
-    const listed = await this.readMainPage(signal)
+    const { comisiones: listed, nombre } = await this.readMainPage(signal)
     // Si se cerró la sesión mientras la página venía en camino, no se guarda nada: la base
     // ya puede estar vacía y lista para otra cuenta. Lo mismo vale antes de cada guardado.
     signal.throwIfAborted()
-    await this.store.saveComisiones(listed)
+    await this.store.saveComisiones(listed, nombre)
     const counters = new Map(listed.map((c) => [c.id, c.sinLeer]))
 
     const lastFull = this.store.lastFullCheckAt()
@@ -359,7 +361,7 @@ export class SyncRound {
    * La sesión de MIeL vence sola de un día para el otro. Si la página principal no llega,
    * se intenta recuperar la sesión una vez y se vuelve a pedir.
    */
-  private async readMainPage(signal: AbortSignal): Promise<Comision[]> {
+  private async readMainPage(signal: AbortSignal): Promise<PaginaPrincipal> {
     try {
       return await this.pages.mainPage(signal)
     } catch (err) {

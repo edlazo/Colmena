@@ -56,9 +56,3 @@ export function Sidebar<Id extends string>({
   )
 }
 
-/** Dos letras para el avatar: "lucia.fernandez" → "LF"; sin separador, las dos primeras. */
-export function initials(usuario: string): string {
-  const parts = usuario.split(/[.\s_-]+/).filter(Boolean)
-  const letters = parts.length > 1 ? parts[0]![0]! + parts[1]![0]! : usuario.slice(0, 2)
-  return letters.toUpperCase()
-}

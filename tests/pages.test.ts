@@ -13,6 +13,7 @@ import {
   parsePractica,
   parsePracticas,
   parseTopic,
+  parseUserName,
   UnexpectedPageError
 } from '../src/core/miel/pages'
 
@@ -22,6 +23,11 @@ const fixture = (name: string) => readFileSync(join(process.cwd(), 'fixtures', '
 const LOGIN = '<html><body><main><h1>Ingresar</h1><form id="formLogin"></form></main></body></html>'
 
 describe('página principal', () => {
+  it('lee el nombre de la persona, como lo escribe MIeL', () => {
+    expect(parseUserName(fixture('interno'))).toBe('PRUEBA, ALUMNO')
+    expect(parseUserName('<main><h1>Materias activas</h1></main>')).toBeNull()
+  })
+
   it('lee las comisiones con sus contadores de no leídos', () => {
     expect(parseMainPage(fixture('interno'))).toEqual([
       {

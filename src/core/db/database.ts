@@ -38,7 +38,9 @@ export const SettingKey = {
   /** Primera lectura del calendario; antes de eso todos los eventos cuentan como previos. */
   calendarReadAt: 'calendario_leido_el',
   /** Cuándo se cerró la app por última vez: lo que llega después se resume al abrirla. */
-  closedAt: 'app_cerrada_el'
+  closedAt: 'app_cerrada_el',
+  /** Nombre de la persona como lo muestra MIeL ("APELLIDO, NOMBRES"), para mostrarlo en vez del usuario. */
+  nombre: 'nombre'
 } as const
 
 let sqlJs: Promise<SqlJsStatic> | null = null
