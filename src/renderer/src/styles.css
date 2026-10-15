@@ -44,9 +44,20 @@
   --toast-bg: #10241c;
   --toast-text: #e4f2ec;
   --toast-action: #6effdd;
+  --toast-muted: #9db8ad;
+  --toast-line: transparent;
+  --toast-hover: rgba(255, 255, 255, 0.08);
+  --toast-shadow: rgba(16, 36, 28, 0.24);
+  /* Degradados: el fondo toma un poco del verde de marca para no verse plano. */
+  --bg-glow: rgba(0, 150, 116, 0.2);
+  --bg-glow-2: rgba(99, 203, 95, 0.16);
+  --side-end: #00362a;
+  --login-from: #009674;
+  --login-to: #63cb5f;
   --radius-panel: 12px;
   --radius-control: 8px;
-  font-family: Roboto, 'Segoe UI', system-ui, sans-serif;
+  --font: Roboto, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font);
   font-size: 14px;
   line-height: 20px;
 }
@@ -87,6 +98,14 @@
     --hex-ink: #2b1d00;
     --hex-sub: #4a3500;
     --focus: #6effdd;
+    --toast-bg: #213a31;
+    --toast-line: #2c4a3f;
+    --toast-shadow: rgba(0, 0, 0, 0.4);
+    --bg-glow: rgba(0, 220, 169, 0.13);
+    --bg-glow-2: rgba(99, 203, 95, 0.08);
+    --side-end: #040b08;
+    --login-from: #0b1813;
+    --login-to: #144436;
   }
 }
 
@@ -96,7 +115,11 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(circle at 90% 0, var(--bg-glow), transparent 60%),
+    radial-gradient(circle at 20% 100%, var(--bg-glow-2), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
@@ -113,6 +136,67 @@ h3,
 h4,
 p {
   margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Cifras de ancho fijo: las cuentas regresivas y los horarios no bailan al cambiar. */
+.hero-big,
+.row-date,
+.side-times,
+.countdown,
+.chip-count,
+.history-foot,
+.row-when {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Todo lo que se puede tocar responde con el mismo tiempo que el interruptor. */
+.btn,
+.text-link,
+.input,
+.nav-link,
+.avatar,
+.subj,
+.tab,
+.practica-card,
+.row-button,
+.chip,
+.toast-action,
+.toast-close {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.btn:active:not(:disabled),
+.chip:active,
+.nav-link:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+
+  .btn:active:not(:disabled),
+  .chip:active,
+  .nav-link:active {
+    transform: none;
+  }
 }
 
 /* Íconos: Material Symbols Rounded, guardado dentro de la app. */
@@ -165,7 +249,7 @@ p {
   padding: 0 16px;
   border-radius: var(--radius-control);
   border: 1px solid transparent;
-  font: 500 14px/1 Roboto, 'Segoe UI', sans-serif;
+  font: 500 14px/1 var(--font);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -340,7 +424,7 @@ p {
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
-  font: 400 14px/20px Roboto, 'Segoe UI', sans-serif;
+  font: 400 14px/20px var(--font);
 }
 
 .input:hover:not(:disabled) {
@@ -363,7 +447,7 @@ p {
 .side {
   width: 248px;
   flex-shrink: 0;
-  background: var(--side);
+  background: linear-gradient(180deg, var(--side), var(--side-end));
   color: var(--side-text);
   padding: 20px 16px;
   display: flex;
@@ -404,7 +488,7 @@ p {
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--side-text-2);
-  font: 500 14px/1 Roboto, 'Segoe UI', sans-serif;
+  font: 500 14px/1 var(--font);
   text-align: left;
   cursor: pointer;
 }
@@ -485,7 +569,9 @@ p {
   min-height: 56px;
   margin: -28px -32px 28px;
   padding: 8px 32px;
-  background: var(--surface);
+  /* Translúcida para que el degradado del fondo siga por debajo. */
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
 
@@ -515,7 +601,7 @@ p {
   border-radius: 50%;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font: 700 13px Roboto, 'Segoe UI', sans-serif;
+  font: 700 13px var(--font);
   cursor: pointer;
 }
 
@@ -592,7 +678,7 @@ p {
   align-items: center;
   justify-content: center;
   padding: 32px 16px;
-  background: linear-gradient(135deg, #009674, #63cb5f);
+  background: linear-gradient(135deg, var(--login-from), var(--login-to));
 }
 
 .login-card {
@@ -679,7 +765,7 @@ p {
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text);
-  font: 500 14px/20px Roboto, 'Segoe UI', sans-serif;
+  font: 500 14px/20px var(--font);
   text-align: left;
   cursor: pointer;
 }
@@ -717,37 +803,45 @@ p {
   border: 0;
   background: none;
   color: var(--text);
-  font: 500 14px Roboto, 'Segoe UI', sans-serif;
+  font: 500 14px var(--font);
   cursor: pointer;
 }
 
 .switch-track {
   position: relative;
-  width: 36px;
-  height: 20px;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: var(--line-strong);
-  transition: background-color 150ms ease;
+  background: var(--surface);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
 }
 
 .switch-track::after {
   content: '';
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 3px;
+  left: 3px;
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--surface);
-  transition: transform 150ms ease;
+  background: var(--line-strong);
+  transition:
+    transform 150ms ease,
+    background-color 150ms ease;
 }
 
 .switch[aria-checked='true'] .switch-track {
   background: var(--brand-ink);
+  border-color: var(--brand-ink);
 }
 
 .switch[aria-checked='true'] .switch-track::after {
-  transform: translateX(16px);
+  transform: translateX(20px);
+  background: var(--on-brand);
 }
 
 .switch:disabled {
@@ -782,7 +876,7 @@ p {
   border-bottom: 3px solid transparent;
   background: transparent;
   color: var(--text-2);
-  font: 500 14px Roboto, 'Segoe UI', sans-serif;
+  font: 500 14px var(--font);
   cursor: pointer;
 }
 
@@ -1312,7 +1406,7 @@ p {
 }
 
 .row-title {
-  font: 500 15px/20px Roboto, 'Segoe UI', sans-serif;
+  font: 500 15px/20px var(--font);
   color: var(--text);
   background: none;
   border: 0;
@@ -1401,7 +1495,7 @@ mark {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);
-  font: 500 14px/1 Roboto, 'Segoe UI', sans-serif;
+  font: 500 14px/1 var(--font);
   cursor: pointer;
 }
 
@@ -1468,14 +1562,8 @@ mark {
   border-radius: var(--radius-panel);
   background: var(--toast-bg);
   color: var(--toast-text);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
-}
-
-@media (prefers-color-scheme: dark) {
-  .toast {
-    background: #213a31;
-    border: 1px solid #2c4a3f;
-  }
+  border: 1px solid var(--toast-line);
+  box-shadow: 0 6px 20px var(--toast-shadow);
 }
 
 .toast p {
@@ -1489,18 +1577,18 @@ mark {
   border-radius: var(--radius-control);
   padding: 8px;
   color: var(--toast-action);
-  font: 500 14px Roboto, 'Segoe UI', sans-serif;
+  font: 500 14px var(--font);
   cursor: pointer;
 }
 
 .toast-close {
-  color: #9db8ad;
+  color: var(--toast-muted);
   padding: 6px;
 }
 
 .toast-action:hover,
 .toast-close:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--toast-hover);
 }
 
 .toast :focus-visible {
