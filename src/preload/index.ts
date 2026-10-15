@@ -61,7 +61,6 @@ const api: AppApi = {
     }
   },
   theme: {
-    get: () => ipcRenderer.invoke(IpcChannel.themeGet),
     set: (theme) => ipcRenderer.invoke(IpcChannel.themeSet, theme)
   },
   miel: {

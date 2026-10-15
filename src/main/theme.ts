@@ -4,7 +4,7 @@ import { IpcChannel, isTheme } from '../shared/api'
 import type { Ipc } from './ipc'
 
 /**
- * El modo claro u oscuro que se elige en Cuenta. Va en un archivo de texto aparte: no es un
+ * El modo claro u oscuro que se elige en la barra de arriba. Va en un archivo de texto aparte: no es un
  * dato de la cuenta y queda aunque se cierre sesión. Se aplica antes de abrir la ventana, así
  * no hay un destello del otro modo.
  */
@@ -16,7 +16,6 @@ export function registerThemeIpc(file: string, ipc: Ipc): void {
     // Todavía no se eligió: sigue el modo de Windows.
   }
 
-  ipc.handle(IpcChannel.themeGet, () => nativeTheme.themeSource)
   ipc.handle(IpcChannel.themeSet, (value) => {
     if (!isTheme(value)) throw new Error('Modo inválido')
     nativeTheme.themeSource = value

@@ -53,7 +53,6 @@ export interface AppApi {
   }
   /** El modo de la interfaz. Se guarda en esta PC y se aplica al abrir la app. */
   theme: {
-    get(): Promise<Theme>
     set(theme: Theme): Promise<Theme>
   }
   miel: {
@@ -103,7 +102,6 @@ export const IpcChannel = {
   materiasGet: 'materias:get',
   materiasFollow: 'materias:follow',
   materiasChanged: 'materias:changed',
-  themeGet: 'theme:get',
   themeSet: 'theme:set',
   mielOpen: 'miel:open',
   notificationsList: 'notifications:list',

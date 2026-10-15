@@ -6,6 +6,7 @@ import { NotificationsView, useNotifications } from './NotificationsView'
 import { PanelView } from './PanelView'
 import { Sidebar, type NavItem } from './Sidebar'
 import { ToastHost } from './Toasts'
+import { Topbar } from './Topbar'
 import { useAuthState } from './useAuthState'
 
 type Section = 'panel' | 'notificaciones' | 'cuenta'
@@ -35,8 +36,9 @@ export function App() {
   return (
     <ToastHost onOpenNotifications={openNotifications}>
       <div className="app">
-        <Sidebar items={sections} current={section} onNavigate={setSection} usuario={auth.usuario} accountId="cuenta" />
+        <Sidebar items={sections} current={section} onNavigate={setSection} />
         <main className="content">
+          <Topbar usuario={auth.usuario} accountOpen={section === 'cuenta'} onAccount={() => setSection('cuenta')} />
           <div className="content-inner">
             <BrakeBanner />
             {section === 'panel' && <PanelView />}

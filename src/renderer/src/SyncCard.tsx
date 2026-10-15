@@ -11,7 +11,7 @@ const HEX_COLORS: Record<SyncTone, { background: string; color: string }> = {
   error: { background: 'var(--honey)', color: 'var(--on-honey)' }
 }
 
-/** Estado de la sincronización en la barra lateral, con "Actualizar ahora" y "Detener todo". */
+/** Estado de la sincronización en la barra lateral. "Actualizar ahora" y "Detener todo" están en la barra de arriba. */
 export function SyncCard() {
   const view = syncView(useSyncState(), useBrakeState())
   if (view === null) return null
@@ -38,17 +38,6 @@ export function SyncCard() {
       </dl>
 
       {view.error && <p className="side-muted">Falló: {view.error}</p>}
-
-      <button type="button" className="btn btn-side" disabled={!view.canSyncNow} onClick={() => void window.app.sync.now()}>
-        <Icon name="refresh" />
-        Actualizar ahora
-      </button>
-      {view.canStop && (
-        <button type="button" className="btn btn-side btn-side-danger" onClick={() => void window.app.brake.stop()}>
-          <Icon name="pan_tool" />
-          Detener todo
-        </button>
-      )}
     </section>
   )
 }
