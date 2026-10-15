@@ -7,6 +7,13 @@ import { all, attr, first, parseHtml, richText, text, type Element, type Root } 
  */
 
 /** Las fechas van como `aaaa-mm-dd`, o `aaaa-mm-ddThh:mm:ss` cuando MIeL informa la hora. */
+/** La página principal: las comisiones y el nombre de la persona, como lo escribe MIeL ("APELLIDO, NOMBRES"). */
+export interface PaginaPrincipal {
+  comisiones: Comision[]
+  /** `null` si MIeL no lo muestra. */
+  nombre: string | null
+}
+
 export interface Comision {
   id: string
   nombre: string
@@ -137,6 +144,14 @@ export class UnexpectedPageError extends Error {
     super(`No se pudo leer la página de MIeL: ${detalle}`)
     this.name = 'UnexpectedPageError'
   }
+}
+
+/** El nombre de arriba a la derecha de la página principal, antes de "Mi perfil". */
+export function parseUserName(html: string): string | null {
+  const block = first('.nombreUsuario', parseHtml(html))
+  // El primer texto es el nombre; después vienen los enlaces y sus separadores "·".
+  const nombre = block?.children.find((child) => child.type === 'text' && text(child) !== '')
+  return nombre ? text(nombre) : null
 }
 
 export function parseMainPage(html: string): Comision[] {

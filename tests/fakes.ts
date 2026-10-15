@@ -111,6 +111,14 @@ export class MemoryAccountData implements AccountData {
   async wipe(): Promise<void> {
     if (this.failWipe) throw new Error('el archivo está en uso')
     this.owner = null
+    this.name = null
     this.wipes++
+  }
+
+  /** Lo que guardaría una vuelta al leer la página principal. */
+  name: string | null = null
+
+  nombre(): string | null {
+    return this.name
   }
 }

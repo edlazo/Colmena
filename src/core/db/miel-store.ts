@@ -53,8 +53,9 @@ export class MielStore implements SyncStore {
    * Deja la lista de comisiones igual a la de MIeL: agrega las nuevas y borra, con todos
    * sus datos, las que ya no están. Devuelve los números de las que agregó.
    */
-  saveComisiones(list: Comision[]): Promise<string[]> {
+  saveComisiones(list: Comision[], nombre: string | null = null): Promise<string[]> {
     return this.db.write((db) => {
+      if (nombre) setSetting(db, SettingKey.nombre, nombre)
       const known = new Set(db.all<{ id: string }>('SELECT id FROM comisiones').map((row) => row.id))
       const added: string[] = []
 

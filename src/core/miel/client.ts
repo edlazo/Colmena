@@ -4,12 +4,14 @@ import {
   parseForumTopics,
   parseInbox,
   parseMainPage,
+  parseUserName,
   parseMessage,
   parsePractica,
   parsePracticas,
   parseTopic,
   type BandejaDeEntrada,
   type Comision,
+  type PaginaPrincipal,
   type Evento,
   type MensajeCompleto,
   type PasoHistorial,
@@ -92,8 +94,9 @@ export class MielClient implements MielPages {
   }
 
   /** Página principal: las comisiones del usuario con sus contadores de no leídos. */
-  async mainPage(signal?: AbortSignal): Promise<Comision[]> {
-    return parseMainPage(await this.open(Paths.mainPage, signal))
+  async mainPage(signal?: AbortSignal): Promise<PaginaPrincipal> {
+    const html = await this.open(Paths.mainPage, signal)
+    return { comisiones: parseMainPage(html), nombre: parseUserName(html) }
   }
 
   /** Primera página de la bandeja de entrada. Listarla no marca ningún mensaje como leído. */

@@ -14,6 +14,20 @@ function setup(saved: { usuario: string; clave: string } | null = null) {
   return { miel, store, data, auth, states }
 }
 
+describe('nombre de la persona', () => {
+  it('llega después de la primera vuelta: la sesión lo suma y avisa una sola vez', async () => {
+    const { data, auth, states } = setup()
+    await auth.signIn('alumno', 'correcta')
+
+    data.name = 'PRUEBA, ALUMNO'
+    auth.refreshNombre()
+    auth.refreshNombre()
+
+    expect(auth.getState()).toEqual({ status: 'signedIn', usuario: 'alumno', nombre: 'PRUEBA, ALUMNO' })
+    expect(states.map((s) => s.status)).toEqual(['signingIn', 'signedIn', 'signedIn'])
+  })
+})
+
 describe('signIn', () => {
   it('guarda las credenciales y la sesión cuando MIeL acepta', async () => {
     const { miel, store, auth, states } = setup()

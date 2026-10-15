@@ -293,6 +293,7 @@ if (!app.requestSingleInstanceLock()) {
             if (!signal.aborted) {
               await reminders.refresh()
               panel.changed()
+              auth.refreshNombre()
               materias.changed()
               await notifier.afterRound()
             }

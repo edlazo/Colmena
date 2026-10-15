@@ -3,6 +3,7 @@ import type { AuthState } from '../../shared/auth'
 import type { MateriaResumen } from '../../shared/materias'
 import { Icon } from './ui'
 import { useUpdates } from './useUpdates'
+import { accountName } from './view/account'
 import { canCheck, updateLine } from './view/updates'
 
 type SessionState = Extract<AuthState, { status: 'signedIn' | 'offline' }>
@@ -23,7 +24,7 @@ export function AccountView({ auth }: { auth: SessionState }) {
       <section className="panel account-card" aria-label="Cuenta de MIeL">
         <p>
           {online ? 'Conectado a MIeL como ' : 'Cuenta guardada: '}
-          <strong>{auth.usuario}</strong>
+          <strong>{accountName(auth)}</strong>
         </p>
 
         {!online && (

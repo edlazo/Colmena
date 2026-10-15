@@ -15,6 +15,7 @@ import {
   type Evento,
   type MensajeCompleto,
   type MensajeResumen,
+  type PaginaPrincipal,
   type PasoHistorial,
   type Practica,
   type PublicacionForo,
@@ -93,11 +94,13 @@ class FakePages implements MielPages {
   /** Página en la que salta el freno de emergencia. */
   braking: string | null = null
 
-  async mainPage(): Promise<Comision[]> {
+  nombre: string | null = 'PRUEBA, ALUMNO'
+
+  async mainPage(): Promise<PaginaPrincipal> {
     this.opened.push('principal')
     const error = this.mainPageErrors.shift()
     if (error) throw error
-    return this.comisiones
+    return { comisiones: this.comisiones, nombre: this.nombre }
   }
 
   async inbox(id: string): Promise<BandejaDeEntrada> {
@@ -209,6 +212,12 @@ beforeEach(async () => {
 })
 
 describe('primera vuelta', () => {
+  it('guarda el nombre de la persona que muestra la página principal', async () => {
+    await round()
+
+    expect(db.setting('nombre')).toBe('PRUEBA, ALUMNO')
+  })
+
   it('lee todas las secciones de las materias de la carrera y el calendario, y abre lo previo para buscar plazos', async () => {
     const summary = await round()
 
@@ -531,7 +540,7 @@ describe('cerrar sesión durante una vuelta', () => {
   it('si la página principal llega después de cerrar sesión, la otra cuenta no hereda sus materias', async () => {
     const data = new DatabaseAccountData(db)
     await data.claim('alumno')
-    const main = delayed(() => pages.comisiones)
+    const main = delayed(() => ({ comisiones: pages.comisiones, nombre: pages.nombre }))
     pages.mainPage = main.page
     const abort = new AbortController()
     const running = round(abort.signal)

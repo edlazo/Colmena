@@ -117,7 +117,19 @@ export class AuthService {
     return this.inFlight
   }
 
+  /** Después de cada vuelta: si llegó el nombre de la persona (o cambió), la interfaz se entera. */
+  refreshNombre(): void {
+    const s = this.state
+    if ((s.status === 'signedIn' || s.status === 'offline') && (s.nombre ?? null) !== this.data.nombre()) this.setState(s)
+  }
+
   private setState(state: AuthState): AuthState {
+    // Con sesión, el estado lleva el nombre guardado: la interfaz lo muestra en vez del usuario.
+    if (state.status === 'signedIn' || state.status === 'offline') {
+      const nombre = this.data.nombre()
+      const { nombre: _old, ...rest } = state
+      state = nombre ? { ...rest, nombre } : rest
+    }
     this.state = state
     for (const listener of this.listeners) listener(state)
     return state

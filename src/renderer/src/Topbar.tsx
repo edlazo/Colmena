@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { initials } from './Sidebar'
+import { initials } from './view/account'
 import { Icon } from './ui'
 import { useBrakeState } from './useBrakeState'
 import { useSyncState } from './useSyncState'
@@ -13,7 +13,7 @@ const DARK = '(prefers-color-scheme: dark)'
  * cuenta. La sincronización y el freno son automáticos: "Detener todo" está en el menú del ícono
  * junto al reloj, y "Sincronizar ahora" solo en la copia de desarrollo que sincroniza con el botón.
  */
-export function Topbar({ usuario, accountOpen, onAccount }: { usuario: string; accountOpen: boolean; onAccount: () => void }) {
+export function Topbar({ cuenta, accountOpen, onAccount }: { cuenta: string; accountOpen: boolean; onAccount: () => void }) {
   const view = syncView(useSyncState(), useBrakeState())
   const updates = useUpdates()
   const dark = useDark()
@@ -49,11 +49,11 @@ export function Topbar({ usuario, accountOpen, onAccount }: { usuario: string; a
       <button
         type="button"
         className="avatar"
-        aria-label={`Cuenta de MIeL: ${usuario}`}
+        aria-label={`Cuenta de MIeL: ${cuenta}`}
         aria-current={accountOpen ? 'page' : undefined}
         onClick={onAccount}
       >
-        {initials(usuario)}
+        {initials(cuenta)}
       </button>
     </header>
   )
