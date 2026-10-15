@@ -466,50 +466,66 @@ p {
   text-align: right;
 }
 
-.btn-side {
-  width: 100%;
-  background: transparent;
-  color: var(--side-text);
-  border-color: var(--side-line);
-}
-
-.btn-side:hover:not(:disabled) {
-  background: var(--side-active);
-}
-
-.btn-side:disabled {
-  background: transparent;
-  color: var(--side-text-2);
-  border-color: var(--side-line);
-}
-
-.btn-side-danger {
-  color: #ffb4ab;
-}
-
-.side-account {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 4px;
-}
-
-.side-account .who {
-  min-width: 0;
-  flex: 1;
-}
-
-.side-account .name {
-  font-size: 13px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .content {
   flex: 1;
   min-width: 0;
   padding: 28px 32px 40px;
+}
+
+/* Barra de arriba: las acciones que sirven en cualquier pantalla. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 56px;
+  margin: -28px -32px 28px;
+  padding: 8px 32px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar .btn {
+  min-height: 36px;
+}
+
+.topbar-btn {
+  color: var(--text);
+}
+
+.btn-outline {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--neutral-soft);
+}
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font: 700 13px Roboto, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+
+.avatar:hover,
+.avatar[aria-current='page'] {
+  box-shadow: 0 0 0 2px var(--brand-ink);
+}
+
+.avatar:focus-visible {
+  border-radius: 50%;
 }
 
 .content-inner {

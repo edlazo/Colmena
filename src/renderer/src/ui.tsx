@@ -37,12 +37,16 @@ export function Hex({
   )
 }
 
-/** Logo de Colmena: una celda de panal con miel adentro. */
-export function Logo({ size = 30, stroke = '#6EFFDD' }: { size?: number; stroke?: string }) {
+/** Logo de Colmena: una celda de miel con el centro vacío, igual que el ícono de la app. */
+export function Logo({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={Math.round(size * 1.125)} viewBox="0 0 32 36" aria-hidden="true">
-      <path d="M16 1.5 30.5 9.8v16.4L16 34.5 1.5 26.2V9.8Z" fill="none" stroke={stroke} strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M16 10.5 23.4 14.8v8.4L16 27.5l-7.4-4.3v-8.4Z" fill="#F2B01E" />
+      {/* Dos hexágonos regulares con el mismo centro (16, 18): el hueco mide la mitad de la celda. */}
+      <path
+        d="M16 1 30.72 9.5v17L16 35 1.28 26.5v-17ZM16 9.5 8.64 13.75v8.5L16 26.5l7.36-4.25v-8.5Z"
+        fill="#F2B01E"
+        fillRule="evenodd"
+      />
     </svg>
   )
 }

@@ -1,5 +1,5 @@
 import { SyncCard } from './SyncCard'
-import { Hex, Icon, Logo } from './ui'
+import { Icon, Logo } from './ui'
 
 export interface NavItem<Id extends string> {
   id: Id
@@ -9,20 +9,15 @@ export interface NavItem<Id extends string> {
   badge?: string | null
 }
 
-/** Barra lateral: secciones, estado de la sincronización y la cuenta. */
+/** Barra lateral: secciones y estado de la sincronización. La cuenta está en la barra de arriba. */
 export function Sidebar<Id extends string>({
   items,
   current,
-  onNavigate,
-  usuario,
-  accountId
+  onNavigate
 }: {
   items: NavItem<Id>[]
   current: Id
   onNavigate: (id: Id) => void
-  usuario: string
-  /** Sección que abre la cuenta al tocar el usuario. */
-  accountId: Id
 }) {
   return (
     <aside className="side">
@@ -50,23 +45,6 @@ export function Sidebar<Id extends string>({
       <div className="side-spacer" />
 
       <SyncCard />
-
-      <button
-        type="button"
-        className="nav-link side-account"
-        aria-current={current === accountId ? 'page' : undefined}
-        onClick={() => onNavigate(accountId)}
-      >
-        <Hex size={32} background="var(--side-active)" color="var(--side-text)">
-          <span style={{ fontSize: 12, fontWeight: 700 }}>{initials(usuario)}</span>
-        </Hex>
-        <span className="who">
-          <span className="name" style={{ display: 'block', color: 'var(--side-text)' }}>
-            {usuario}
-          </span>
-          <span className="side-muted">Cuenta de MIeL</span>
-        </span>
-      </button>
     </aside>
   )
 }

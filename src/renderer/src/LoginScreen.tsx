@@ -31,7 +31,7 @@ export function LoginScreen({ auth }: { auth: LoginState }) {
     <main className="login">
       <form className="login-card" onSubmit={submit} aria-labelledby="login-titulo">
         <div className="login-brand">
-          <Logo size={36} stroke="#009674" />
+          <Logo size={36} />
           Colmena
         </div>
         <h1 id="login-titulo">Ingresá con tu cuenta de MIeL</h1>

@@ -30,12 +30,17 @@ function Draw([int]$size, [string]$kind, [string]$file) {
   $c = $s / 2
   $white = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
 
-  $fill = switch ($kind) { 'pausa' { '#5E7A70' } 'frenada' { '#E53935' } default { '#009674' } }
+  $fill = switch ($kind) { 'pausa' { '#5E7A70' } 'frenada' { '#E53935' } 'app' { '#F2B01E' } default { '#009674' } }
   $g.FillPolygon((New-Object System.Drawing.SolidBrush(Color $fill)), (Hex $c $c ($s * 0.98)))
 
   switch ($kind) {
-    { $_ -in 'normal', 'app' } {
+    'normal' {
       $g.FillPolygon((New-Object System.Drawing.SolidBrush(Color '#F2B01E')), (Hex $c $c ($s * 0.5)))
+    }
+    'app' {
+      # Igual que el logo de la barra lateral: miel con el centro vacío, de la mitad del alto de la celda.
+      $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
+      $g.FillPolygon((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Transparent)), (Hex $c $c ($s * 0.49)))
     }
     'sincronizando' {
       $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, [single]($s * 0.13))
