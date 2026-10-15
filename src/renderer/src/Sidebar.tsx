@@ -5,8 +5,8 @@ export interface NavItem<Id extends string> {
   id: Id
   label: string
   icon: string
-  /** Texto de la insignia de miel, por ejemplo "2 por verificar". */
-  badge?: string | null
+  /** Insignia de miel con un número, por ejemplo 2 "por verificar". Solo se ve el número, para que entre al lado del nombre. */
+  badge?: { count: number; label: string }
 }
 
 /** Barra lateral: secciones y estado de la sincronización. La cuenta está en la barra de arriba. */
@@ -37,7 +37,14 @@ export function Sidebar<Id extends string>({
           >
             <Icon name={item.icon} fill={item.id === current} />
             <span className="label">{item.label}</span>
-            {item.badge && <span className="tag tag-honey">{item.badge}</span>}
+            {item.badge && item.badge.count > 0 && (
+              <span className="tag tag-honey">
+                <span aria-hidden="true">{item.badge.count}</span>
+                <span className="sr-only">
+                  {item.badge.count} {item.badge.label}
+                </span>
+              </span>
+            )}
           </button>
         ))}
       </nav>

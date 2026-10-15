@@ -102,7 +102,7 @@ export class ReminderStore {
     })
   }
 
-  /** Editar un recordatorio por verificar también lo confirma. */
+  /** Editar un recordatorio por verificar también lo confirma; uno vencido con una fecha nueva por delante vuelve a estar confirmado. */
   edit(id: number, changes: ReminderChanges): Promise<void> {
     return this.db.write((db) => {
       // Solo estos campos: los nombres van dentro del SQL y no pueden venir de afuera.
@@ -111,7 +111,9 @@ export class ReminderStore {
         if (value !== undefined) db.run(`UPDATE recordatorios SET ${field} = ? WHERE id = ?`, [value, id])
       }
       db.run(
-        `UPDATE recordatorios SET estado = CASE estado WHEN 'por_verificar' THEN 'confirmado' ELSE estado END, cambio_el = ? WHERE id = ?`,
+        `UPDATE recordatorios
+         SET estado = CASE WHEN estado = 'por_verificar' OR (estado = 'vencido' AND vence >= ?1) THEN 'confirmado' ELSE estado END, cambio_el = ?1
+         WHERE id = ?2`,
         [localStamp(this.now()), id]
       )
     })
@@ -121,13 +123,25 @@ export class ReminderStore {
     return this.move(id, ['por_verificar'], 'confirmado')
   }
 
+  /** Uno vencido también: es la forma de sacarlo de la lista si ya no importa. */
   discard(id: number): Promise<void> {
-    return this.move(id, ['por_verificar', 'confirmado'], 'descartado')
+    return this.move(id, ['por_verificar', 'confirmado', 'vencido'], 'descartado')
   }
 
   /** "Lo entregó otro compañero": queda entregado sin enviar nada. */
   markDelivered(id: number): Promise<void> {
     return this.move(id, ['por_verificar', 'confirmado', 'vencido'], 'entregado')
+  }
+
+  /** "Volver a activar" uno descartado: queda confirmado, o vencido si la fecha ya pasó. */
+  restore(id: number): Promise<void> {
+    return this.db.write((db) => {
+      db.run(
+        `UPDATE recordatorios SET estado = CASE WHEN vence < ?1 THEN 'vencido' ELSE 'confirmado' END, cambio_el = ?1
+         WHERE id = ?2 AND estado = 'descartado'`,
+        [localStamp(this.now()), id]
+      )
+    })
   }
 
   /** Acepta la fecha nueva de una prórroga. Si estaba vencido, vuelve a quedar confirmado. */

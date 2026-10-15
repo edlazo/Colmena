@@ -45,6 +45,11 @@ const api: AppApi = {
     }
   },
   reminders: {
+    list: () => ipcRenderer.invoke(IpcChannel.reminderList),
+    markDelivered: (id) => ipcRenderer.invoke(IpcChannel.reminderMarkDelivered, id),
+    restore: (id) => ipcRenderer.invoke(IpcChannel.reminderRestore, id),
+    edit: (id, datos) => ipcRenderer.invoke(IpcChannel.reminderEdit, id, datos),
+    create: (datos) => ipcRenderer.invoke(IpcChannel.reminderCreate, datos),
     confirm: (id) => ipcRenderer.invoke(IpcChannel.reminderConfirm, id),
     discard: (id) => ipcRenderer.invoke(IpcChannel.reminderDiscard, id),
     acceptChange: (id) => ipcRenderer.invoke(IpcChannel.reminderAcceptChange, id),

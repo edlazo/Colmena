@@ -94,7 +94,7 @@ export class PanelQuery {
          ORDER BY r.vence, r.id`,
         [now]
       )
-      .map((r) => ({ ...r, fuente: this.firstSource(r.id) }))
+      .map((r) => ({ ...r, fuente: this.source(r.id) }))
   }
 
   private proposals(): ProposedChange[] {
@@ -108,7 +108,8 @@ export class PanelQuery {
       .map((r) => ({ ...r }))
   }
 
-  private firstSource(reminderId: number): ReminderSource | null {
+  /** De dónde salió un recordatorio: la primera fuente que se le anotó, con su autor y fecha. */
+  source(reminderId: number): ReminderSource | null {
     const f = this.db.get<{ tipo: ReminderSource['tipo']; fuente_id: string; frase: string; enlace: string }>(
       'SELECT tipo, fuente_id, frase, enlace FROM recordatorio_fuentes WHERE recordatorio_id = ? ORDER BY rowid LIMIT 1',
       [reminderId]

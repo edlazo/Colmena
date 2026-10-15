@@ -291,6 +291,16 @@ describe('estados', () => {
     expect(reminders()).toMatchObject([{ estado: 'entregado' }])
   })
 
+  it('uno vencido se puede descartar', async () => {
+    const id = await store.createManual({ titulo: 'Leer el apunte', vence: '2026-10-06T10:00' })
+    now = new Date(2026, 9, 6, 12, 0)
+    await store.refresh()
+
+    await store.discard(id)
+
+    expect(reminders().map((r) => r.estado)).toEqual(['descartado'])
+  })
+
   it('confirmar o editar uno por verificar lo pasa a confirmado', async () => {
     await message('70002', 'La entrega del TP 1 es el 17/10.')
     await message('70003', 'El parcial es el 20/10.')

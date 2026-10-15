@@ -5,17 +5,19 @@ import { LoginScreen } from './LoginScreen'
 import { MateriasView } from './MateriasView'
 import { NotificationsView, useNotifications } from './NotificationsView'
 import { PanelView } from './PanelView'
+import { RemindersView, useReminders } from './RemindersView'
 import { Sidebar, type NavItem } from './Sidebar'
 import { ToastHost } from './Toasts'
 import { Topbar } from './Topbar'
 import { useAuthState } from './useAuthState'
 
-type Section = 'panel' | 'materias' | 'notificaciones' | 'cuenta'
+type Section = 'panel' | 'materias' | 'recordatorios' | 'notificaciones' | 'cuenta'
 
 export function App() {
   const auth = useAuthState()
   const [section, setSection] = useState<Section>('panel')
   const notifications = useNotifications()
+  const reminders = useReminders()
   const openNotifications = useCallback(() => setSection('notificaciones'), [])
 
   // Al tocar un aviso de Windows, la lógica pide ir a una pantalla.
@@ -24,15 +26,12 @@ export function App() {
   if (auth === null) return null
   if (auth.status !== 'signedIn' && auth.status !== 'offline') return <LoginScreen auth={auth} />
 
+  const pending = reminders.filter((r) => r.estado === 'por_verificar').length
   const sections: NavItem<Section>[] = [
     { id: 'panel', label: 'Panel', icon: 'space_dashboard' },
     { id: 'materias', label: 'Materias', icon: 'menu_book' },
-    {
-      id: 'notificaciones',
-      label: 'Notificaciones',
-      icon: 'notifications',
-      badge: notifications.unread > 0 ? `${notifications.unread} sin leer` : null
-    }
+    { id: 'recordatorios', label: 'Recordatorios', icon: 'alarm', badge: { count: pending, label: 'por verificar' } },
+    { id: 'notificaciones', label: 'Notificaciones', icon: 'notifications', badge: { count: notifications.unread, label: 'sin leer' } }
   ]
 
   return (
@@ -45,6 +44,7 @@ export function App() {
             <BrakeBanner />
             {section === 'panel' && <PanelView />}
             {section === 'materias' && <MateriasView />}
+            {section === 'recordatorios' && <RemindersView list={reminders} />}
             {section === 'notificaciones' && <NotificationsView list={notifications.list} setList={notifications.setList} />}
             {section === 'cuenta' && <AccountView auth={auth} />}
           </div>
