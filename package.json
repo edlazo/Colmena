@@ -1,6 +1,6 @@
 {
-  "name": "notificador-universitario",
-  "productName": "Notificador Universitario",
+  "name": "colmena",
+  "productName": "Colmena",
   "version": "0.1.0",
   "private": true,
   "description": "App de escritorio para MIeL: prácticas, mensajes, foros y recordatorios de entrega.",
@@ -15,7 +15,8 @@
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "instalador": "npm run build && electron-builder --win"
   },
   "dependencies": {
     "css-select": "^7.0.0",
@@ -34,11 +35,35 @@
     "@types/sql.js": "^1.4.11",
     "@vitejs/plugin-react": "^5.2.0",
     "electron": "^44.7.1",
+    "electron-builder": "26.15.3",
     "electron-vite": "^5.0.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.7",
     "vitest": "^5.0.4"
+  },
+  "build": {
+    "appId": "ar.colmena.notificador",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**",
+      "resources/**"
+    ],
+    "asar": false,
+    "electronDist": "node_modules/electron/dist",
+    "win": {
+      "target": "nsis",
+      "icon": "resources/icono.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Colmena",
+      "include": "build/installer.nsh"
+    }
   }
 }

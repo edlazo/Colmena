@@ -35,6 +35,7 @@ import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
 import { registerRemindersIpc } from './reminders-ipc'
 import { registerMateriasIpc } from './materias-ipc'
+import { copyOldUserData } from './old-user-data'
 import { registerThemeIpc } from './theme'
 import { ElectronMielSession } from './miel-session'
 import { createTray } from './tray'
@@ -61,6 +62,13 @@ function resolveBaseUrl(): { url: string; fake: boolean } {
 const miel = resolveBaseUrl()
 // Las pruebas contra el MIeL falso no comparten datos con la cuenta real.
 if (miel.fake) app.setPath('userData', `${app.getPath('userData')} (pruebas)`)
+
+// Antes de que Electron cree la carpeta de datos: si es la primera vez, se traen los de Notificador Universitario.
+try {
+  copyOldUserData(app.getPath('userData'))
+} catch (err) {
+  console.error('No se pudieron copiar los datos de Notificador Universitario', err)
+}
 
 let mainWindow: BrowserWindow | null = null
 let database: AppDatabase | null = null
@@ -350,7 +358,7 @@ if (!app.requestSingleInstanceLock()) {
     })
     .catch((err: unknown) => {
       dialog.showErrorBox(
-        'No se pudo abrir Notificador Universitario',
+        'No se pudo abrir Colmena',
         err instanceof Error ? err.message : String(err)
       )
       app.quit()
