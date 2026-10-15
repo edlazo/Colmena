@@ -23,7 +23,7 @@ El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y 
 Las apps instaladas buscan versiones nuevas en [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), un repositorio público que tiene solo los instaladores: el del código es privado y la app no podría leerlo.
 
 1. Subir `version` en `package.json` (por ejemplo de `0.2.0` a `0.2.1`). Una app solo se actualiza a una versión más alta que la suya.
-2. Con un token de GitHub que pueda escribir en `colmena-releases` en la variable `GH_TOKEN`, correr `npm run publicar`. Sube el instalador, su `.blockmap` y `latest.yml`, que es lo que leen las apps para saber cuál es la última.
+2. Con un token de GitHub que pueda escribir en `colmena-releases` en la variable `GH_TOKEN`, correr `npm run publicar`. Crea la release como borrador, sube el instalador, su `.blockmap` y `latest.yml` (lo que leen las apps para saber cuál es la última) y recién al final la publica. Si se corta a la mitad, la release queda como borrador, las apps no la ven, y alcanza con volver a correrlo.
 3. Las apps instaladas la encuentran al abrirse o en su búsqueda diaria, la bajan solas y avisan que está lista.
 
 Quien tenga una versión de antes de las actualizaciones (la 0.1.0) instala a mano la primera que las trae; de ahí en adelante se actualiza sola.

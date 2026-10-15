@@ -1,0 +1,62 @@
+// Publica una versión de Colmena en el repositorio de releases (`npm run publicar`, con GH_TOKEN).
+//
+// electron-builder sube los archivos en paralelo y, por una carrera en su caché, cada subida
+// puede intentar crear la release: la primera la crea y la segunda falla con 422 ("Published
+// releases must have a valid tag"), así que faltan archivos. Por eso este script crea antes la
+// release como borrador (las apps no la ven), deja que electron-builder suba todo ahí y recién
+// al final la publica. Así una release nunca queda publicada a medias.
+import { spawnSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+
+const API = 'https://api.github.com'
+
+/** Hace un pedido a la API de GitHub y devuelve el JSON; un estado de error corta todo. */
+async function github(fetchFn, token, method, path, body) {
+  const res = await fetchFn(`${API}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+    body: body ? JSON.stringify(body) : undefined
+  })
+  if (!res.ok) throw new Error(`GitHub respondió ${res.status} a ${method} ${path}: ${await res.text()}`)
+  return res.json()
+}
+
+/** Busca la release de la versión; si no existe, la crea como borrador. */
+export async function prepareRelease({ fetchFn = fetch, token, owner, repo, version }) {
+  const tag = `v${version}`
+  const releases = await github(fetchFn, token, 'GET', `/repos/${owner}/${repo}/releases?per_page=100`)
+  const existing = releases.find((r) => r.tag_name === tag)
+  if (existing) return existing
+  return github(fetchFn, token, 'POST', `/repos/${owner}/${repo}/releases`, { tag_name: tag, name: version, draft: true })
+}
+
+/** Publica el borrador, con los archivos ya subidos. Una que ya estaba publicada queda igual. */
+export async function publishRelease({ fetchFn = fetch, token, owner, repo, release }) {
+  if (!release.draft) return release
+  return github(fetchFn, token, 'PATCH', `/repos/${owner}/${repo}/releases/${release.id}`, { draft: false })
+}
+
+async function main() {
+  const token = process.env.GH_TOKEN
+  if (!token) throw new Error('Falta GH_TOKEN: un token de GitHub que pueda escribir en el repositorio de releases.')
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const { owner, repo } = pkg.build.publish
+  const options = { token, owner, repo, version: pkg.version }
+
+  const release = await prepareRelease(options)
+  console.log(`Release ${release.tag_name} lista para subir (${release.draft ? 'borrador' : 'ya publicada'}).`)
+
+  const built = spawnSync('npx', ['electron-builder', '--win', '--publish', 'always'], { stdio: 'inherit', shell: true })
+  if (built.status !== 0) throw new Error('electron-builder falló: la release queda como borrador y se puede volver a correr.')
+
+  const published = await publishRelease({ ...options, release })
+  console.log(`Publicada: ${published.html_url}`)
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : err)
+    process.exit(1)
+  })
+}
