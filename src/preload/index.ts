@@ -4,6 +4,7 @@ import type { AuthState } from '../shared/auth'
 import type { BrakeState } from '../shared/brake'
 import type { AppSection, Toast } from '../shared/notifications'
 import type { SyncState } from '../shared/sync'
+import type { UpdateState } from '../shared/updates'
 
 const api: AppApi = {
   auth: {
@@ -67,6 +68,16 @@ const api: AppApi = {
   },
   theme: {
     set: (theme) => ipcRenderer.invoke(IpcChannel.themeSet, theme)
+  },
+  updates: {
+    getState: () => ipcRenderer.invoke(IpcChannel.updatesGetState),
+    check: () => ipcRenderer.invoke(IpcChannel.updatesCheck),
+    install: () => ipcRenderer.invoke(IpcChannel.updatesInstall),
+    onChange: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: UpdateState): void => listener(state)
+      ipcRenderer.on(IpcChannel.updatesChanged, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.updatesChanged, handler)
+    }
   },
   miel: {
     open: (path) => ipcRenderer.invoke(IpcChannel.mielOpen, path)

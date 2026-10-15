@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, nativeTheme, Notification, powerMonitor, shell, type Tray } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { join } from 'node:path'
 import { AuthService } from '../core/auth/auth-service'
 import { Brake } from '../core/brake/brake'
@@ -37,6 +38,8 @@ import { registerRemindersIpc } from './reminders-ipc'
 import { registerMateriasIpc } from './materias-ipc'
 import { copyOldUserData } from './old-user-data'
 import { registerThemeIpc } from './theme'
+import { UpdateService } from './updates'
+import { registerUpdatesIpc } from './updates-ipc'
 import { ElectronMielSession } from './miel-session'
 import { createTray } from './tray'
 
@@ -340,6 +343,15 @@ if (!app.requestSingleInstanceLock()) {
       registerMateriasIpc(materias, ipc)
       registerNotificationsIpc(notifications, notifier, ipc)
       registerThemeIpc(join(userData, 'tema.txt'), ipc)
+      // Solo la app instalada se actualiza: en desarrollo no hay versiones publicadas que buscar.
+      const updates = new UpdateService({
+        updater: app.isPackaged ? autoUpdater : null,
+        current: app.getVersion(),
+        onReady: (version) =>
+          notify(`Colmena ${version} está lista`, 'Tocá "Actualizar" para instalarla, o se instala sola la próxima vez que salgas.')
+      })
+      registerUpdatesIpc(updates, ipc)
+      updates.start()
       createWindow()
       tray = createTray({ brake, sync: loop, showWindow })
       // Arranca sola con Windows, oculta. Solo la app instalada: en desarrollo se registraría el

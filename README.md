@@ -14,8 +14,19 @@ App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://c
 | `npm test` | Tests de la lógica |
 | `npm run build` | Chequeo de tipos y build de producción en `out/` |
 | `npm run instalador` | Arma el instalador de Windows en `dist/` (`Colmena Setup <versión>.exe`). La primera vez necesita internet: baja de GitHub NSIS y las herramientas para el ícono del .exe |
+| `npm run publicar` | Arma el instalador y lo publica como release en `edlazo/colmena-releases`, de donde lo bajan las apps instaladas (ver abajo) |
 
 El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y guarda sus datos en una carpeta aparte (`… (pruebas)`), sin mezclarse con la cuenta real.
+
+## Publicar una versión
+
+Las apps instaladas buscan versiones nuevas en [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), un repositorio público que tiene solo los instaladores: el del código es privado y la app no podría leerlo.
+
+1. Subir `version` en `package.json` (por ejemplo de `0.2.0` a `0.2.1`). Una app solo se actualiza a una versión más alta que la suya.
+2. Con un token de GitHub que pueda escribir en `colmena-releases` en la variable `GH_TOKEN`, correr `npm run publicar`. Sube el instalador, su `.blockmap` y `latest.yml`, que es lo que leen las apps para saber cuál es la última.
+3. Las apps instaladas la encuentran al abrirse o en su búsqueda diaria, la bajan solas y avisan que está lista.
+
+Quien tenga una versión de antes de las actualizaciones (la 0.1.0) instala a mano la primera que las trae; de ahí en adelante se actualiza sola.
 
 ## Estructura
 
@@ -42,9 +53,9 @@ Falta darla por buena: según la especificación, dos semanas de uso comparando 
 
 Las versiones nuevas llegan solas a cada PC con la app instalada: nadie vuelve a instalar a mano.
 
-- [ ] Instalador de Windows (`npm run instalador`)
+- [x] Instalador de Windows (`npm run instalador`)
 - [ ] Publicar cada versión como release de GitHub, en un repositorio aparte (el del código es privado y la app no puede leerlo)
-- [ ] Búsqueda automática al abrir la app y una vez por día, con la descarga en segundo plano
+- [x] Búsqueda automática al abrir la app y una vez por día, con la descarga en segundo plano
 - [ ] Botón "Actualizar" en la barra de arriba y aviso de Windows cuando hay una versión lista; si nadie lo toca, se instala al salir de la app
 - [ ] En Cuenta, la versión instalada y "Buscar actualizaciones"
 - [ ] Que actualizar conserve los datos, la sesión y los recordatorios, y nunca pase durante una entrega
