@@ -157,7 +157,7 @@ export class PanelQuery {
     for (const p of this.db.all<{ id: string; tema_id: string; comision_id: string; titulo: string; autor: string; rol: string; materia: string; visto_el: string }>(
       `SELECT p.id, p.tema_id, t.comision_id, t.titulo, p.autor, p.rol, c.nombre AS materia, p.visto_el
        FROM foro_publicaciones p JOIN foro_temas t ON t.id = p.tema_id JOIN comisiones c ON c.id = t.comision_id
-       WHERE p.visto_el >= ?`,
+       WHERE p.previo = 0 AND p.visto_el >= ?`,
       [since]
     )) {
       items.push({
@@ -200,7 +200,7 @@ export class PanelQuery {
     const result: WhileClosed = {
       desde: closedAt,
       mensajes: count('SELECT COUNT(*) AS n FROM mensajes WHERE previo = 0 AND visto_el > ?'),
-      publicaciones: count('SELECT COUNT(*) AS n FROM foro_publicaciones WHERE visto_el > ?'),
+      publicaciones: count('SELECT COUNT(*) AS n FROM foro_publicaciones WHERE previo = 0 AND visto_el > ?'),
       practicas: count(`SELECT COUNT(*) AS n FROM practicas WHERE id <> '0' AND previo = 0 AND visto_el > ?`),
       correcciones: count(`SELECT COUNT(*) AS n FROM practicas WHERE correccion IS NOT NULL AND cambio_el > visto_el AND cambio_el > ?`)
     }
