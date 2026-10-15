@@ -38,9 +38,9 @@ function Draw([int]$size, [string]$kind, [string]$file) {
       $g.FillPolygon((New-Object System.Drawing.SolidBrush(Color '#F2B01E')), (Hex $c $c ($s * 0.5)))
     }
     'app' {
-      # Igual que el logo de la barra lateral: miel con el centro vacío.
+      # Igual que el logo de la barra lateral: miel con el centro vacío, de la mitad del alto de la celda.
       $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
-      $g.FillPolygon((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Transparent)), (Hex $c $c ($s * 0.45)))
+      $g.FillPolygon((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Transparent)), (Hex $c $c ($s * 0.49)))
     }
     'sincronizando' {
       $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, [single]($s * 0.13))

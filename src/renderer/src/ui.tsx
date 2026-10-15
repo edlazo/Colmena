@@ -41,7 +41,12 @@ export function Hex({
 export function Logo({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={Math.round(size * 1.125)} viewBox="0 0 32 36" aria-hidden="true">
-      <path d="M16 1.5 30.5 9.8v16.4L16 34.5 1.5 26.2V9.8ZM16 11 9.1 15v8l6.9 4 6.9-4v-8Z" fill="#F2B01E" fillRule="evenodd" />
+      {/* Dos hexágonos regulares con el mismo centro (16, 18): el hueco mide la mitad de la celda. */}
+      <path
+        d="M16 1 30.72 9.5v17L16 35 1.28 26.5v-17ZM16 9.5 8.64 13.75v8.5L16 26.5l7.36-4.25v-8.5Z"
+        fill="#F2B01E"
+        fillRule="evenodd"
+      />
     </svg>
   )
 }
