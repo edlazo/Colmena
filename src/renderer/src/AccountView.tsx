@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react'
 import type { AuthState } from '../../shared/auth'
+import type { MateriaResumen } from '../../shared/materias'
 import { Icon } from './ui'
 
 type SessionState = Extract<AuthState, { status: 'signedIn' | 'offline' }>
 
-/** La cuenta de MIeL: con qué usuario está conectada la app, y cerrar sesión. */
+/** La cuenta de MIeL: con qué usuario está conectada la app, cerrar sesión y qué materias sigue. */
 export function AccountView({ auth }: { auth: SessionState }) {
   const online = auth.status === 'signedIn'
 
@@ -45,6 +47,54 @@ export function AccountView({ auth }: { auth: SessionState }) {
           Cerrar sesión borra de esta PC el usuario, la contraseña, la sesión guardada y los datos de la cuenta.
         </p>
       </section>
+
+      <FollowedMaterias />
     </>
+  )
+}
+
+/** El interruptor para seguir cada materia. Las que no se siguen no se leen en MIeL. */
+function FollowedMaterias() {
+  const [list, setList] = useState<MateriaResumen[]>([])
+  const [busy, setBusy] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    const load = () => void window.app.materias.list().then((l) => active && setList(l))
+    const unsubscribe = window.app.materias.onChange(load)
+    load()
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
+
+  const toggle = async (m: MateriaResumen) => {
+    setBusy(m.id)
+    try {
+      setList(await window.app.materias.follow(m.id, !m.seguida))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  if (list.length === 0) return null
+  return (
+    <section className="panel account-card" aria-labelledby="seguidas">
+      <h2 id="seguidas" className="section-title">
+        Materias que sigue la app
+      </h2>
+      <ul className="follow-list">
+        {list.map((m) => (
+          <li key={m.id}>
+            <button type="button" role="switch" aria-checked={m.seguida} className="switch" disabled={busy === m.id} onClick={() => void toggle(m)}>
+              <span className="switch-track" aria-hidden="true" />
+              {m.nombre}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="hint">Las que no sigue no se leen en MIeL ni avisan. Lo que ya estaba guardado se sigue viendo.</p>
+    </section>
   )
 }
