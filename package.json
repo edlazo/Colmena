@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "instalador": "npm run build && electron-builder --win",
-    "publicar": "npm run build && electron-builder --win --publish always"
+    "publicar": "npm run build && node scripts/publicar.mjs"
   },
   "dependencies": {
     "css-select": "^7.0.0",
