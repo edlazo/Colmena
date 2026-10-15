@@ -11,7 +11,7 @@ const HEX_COLORS: Record<SyncTone, { background: string; color: string }> = {
   error: { background: 'var(--honey)', color: 'var(--on-honey)' }
 }
 
-/** Estado de la sincronización en la barra lateral. "Actualizar ahora" y "Detener todo" están en la barra de arriba. */
+/** Estado de la sincronización en la barra lateral. "Detener todo" está en el menú del ícono junto al reloj. */
 export function SyncCard() {
   const view = syncView(useSyncState(), useBrakeState())
   if (view === null) return null

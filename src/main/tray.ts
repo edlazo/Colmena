@@ -27,7 +27,6 @@ export function createTray({ brake, sync, showWindow }: TrayOptions): Tray {
       Menu.buildFromTemplate([
         { label: view.status, enabled: false },
         { label: 'Abrir Colmena', click: showWindow },
-        { label: 'Actualizar ahora', enabled: view.canSyncNow, click: () => void sync.syncNow() },
         { type: 'separator' },
         view.brakeAction === 'resume'
           ? { label: 'Reanudar', click: () => void brake.resume() }

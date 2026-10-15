@@ -15,15 +15,13 @@ describe('trayView', () => {
     expect(trayView(waiting(at(15, 14)), { status: 'running' }, at(15, 2))).toEqual({
       icon: 'bandeja',
       status: 'Colmena: próxima vuelta 15:14',
-      canSyncNow: true,
       brakeAction: 'stop'
     })
   })
 
   it('sincronizando', () => {
     expect(trayView({ status: 'running', manual: false, lastAt: null }, { status: 'running' }, at(15))).toMatchObject({
-      icon: 'bandeja-sincronizando',
-      canSyncNow: false
+      icon: 'bandeja-sincronizando'
     })
   })
 
@@ -36,7 +34,7 @@ describe('trayView', () => {
 
   it('con el freno activado: detenida con el motivo, y el menú ofrece Reanudar', () => {
     const view = trayView(waiting(at(15, 14)), { status: 'stopped', motivo: 'MIeL respondió 503.', since: at(15).toISOString(), until: null }, at(15, 5))
-    expect(view).toEqual({ icon: 'bandeja-frenada', status: 'Detenida: MIeL respondió 503.', canSyncNow: false, brakeAction: 'resume' })
+    expect(view).toEqual({ icon: 'bandeja-frenada', status: 'Detenida: MIeL respondió 503.', brakeAction: 'resume' })
   })
 
   it('en la pausa por errores se puede detener todo', () => {
@@ -48,11 +46,10 @@ describe('trayView', () => {
     expect(trayView(waiting(at(15, 14), 'MIeL no respondió'), { status: 'running' }, at(15))).toMatchObject({ icon: 'bandeja-error' })
   })
 
-  it('sin sesión, el ícono normal y sin actualizar', () => {
+  it('sin sesión, el ícono normal', () => {
     expect(trayView({ status: 'stopped' }, { status: 'running' }, at(15))).toEqual({
       icon: 'bandeja',
       status: 'Colmena: sin sesión iniciada',
-      canSyncNow: false,
       brakeAction: 'stop'
     })
   })

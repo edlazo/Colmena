@@ -23,8 +23,11 @@ export interface SyncView {
   next: string
   /** Error de la última vuelta, para mostrar debajo. */
   error: string | null
+  /**
+   * "Sincronizar ahora" solo existe en la copia de desarrollo contra el MIeL real, que sincroniza
+   * con el botón. En la app instalada la sincronización es automática y no hay botón.
+   */
   canSyncNow: boolean
-  canStop: boolean
 }
 
 /** Hora sola si es hoy; con el día si es otro. */
@@ -36,9 +39,9 @@ export function when(iso: string, now: Date = new Date()): string {
 export function syncView(sync: SyncState | null, brake: BrakeState | null, now: Date = new Date()): SyncView | null {
   if (sync === null || sync.status === 'stopped') return null
 
-  const { braked, canStop, reason } = brakeView(brake)
+  const { braked, reason } = brakeView(brake)
   const last = sync.lastAt ? when(sync.lastAt, now) : 'todavía no hubo'
-  const base = { last, canStop, error: null }
+  const base = { last, error: null, canSyncNow: false }
 
   if (braked) {
     const cooling = brake?.status === 'cooling'
@@ -48,13 +51,12 @@ export function syncView(sync: SyncState | null, brake: BrakeState | null, now: 
       icon: cooling ? 'hourglass_top' : 'pause_circle',
       title: cooling ? 'En pausa por errores' : 'Sincronización detenida',
       detail: reason,
-      next: 'frenada',
-      canSyncNow: false
+      next: 'frenada'
     }
   }
 
   if (sync.status === 'running') {
-    return { ...base, tone: 'running', icon: 'sync', title: 'Sincronizando…', detail: null, next: 'ahora', canSyncNow: false }
+    return { ...base, tone: 'running', icon: 'sync', title: 'Sincronizando…', detail: null, next: 'ahora' }
   }
 
   const error = sync.lastError
@@ -66,7 +68,7 @@ export function syncView(sync: SyncState | null, brake: BrakeState | null, now: 
       icon: error ? 'priority_high' : 'touch_app',
       title: 'Solo con el botón',
       detail: 'La sincronización automática está apagada en esta copia de desarrollo.',
-      next: 'cuando toques Actualizar',
+      next: 'cuando toques Sincronizar ahora',
       canSyncNow: true
     }
   }
@@ -80,8 +82,7 @@ export function syncView(sync: SyncState | null, brake: BrakeState | null, now: 
       icon: 'bedtime',
       title: 'En pausa por horario',
       detail: `Vuelve a las ${TIME.format(new Date(sync.nextAt))}`,
-      next: when(sync.nextAt, now),
-      canSyncNow: true
+      next: when(sync.nextAt, now)
     }
   }
 
@@ -92,7 +93,6 @@ export function syncView(sync: SyncState | null, brake: BrakeState | null, now: 
     icon: error ? 'priority_high' : 'sync',
     title: error ? 'La última vuelta falló' : 'Sincronización activa',
     detail: null,
-    next: TIME.format(new Date(sync.nextAt)),
-    canSyncNow: true
+    next: TIME.format(new Date(sync.nextAt))
   }
 }
