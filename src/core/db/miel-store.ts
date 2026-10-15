@@ -114,21 +114,27 @@ export class MielStore implements SyncStore {
         )
         if (!saved) {
           db.run(
-            `INSERT INTO foro_temas (id, comision_id, titulo, descripcion, publico, abierto, mensajes, ultimo_mensaje, sin_leer, previo, visto_el, cambio_el, leido_mensajes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO foro_temas (id, comision_id, titulo, descripcion, publico, abierto, mensajes, ultimo_mensaje, sin_leer, previo, visto_el, cambio_el, leido_mensajes, leido_hasta)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             // Los temas de la primera lectura cuentan como ya leídos: no se abren.
-            [t.id, comisionId, t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(first), this.stamp(), this.stamp(), first ? t.mensajes : null]
+            [t.id, comisionId, t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(first), this.stamp(), this.stamp(),
+             first ? t.mensajes : null, first ? t.ultimoMensaje : null]
           )
           if (!first) news++
           continue
         }
 
-        const changed = saved.mensajes !== t.mensajes || saved.ultimo_mensaje !== t.ultimoMensaje
+        // Un tema ya guardado en una primera lectura es de una materia que se volvió a seguir: lo
+        // que publicaron mientras no se seguía es lo previo, no se abre ni cuenta como novedad.
+        const changed = !first && (saved.mensajes !== t.mensajes || saved.ultimo_mensaje !== t.ultimoMensaje)
         db.run(
           `UPDATE foro_temas SET titulo = ?, descripcion = ?, publico = ?, abierto = ?, mensajes = ?, ultimo_mensaje = ?, sin_leer = ?,
-             cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END
+             cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END,
+             leido_mensajes = CASE WHEN ? THEN ? ELSE leido_mensajes END,
+             leido_hasta = CASE WHEN ? THEN ? ELSE leido_hasta END
            WHERE id = ?`,
-          [t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(changed), this.stamp(), t.id]
+          [t.titulo, t.descripcion, flag(t.publico), flag(t.abierto), t.mensajes, t.ultimoMensaje, t.sinLeer, flag(changed), this.stamp(),
+           flag(first), t.mensajes, flag(first), t.ultimoMensaje, t.id]
         )
         if (changed) news++
       }
@@ -159,7 +165,10 @@ export class MielStore implements SyncStore {
           continue
         }
 
-        const changed = PRACTICA_STATE.some((field) => saved[field] !== p[field])
+        // Igual que con los temas: después de volver a seguir la materia, lo que cambió es lo previo.
+        // El detalle se abre igual (no marca nada como leído): el historial tiene que quedar al día
+        // para saber si ya se volvió a entregar.
+        const changed = !first && PRACTICA_STATE.some((field) => saved[field] !== p[field])
         db.run(
           `UPDATE practicas SET nombre = ?, unidad = ?, tipo = ?, vencimiento = ?, entrega = ?, correccion = ?, estado = ?, nota = ?,
              cambio_el = CASE WHEN ? THEN ? ELSE cambio_el END
@@ -293,19 +302,21 @@ export class MielStore implements SyncStore {
   /** Guarda las publicaciones de docentes de un tema abierto. Las de alumnos no se guardan. */
   saveTopicPosts(comisionId: string, temaId: string, publicaciones: PublicacionForo[]): Promise<number> {
     return this.db.write((db) => {
-      const tema = db.get<{ sin_leer: number }>('SELECT sin_leer FROM foro_temas WHERE id = ?', [temaId])
+      const tema = db.get<{ sin_leer: number; leido_hasta: string | null }>('SELECT sin_leer, leido_hasta FROM foro_temas WHERE id = ?', [temaId])
       if (!tema) return 0
       let news = 0
       for (const p of publicaciones) {
         if (!isTeacher(p.rol) || db.get('SELECT 1 FROM foro_publicaciones WHERE id = ?', [p.id])) continue
+        // Lo que ya estaba cuando la app dio el tema por leído es lo previo: se guarda, pero no es novedad.
+        const previo = tema.leido_hasta !== null && p.fecha <= tema.leido_hasta
         db.run(
-          `INSERT INTO foro_publicaciones (id, tema_id, hilo_id, autor, rol, fecha, texto, visto_el)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [p.id, temaId, p.hiloId, p.autor, p.rol, p.fecha, p.texto, this.stamp()]
+          `INSERT INTO foro_publicaciones (id, tema_id, hilo_id, autor, rol, fecha, texto, visto_el, previo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [p.id, temaId, p.hiloId, p.autor, p.rol, p.fecha, p.texto, this.stamp(), flag(previo)]
         )
-        news++
+        if (!previo) news++
       }
-      db.run('UPDATE foro_temas SET leido_mensajes = mensajes, sin_leer = 0 WHERE id = ?', [temaId])
+      db.run('UPDATE foro_temas SET leido_mensajes = mensajes, leido_hasta = ultimo_mensaje, sin_leer = 0 WHERE id = ?', [temaId])
       // Lo que tenía sin leer ese tema deja de figurar en el contador de la página principal.
       db.run('UPDATE comisiones SET foro_sin_leer = MAX(foro_sin_leer - ?, 0) WHERE id = ?', [tema.sin_leer, comisionId])
       return news

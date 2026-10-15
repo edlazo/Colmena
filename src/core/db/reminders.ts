@@ -1,3 +1,4 @@
+import { localStamp } from '../local-time'
 import { isTeacher } from '../miel/pages'
 import { findDeadlines, mentionsDeadline, type FoundDeadline } from '../reminders/dates'
 import type { AppDatabase, Writer } from './database'
@@ -312,12 +313,6 @@ function addSource(db: Writer, reminderId: number, c: Candidate): void {
 
 function deadline(day: string, time: string, frase: string): FoundDeadline {
   return { vence: `${day}T${time || '23:59'}`, frase, plazo: true, prorroga: false, anterior: null }
-}
-
-/** `aaaa-mm-ddThh:mm` en hora local, el mismo formato que `vence`. */
-function localStamp(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 function shiftDay(day: string, days: number): string {

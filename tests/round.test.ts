@@ -5,6 +5,8 @@ import { AppDatabase, type BlobStorage } from '../src/core/db/database'
 import { BrakeError } from '../src/core/brake/brake'
 import { DatabaseAccountData } from '../src/core/db/account-data'
 import { MielStore } from '../src/core/db/miel-store'
+import { MateriasService } from '../src/core/materias/materias-service'
+import { NotificationPlanner } from '../src/core/notifications/planner'
 import {
   NotLoggedInError,
   UnexpectedPageError,
@@ -628,6 +630,77 @@ describe('detalle de las prácticas', () => {
     await round()
 
     expect(pages.opened).toEqual(['principal', 'practica 1001/90001'])
+  })
+})
+
+describe('volver a seguir una materia', () => {
+  const docente = (id: string, fecha: string): PublicacionForo => ({
+    id,
+    hiloId: id,
+    autor: 'Docente, Ana',
+    rol: 'Tutor/a',
+    fecha,
+    texto: `Publicación ${id}`
+  })
+  /** Lo que el Notifier avisaría desde `since`: lo que de verdad le llega a la persona. */
+  const avisos = (since: Date) => new NotificationPlanner(db, () => now).news(since.toISOString()).map((n) => n.clave)
+
+  it('las publicaciones de mientras no se seguía no se avisan, ni cuando llega una nueva al mismo tema', async () => {
+    const materias = new MateriasService(db, () => now)
+    await afterFirstRound()
+    await materias.follow('1001', false)
+
+    // Mientras no se sigue, el tema suma dos publicaciones.
+    pages.comisiones[0] = comision('1001', '2001', 0, 2)
+    pages.topics['1001'] = [{ ...tema('80001', 5, '2026-10-12T09:30:00'), sinLeer: 2 }]
+    await materias.follow('1001', true)
+    const since = now
+    now = new Date(now.getTime() + 20 * 60_000)
+    await round()
+
+    // Llega una publicación nueva: se abre el tema y MIeL muestra las tres.
+    pages.comisiones[0] = comision('1001', '2001', 0, 3)
+    pages.topics['1001'] = [{ ...tema('80001', 6, '2026-10-14T18:00:00'), sinLeer: 1 }]
+    pages.posts['80001'] = [docente('81', '2026-10-11T10:00:00'), docente('82', '2026-10-12T09:30:00'), docente('83', '2026-10-14T18:00:00')]
+    now = new Date(now.getTime() + 20 * 60_000)
+    await round()
+
+    expect(avisos(since)).toEqual(['foro:83'])
+    // Las viejas igual quedan guardadas, para verlas en la materia.
+    expect(db.all('SELECT id FROM foro_publicaciones ORDER BY id')).toEqual([{ id: '81' }, { id: '82' }, { id: '83' }])
+  })
+
+  it('un tema de la primera lectura tampoco avisa sus publicaciones viejas cuando llega una nueva', async () => {
+    await afterFirstRound()
+    const since = now
+    pages.comisiones[0] = comision('1001', '2001', 0, 1)
+    pages.topics['1001'] = [{ ...tema('80001', 4, '2026-10-14T18:00:00'), sinLeer: 1 }]
+    pages.posts['80001'] = [docente('81', '2026-10-01T10:00:00'), docente('83', '2026-10-14T18:00:00')]
+
+    await round()
+
+    expect(avisos(since)).toEqual(['foro:83'])
+  })
+
+  it('una corrección de mientras no se seguía no se avisa, pero el detalle se abre para tener el historial al día', async () => {
+    const materias = new MateriasService(db, () => now)
+    await afterFirstRound()
+    await materias.follow('1001', false)
+
+    pages.practicasOf['1001'] = [{ ...practica('90001', 'A CORREGIR'), entrega: '2026-10-03T21:05:40', correccion: '2026-10-06T18:30:00' }]
+    pages.historiales['1001/90001'] = [
+      { tipo: 'correccion', fecha: '2026-10-06T18:30:00', estado: 'A CORREGIR', nota: null, observaciones: 'Falta el ejercicio 3.', corrector: 'Docente, Ana' },
+      { tipo: 'entrega', fecha: '2026-10-03T21:05:40', numero: 1, archivo: 'tp.pdf', grupo: null, mensaje: null }
+    ]
+    await materias.follow('1001', true)
+    const since = now
+    now = new Date(now.getTime() + 4 * HOUR)
+    pages.opened = []
+    await round()
+
+    expect(pages.opened).toContain('practica 1001/90001')
+    expect(db.all('SELECT tipo FROM practica_historial ORDER BY fecha')).toEqual([{ tipo: 'entrega' }, { tipo: 'correccion' }])
+    expect(avisos(since)).toEqual([])
   })
 })
 

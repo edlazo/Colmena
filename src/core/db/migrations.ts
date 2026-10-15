@@ -194,5 +194,12 @@ export const MIGRATIONS: readonly string[] = [
      visto_el TEXT NOT NULL,
      PRIMARY KEY (comision_id, practica_id, tipo, fecha),
      FOREIGN KEY (comision_id, practica_id) REFERENCES practicas (comision_id, id) ON DELETE CASCADE
-   ) STRICT;`
+   ) STRICT;`,
+
+  // 8: \`leido_hasta\` es la fecha del último mensaje de un tema la última vez que la app lo dio
+  // por leído. Al abrirlo, las publicaciones hasta esa fecha son lo previo: se guardan para
+  // verlas en la materia, pero no son novedad.
+  `ALTER TABLE foro_temas ADD COLUMN leido_hasta TEXT;
+   UPDATE foro_temas SET leido_hasta = ultimo_mensaje WHERE leido_mensajes = mensajes;
+   ALTER TABLE foro_publicaciones ADD COLUMN previo INTEGER NOT NULL DEFAULT 0;`
 ]

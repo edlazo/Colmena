@@ -1,5 +1,6 @@
 import type { AuthState } from './auth'
 import type { BrakeState } from './brake'
+import type { MateriaDetalle, MateriaResumen } from './materias'
 import type { AppNotification, AppSection, Toast } from './notifications'
 import type { PanelData } from './panel'
 import type { SyncState } from './sync'
@@ -41,6 +42,15 @@ export interface AppApi {
     acceptChange(id: number): Promise<PanelData>
     rejectChange(id: number): Promise<PanelData>
   }
+  materias: {
+    list(): Promise<MateriaResumen[]>
+    /** Todo lo que la app guardó de una materia; `null` si ya no está en MIeL. */
+    get(id: string): Promise<MateriaDetalle | null>
+    /** Sigue o deja de seguir una materia. Devuelve la lista nueva. */
+    follow(id: string, seguida: boolean): Promise<MateriaResumen[]>
+    /** Avisa que cambiaron los datos (terminó una vuelta): hay que volver a pedirlos. */
+    onChange(listener: () => void): () => void
+  }
   miel: {
     /** Abre en el navegador una ruta de MIeL, por ejemplo la de un mensaje. */
     open(path: string): Promise<void>
@@ -79,6 +89,10 @@ export const IpcChannel = {
   reminderDiscard: 'reminder:discard',
   reminderAcceptChange: 'reminder:acceptChange',
   reminderRejectChange: 'reminder:rejectChange',
+  materiasList: 'materias:list',
+  materiasGet: 'materias:get',
+  materiasFollow: 'materias:follow',
+  materiasChanged: 'materias:changed',
   mielOpen: 'miel:open',
   notificationsList: 'notifications:list',
   notificationsUnread: 'notifications:unread',

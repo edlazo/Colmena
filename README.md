@@ -29,8 +29,8 @@ El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y 
 
 - [x] Inicio de sesión
 - [x] Base de datos encriptada
-- [x] Sincronización con horarios, con el texto de los mensajes y las publicaciones de docentes en los foros
+- [x] Sincronización con horarios, con el texto de los mensajes, las publicaciones de docentes en los foros y el historial de cada práctica
 - [x] Freno de emergencia
-- [ ] Panel y materias
+- [ ] Panel y materias (el panel está; de materias, la lógica, y la pantalla espera el diseño)
 - [x] Recordatorios (la lógica; la pantalla espera el diseño)
-- [ ] Notificaciones
+- [x] Notificaciones

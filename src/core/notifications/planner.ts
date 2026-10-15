@@ -1,4 +1,5 @@
 import type { AppDatabase } from '../db/database'
+import { localStamp } from '../local-time'
 import { isTeacher } from '../miel/pages'
 import type { NotificationDraft } from './store'
 
@@ -152,7 +153,7 @@ export class NotificationPlanner {
       .all<{ id: string; tema_id: string; comision_id: string; titulo: string; autor: string; materia: string }>(
         `SELECT p.id, p.tema_id, t.comision_id, t.titulo, p.autor, c.nombre AS materia
          FROM foro_publicaciones p JOIN foro_temas t ON t.id = p.tema_id JOIN comisiones c ON c.id = t.comision_id
-         WHERE p.visto_el >= ?`,
+         WHERE p.previo = 0 AND p.visto_el >= ?`,
         [since]
       )
       .map((p) => ({
@@ -216,8 +217,4 @@ function parseLocal(stamp: string): Date {
   const [y, mo, d] = day!.split('-').map(Number)
   const [h, mi] = time.split(':').map(Number)
   return new Date(y!, mo! - 1, d!, h ?? 0, mi ?? 0)
-}
-
-function localStamp(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${clock(date)}`
 }
