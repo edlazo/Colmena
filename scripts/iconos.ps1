@@ -28,43 +28,26 @@ function Draw([int]$size, [string]$kind, [string]$file) {
   $g.Clear([System.Drawing.Color]::Transparent)
   $s = [single]$size
   $c = $s / 2
-  $white = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
-
-  $fill = switch ($kind) { 'pausa' { '#5E7A70' } 'frenada' { '#E53935' } 'app' { '#F2B01E' } default { '#009674' } }
-  $g.FillPolygon((New-Object System.Drawing.SolidBrush(Color $fill)), (Hex $c $c ($s * 0.98)))
+  # Todas las variantes son el logo: una celda de miel con el centro vacío, de la mitad del alto.
+  # El color del anillo y lo que hay adentro dicen el estado.
+  $ring = switch ($kind) { 'pausa' { '#5E7A70' } 'frenada' { '#E53935' } default { '#F2B01E' } }
+  $g.FillPolygon((New-Object System.Drawing.SolidBrush(Color $ring)), (Hex $c $c ($s * 0.98)))
+  $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
+  $g.FillPolygon((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Transparent)), (Hex $c $c ($s * 0.49)))
+  $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceOver
 
   switch ($kind) {
-    'normal' {
-      $g.FillPolygon((New-Object System.Drawing.SolidBrush(Color '#F2B01E')), (Hex $c $c ($s * 0.5)))
-    }
-    'app' {
-      # Igual que el logo de la barra lateral: miel con el centro vacío, de la mitad del alto de la celda.
-      $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
-      $g.FillPolygon((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Transparent)), (Hex $c $c ($s * 0.49)))
-    }
     'sincronizando' {
-      $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, [single]($s * 0.13))
-      $r = $s * 0.22
-      $g.DrawArc($pen, ($c - $r), ($c - $r), (2 * $r), (2 * $r), 200, 120)
-      $g.DrawArc($pen, ($c - $r), ($c - $r), (2 * $r), (2 * $r), 20, 120)
-    }
-    'pausa' {
-      $r = $s * 0.24
-      $g.FillEllipse($white, ($c - $r), ($c - $r), (2 * $r), (2 * $r))
-      $g.FillEllipse((New-Object System.Drawing.SolidBrush(Color $fill)), ($c - $r + $s * 0.13), ($c - $r - $s * 0.06), (2 * $r), (2 * $r))
-    }
-    'frenada' {
-      $bw = $s * 0.12; $bh = $s * 0.36
-      $g.FillRectangle($white, ($c - $bw * 1.6), ($c - $bh / 2), $bw, $bh)
-      $g.FillRectangle($white, ($c + $bw * 0.6), ($c - $bh / 2), $bw, $bh)
+      # El centro se llena de verde mientras lee MIeL.
+      $g.FillPolygon((New-Object System.Drawing.SolidBrush(Color '#009674')), (Hex $c $c ($s * 0.49)))
     }
     'error' {
       $r = $s * 0.27
       $bx = $s - 2 * $r - $s * 0.01; $by = $s - 2 * $r - $s * 0.01
-      $g.FillEllipse((New-Object System.Drawing.SolidBrush(Color '#F2B01E')), $bx, $by, (2 * $r), (2 * $r))
-      $dark = New-Object System.Drawing.SolidBrush(Color '#2B1D00')
-      $g.FillRectangle($dark, ($bx + $r - $s * 0.035), ($by + $r * 0.45), ($s * 0.07), ($r * 0.8))
-      $g.FillEllipse($dark, ($bx + $r - $s * 0.045), ($by + $r * 1.38), ($s * 0.09), ($s * 0.09))
+      $g.FillEllipse((New-Object System.Drawing.SolidBrush(Color '#E53935')), $bx, $by, (2 * $r), (2 * $r))
+      $white = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+      $g.FillRectangle($white, ($bx + $r - $s * 0.035), ($by + $r * 0.45), ($s * 0.07), ($r * 0.8))
+      $g.FillEllipse($white, ($bx + $r - $s * 0.045), ($by + $r * 1.38), ($s * 0.09), ($s * 0.09))
     }
   }
 
