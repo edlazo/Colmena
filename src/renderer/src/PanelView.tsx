@@ -3,15 +3,9 @@ import type { NewsItem, PanelData, PendingReminder, ProposedChange, UpcomingDeli
 import { useToast } from './Toasts'
 import { Hex, Icon } from './ui'
 import { useNow, usePanel } from './usePanel'
+import { URGENCY_TONE } from './view/materias'
 import { highlightDates, nextDelivery, panelSummary, sourceLabel, whileClosedList, whileClosedVerb } from './view/panel'
-import { countdown, dayAndTime, greeting, hexCountdown, longDate, seenAt, shortDate, today, urgency, type Urgency } from './view/time'
-
-const URGENCY_TAG: Record<Urgency, string> = {
-  danger: 'tag tag-danger',
-  warn: 'tag tag-warn',
-  neutral: 'tag tag-neutral',
-  past: 'tag tag-neutral'
-}
+import { countdown, dayAndTime, greeting, hexCountdown, longDate, seenAt, shortDate, today, urgency } from './view/time'
 
 const NEWS_ICON: Record<NewsItem['tipo'], string> = {
   mensaje: 'mail',
@@ -201,7 +195,7 @@ function DeliveryList({ items, now }: { items: UpcomingDelivery[]; now: Date }) 
                 <span className="hint">{d.materia ?? 'Sin materia'}</span>
               </div>
               <StatusTag delivery={d} />
-              <span className={done ? 'tag tag-neutral countdown' : `${URGENCY_TAG[urgency(d.vence, now)]} countdown`}>
+              <span className={done ? 'tag tag-neutral countdown' : `tag tag-${URGENCY_TONE[urgency(d.vence, now)]} countdown`}>
                 <Icon name="timer" />
                 {countdown(d.vence, now)}
               </span>

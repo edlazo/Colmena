@@ -27,6 +27,12 @@ export const byFilter = (list: Recordatorio[], filter: ReminderFilter) => (filte
  */
 export const canMarkDelivered = (r: Recordatorio) => (r.grupal || r.practica === null) && (r.estado === 'confirmado' || r.estado === 'vencido')
 
+/** "Entregar": los enlazados a una práctica. Uno ya entregado también, porque MIeL suma la nueva como 2º entrega. */
+export const canDeliver = (r: Recordatorio) => r.practica !== null && r.estado !== 'descartado'
+
+/** "Entregar" va como acción principal salvo que falte confirmarlo o ya haya una entrega, que no se borra. */
+export const deliverIsMain = (r: Recordatorio) => r.estado !== 'por_verificar' && r.estado !== 'entregado' && !r.entregadaEl
+
 /**
  * "Volver a activar": uno descartado, o uno dado por entregado a mano por error. Los de una
  * práctica individual los marca MIeL: si se reactivaran, se volverían a marcar solos.

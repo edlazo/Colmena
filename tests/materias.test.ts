@@ -139,7 +139,8 @@ describe('detalle de una materia', () => {
     ])
   })
 
-  it('las publicaciones del foro, los eventos y los recordatorios de la materia', () => {
+  it('las publicaciones del foro, los eventos y los recordatorios de la materia', async () => {
+    await sql(`UPDATE recordatorios SET practica_id = '90001', formato = 'PDF' WHERE titulo = 'TP 1'`)
     const detalle = materias.get('1001')!
 
     expect(detalle.publicaciones).toEqual([
@@ -154,6 +155,7 @@ describe('detalle de una materia', () => {
     ])
     expect(detalle.eventos).toEqual([{ fecha: '2026-10-30', nombre: 'Primer parcial', lugar: 'Aula 12', horario: '19:00' }])
     expect(detalle.recordatorios.map((r) => r.titulo)).toEqual(['TP 1'])
+    expect(detalle.recordatorios[0]).toMatchObject({ practicaId: '90001', formato: 'PDF' })
   })
 
   it('una comisión que ya no está da null', () => {

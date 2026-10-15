@@ -84,6 +84,9 @@ export type RecordatorioDeMateria = {
   titulo: string
   vence: string
   estado: ReminderStatus
+  /** La práctica enlazada, si hay. */
+  practicaId: string | null
+  formato: string | null
 }
 
 export interface MateriaDetalle extends MateriaResumen {

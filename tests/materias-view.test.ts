@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { calendar, counting, docente, grupo, inOrder, personName, postedAt, practicaLine, practicaStatus } from '../src/renderer/src/view/materias'
-import type { MateriaDetalle } from '../src/shared/materias'
-import type { PasoDePractica, PracticaDeMateria } from '../src/shared/materias'
+import { calendar, counting, docente, grupo, hasDelivery, inOrder, personName, postedAt, practicaLine, practicaFormato, practicaStatus, URGENCY_TONE } from '../src/renderer/src/view/materias'
+import type { MateriaDetalle, PasoDePractica, PracticaDeMateria } from '../src/shared/materias'
 
 const NOW = new Date(2026, 9, 14, 15, 2)
 
@@ -103,9 +102,30 @@ describe('calendar', () => {
   it('junta eventos y recordatorios por fecha', () => {
     const items = calendar(
       [{ fecha: '2026-11-04', nombre: 'Primer parcial', lugar: 'Aula 214', horario: '19:00 a 21:00' }],
-      [{ id: 1, titulo: 'CAJA BLANCA', vence: '2026-10-16T23:59', estado: 'confirmado' }]
+      [{ id: 1, titulo: 'CAJA BLANCA', vence: '2026-10-16T23:59', estado: 'confirmado', practicaId: null, formato: null }]
     )
     expect(items.map((i) => i.titulo)).toEqual(['CAJA BLANCA', 'Primer parcial'])
     expect(items[1]).toEqual({ tipo: 'evento', fecha: '2026-11-04', titulo: 'Primer parcial', detalle: 'Aula 214. 19:00 a 21:00' })
+  })
+})
+
+describe('entregar desde la práctica', () => {
+  it('trae el formato anotado en un recordatorio enlazado', () => {
+    const rec = (id: number, practicaId: string | null, formato: string | null) => ({ id, titulo: 'TP', vence: '2026-10-16T23:59', estado: 'confirmado' as const, practicaId, formato })
+    const materia = { recordatorios: [rec(1, '90001', null), rec(2, '90002', 'PDF'), rec(3, '90001', 'Un .zip')] } as MateriaDetalle
+    expect(practicaFormato(materia, '90001')).toBe('Un .zip')
+    expect(practicaFormato(materia, '90003')).toBeNull()
+  })
+
+  it('ya tiene entrega si lo dice la lista o el historial', () => {
+    const p = { entrega: null, historial: [] as PasoDePractica[] } as unknown as PracticaDeMateria
+    const entrega: PasoDePractica = { tipo: 'entrega', fecha: '2026-09-29T18:00:00', numero: 1, archivo: null, grupo: null, mensaje: null }
+    expect(hasDelivery(p)).toBe(false)
+    expect(hasDelivery({ ...p, entrega: '2026-09-29' })).toBe(true)
+    expect(hasDelivery({ ...p, historial: [entrega] })).toBe(true)
+  })
+
+  it('lo vencido va gris en todas las cuentas regresivas', () => {
+    expect(URGENCY_TONE.past).toBe('neutral')
   })
 })
