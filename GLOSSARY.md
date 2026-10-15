@@ -105,7 +105,7 @@ _Evitar_: pausa (para el freno)
 Una espera corta y automática después de varios errores seguidos con MIeL. A diferencia del freno, se levanta sola.
 
 **Lo previo**:
-Lo que ya estaba en MIeL la primera vez que Colmena leyó una sección. Queda como punto de partida y nunca cuenta como novedad.
+Lo que ya estaba en MIeL la primera vez que Colmena leyó una sección. Queda como punto de partida y nunca cuenta como novedad, pero lo de la última semana se abre de a poco para buscar plazos: los mensajes abiertos quedan como leídos en MIeL.
 
 ### Avisos
 

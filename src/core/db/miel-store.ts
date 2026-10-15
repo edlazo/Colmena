@@ -10,6 +10,7 @@ import {
   type TemaForo
 } from '../miel/pages'
 import type { SyncStore, StoredComision } from '../sync/round'
+import { localStamp } from '../local-time'
 import { SettingKey, type AppDatabase, type Writer } from './database'
 
 type ComisionRow = {
@@ -147,6 +148,8 @@ export class MielStore implements SyncStore {
   savePracticas(comisionId: string, practicas: Practica[]): Promise<number> {
     return this.db.write((db) => {
       const first = this.isFirstRead(db, comisionId, 'practicas_leidas_el')
+      // Un solo momento para toda la lectura: una práctica que no cambió tiene visto_el igual a cambio_el.
+      const at = this.stamp()
       let news = 0
       for (const p of practicas) {
         const saved = db.get<Record<(typeof PRACTICA_STATE)[number], string | null>>(
@@ -158,7 +161,7 @@ export class MielStore implements SyncStore {
             `INSERT INTO practicas (comision_id, id, nombre, unidad, tipo, vencimiento, entrega, correccion, estado, nota, previo, visto_el, cambio_el, detalle_de)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             // En la primera lectura el detalle cuenta como visto, igual que lo demás.
-            [comisionId, p.id, p.nombre, p.unidad, p.tipo, p.vencimiento, p.entrega, p.correccion, p.estado, p.nota, flag(first), this.stamp(), this.stamp(),
+            [comisionId, p.id, p.nombre, p.unidad, p.tipo, p.vencimiento, p.entrega, p.correccion, p.estado, p.nota, flag(first), at, at,
              first ? `${p.entrega ?? ''}|${p.correccion ?? ''}` : null]
           )
           if (!first) news++
@@ -221,13 +224,13 @@ export class MielStore implements SyncStore {
     })
   }
 
-  pendingMessages(comisionId: string, limit: number, skip: string[] = []): string[] {
+  pendingMessages(comisionId: string, limit: number, skip: string[] = [], previo = false): string[] {
     if (limit <= 0) return []
     return this.db
       .all<{ id: string }>(
-        `SELECT id FROM mensajes WHERE comision_id = ? AND previo = 0 AND texto IS NULL ${notIn(skip)}
+        `SELECT id FROM mensajes WHERE comision_id = ? AND previo = ${previo ? 1 : 0} AND texto IS NULL ${previo ? 'AND fecha >= ?' : ''} ${notIn(skip)}
          ORDER BY fecha DESC, id DESC LIMIT ?`,
-        [comisionId, ...skip, limit]
+        [comisionId, ...this.previoSince(previo), ...skip, limit]
       )
       .map((row) => row.id)
   }
@@ -251,14 +254,19 @@ export class MielStore implements SyncStore {
     })
   }
 
-  pendingPracticas(comisionId: string, limit: number, skip: string[] = []): string[] {
+  pendingPracticas(comisionId: string, limit: number, skip: string[] = [], previo = false): string[] {
     if (limit <= 0) return []
+    // Lo previo entregado o corregido se abre una vez: su historial queda guardado.
+    const which = previo
+      ? 'previo = 1 AND NOT EXISTS (SELECT 1 FROM practica_historial h WHERE h.comision_id = practicas.comision_id AND h.practica_id = practicas.id)'
+      : `detalle_de IS NOT ${DETAIL_KEY}`
     return this.db
       .all<{ id: string }>(
         `SELECT id FROM practicas
-         WHERE comision_id = ? AND (entrega IS NOT NULL OR correccion IS NOT NULL) AND detalle_de IS NOT ${DETAIL_KEY} ${notIn(skip)}
+         WHERE comision_id = ? AND (entrega IS NOT NULL OR correccion IS NOT NULL) AND ${which}
+           ${previo ? 'AND COALESCE(correccion, entrega) >= ?' : ''} ${notIn(skip)}
          ORDER BY cambio_el DESC LIMIT ?`,
-        [comisionId, ...skip, limit]
+        [comisionId, ...this.previoSince(previo), ...skip, limit]
       )
       .map((row) => row.id)
   }
@@ -266,11 +274,20 @@ export class MielStore implements SyncStore {
   /** Guarda el historial de una práctica. Devuelve cuántas entregas o correcciones son nuevas. */
   savePractica(comisionId: string, practicaId: string, historial: PasoHistorial[]): Promise<number> {
     return this.db.write((db) => {
-      if (!db.get('SELECT 1 FROM practicas WHERE comision_id = ? AND id = ?', [comisionId, practicaId])) return 0
+      const practica = db.get<{ previo: number; visto_el: string; cambio_el: string }>(
+        'SELECT previo, visto_el, cambio_el FROM practicas WHERE comision_id = ? AND id = ?',
+        [comisionId, practicaId]
+      )
+      if (!practica) return 0
+      // Abrir por primera vez una práctica de lo previo que no cambió desde entonces: su historial tampoco es novedad.
+      const firstOfPrevio =
+        practica.previo === 1 &&
+        practica.cambio_el === practica.visto_el &&
+        !db.get('SELECT 1 FROM practica_historial WHERE comision_id = ? AND practica_id = ?', [comisionId, practicaId])
       let news = 0
       for (const p of historial) {
         const key = [comisionId, practicaId, p.tipo, p.fecha]
-        if (!db.get('SELECT 1 FROM practica_historial WHERE comision_id = ? AND practica_id = ? AND tipo = ? AND fecha = ?', key)) news++
+        if (!firstOfPrevio && !db.get('SELECT 1 FROM practica_historial WHERE comision_id = ? AND practica_id = ? AND tipo = ? AND fecha = ?', key)) news++
         const e = p.tipo === 'entrega' ? p : null
         const c = p.tipo === 'correccion' ? p : null
         db.run(
@@ -287,14 +304,15 @@ export class MielStore implements SyncStore {
     })
   }
 
-  pendingTopics(comisionId: string, limit: number, skip: string[] = []): string[] {
+  pendingTopics(comisionId: string, limit: number, skip: string[] = [], previo = false): string[] {
     if (limit <= 0) return []
+    const which = previo ? 'previo = 1 AND abierto_el IS NULL' : '(leido_mensajes IS NULL OR leido_mensajes <> mensajes)'
     return this.db
       .all<{ id: string }>(
         `SELECT id FROM foro_temas
-         WHERE comision_id = ? AND mensajes > 0 AND (leido_mensajes IS NULL OR leido_mensajes <> mensajes) ${notIn(skip)}
+         WHERE comision_id = ? AND mensajes > 0 AND ${which} ${previo ? 'AND ultimo_mensaje >= ?' : ''} ${notIn(skip)}
          ORDER BY ultimo_mensaje DESC LIMIT ?`,
-        [comisionId, ...skip, limit]
+        [comisionId, ...this.previoSince(previo), ...skip, limit]
       )
       .map((row) => row.id)
   }
@@ -302,13 +320,18 @@ export class MielStore implements SyncStore {
   /** Guarda las publicaciones de docentes de un tema abierto. Las de alumnos no se guardan. */
   saveTopicPosts(comisionId: string, temaId: string, publicaciones: PublicacionForo[]): Promise<number> {
     return this.db.write((db) => {
-      const tema = db.get<{ sin_leer: number; leido_hasta: string | null }>('SELECT sin_leer, leido_hasta FROM foro_temas WHERE id = ?', [temaId])
+      const tema = db.get<{ sin_leer: number; leido_hasta: string | null; previo: number; abierto_el: string | null; leido_mensajes: number | null; mensajes: number }>(
+        'SELECT sin_leer, leido_hasta, previo, abierto_el, leido_mensajes, mensajes FROM foro_temas WHERE id = ?',
+        [temaId]
+      )
       if (!tema) return 0
+      // Un tema de lo previo que se abre por primera vez sin mensajes nuevos desde entonces: todo es lo previo.
+      const allPrevio = tema.previo === 1 && tema.abierto_el === null && tema.leido_mensajes === tema.mensajes
       let news = 0
       for (const p of publicaciones) {
         if (!isTeacher(p.rol) || db.get('SELECT 1 FROM foro_publicaciones WHERE id = ?', [p.id])) continue
         // Lo que ya estaba cuando la app dio el tema por leído es lo previo: se guarda, pero no es novedad.
-        const previo = tema.leido_hasta !== null && p.fecha <= tema.leido_hasta
+        const previo = allPrevio || (tema.leido_hasta !== null && p.fecha <= tema.leido_hasta)
         db.run(
           `INSERT INTO foro_publicaciones (id, tema_id, hilo_id, autor, rol, fecha, texto, visto_el, previo)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -316,7 +339,7 @@ export class MielStore implements SyncStore {
         )
         if (!previo) news++
       }
-      db.run('UPDATE foro_temas SET leido_mensajes = mensajes, leido_hasta = ultimo_mensaje, sin_leer = 0 WHERE id = ?', [temaId])
+      db.run('UPDATE foro_temas SET leido_mensajes = mensajes, leido_hasta = ultimo_mensaje, sin_leer = 0, abierto_el = ? WHERE id = ?', [this.stamp(), temaId])
       // Lo que tenía sin leer ese tema deja de figurar en el contador de la página principal.
       db.run('UPDATE comisiones SET foro_sin_leer = MAX(foro_sin_leer - ?, 0) WHERE id = ?', [tema.sin_leer, comisionId])
       return news
@@ -342,6 +365,11 @@ export class MielStore implements SyncStore {
     return row[column] === null
   }
 
+  /** Para lo previo, el día desde el que se abre (`aaaa-mm-dd`); nada para lo nuevo. */
+  private previoSince(previo: boolean): string[] {
+    return previo ? [localStamp(new Date(this.now().getTime() - PREVIO_DAYS * DAY)).slice(0, 10)] : []
+  }
+
   private stamp(): string {
     return this.now().toISOString()
   }
@@ -350,6 +378,13 @@ export class MielStore implements SyncStore {
 const PRACTICA_STATE = ['vencimiento', 'entrega', 'correccion', 'estado', 'nota'] as const
 
 /** Entrega y corrección que muestra la lista de prácticas: si no coinciden con `detalle_de`, hay que abrir el detalle. */
+/**
+ * De lo previo se abre solo lo de la última semana: lo más viejo rara vez trae un plazo que no
+ * haya pasado, y así lo previo termina en las primeras vueltas. Un plazo anunciado antes se carga a mano.
+ */
+const PREVIO_DAYS = 7
+const DAY = 24 * 60 * 60_000
+
 const DETAIL_KEY = "COALESCE(entrega, '') || '|' || COALESCE(correccion, '')"
 
 /**

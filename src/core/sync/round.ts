@@ -63,16 +63,19 @@ export interface SyncStore {
   saveEvents(eventos: Evento[]): Promise<number>
   lastFullCheckAt(): Date | null
   recordFullCheck(at: Date): Promise<void>
-  /** Mensajes nuevos (no de la primera lectura) que todavía no se abrieron, sin los de `skip`. */
-  pendingMessages(comisionId: string, limit: number, skip?: string[]): string[]
+  /** Mensajes que todavía no se abrieron, sin los de `skip`: los nuevos, o con `previo` los de la primera lectura. */
+  pendingMessages(comisionId: string, limit: number, skip?: string[], previo?: boolean): string[]
   /** Guarda el texto y el rol de un mensaje abierto. */
   saveMessage(comisionId: string, mensaje: MensajeCompleto): Promise<number>
-  /** Prácticas cuya entrega o corrección cambió desde la última vez que se abrió su detalle, sin las de `skip`. */
-  pendingPracticas(comisionId: string, limit: number, skip?: string[]): string[]
+  /**
+   * Prácticas cuya entrega o corrección cambió desde la última vez que se abrió su detalle, o con
+   * `previo` las entregadas o corregidas de la primera lectura que nunca se abrieron. Sin las de `skip`.
+   */
+  pendingPracticas(comisionId: string, limit: number, skip?: string[], previo?: boolean): string[]
   /** Guarda el historial de una práctica. */
   savePractica(comisionId: string, practicaId: string, historial: PasoHistorial[]): Promise<number>
-  /** Temas con publicaciones que la app todavía no leyó, sin los de `skip`. */
-  pendingTopics(comisionId: string, limit: number, skip?: string[]): string[]
+  /** Temas con publicaciones que la app todavía no leyó, o con `previo` los de la primera lectura que nunca abrió. Sin los de `skip`. */
+  pendingTopics(comisionId: string, limit: number, skip?: string[], previo?: boolean): string[]
   /** Guarda las publicaciones de docentes de un tema abierto. Devuelve cuántas son nuevas. */
   saveTopicPosts(comisionId: string, temaId: string, publicaciones: PublicacionForo[]): Promise<number>
 }
@@ -110,6 +113,13 @@ const PAGE_WAIT_MS = { min: 3_000, max: 15_000 }
  * siguientes; así una vuelta nunca se acerca al límite de 40 peticiones del freno.
  */
 export const MAX_OPENS_PER_ROUND = 10
+
+/**
+ * De lo previo (lo que ya estaba en la primera lectura) se abre como mucho esto por vuelta, después
+ * de lo nuevo y dentro del mismo tope, solo para buscar plazos. Con unas 40 vueltas por día, el día
+ * queda cerca de las 250 peticiones aunque falte mucho por abrir, debajo de las 300 del freno.
+ */
+export const MAX_PREVIO_PER_ROUND = 4
 
 /**
  * Veces que se intenta abrir un mismo mensaje o tema mientras la app está abierta. Uno que
@@ -186,9 +196,17 @@ export class SyncRound {
       }
     })
 
-    // Abrir un mensaje o un tema lo marca como leído en MIeL: así lo que figura sin leer
-    // es siempre lo nuevo. Lo que ya estaba en la primera lectura no se abre.
+    // Abrir un mensaje o un tema lo marca como leído en MIeL. Lo que ya estaba en la primera
+    // lectura también se abre, de a poco y después de lo nuevo, para buscar plazos: no es novedad.
     let opensLeft = MAX_OPENS_PER_ROUND
+    let previoLeft = MAX_PREVIO_PER_ROUND
+    const pick = (pending: (limit: number, skip: string[], previo?: boolean) => string[], skip: string[]): string[] => {
+      const fresh = pending(opensLeft, skip)
+      const old = pending(Math.min(opensLeft - fresh.length, previoLeft), [...skip, ...fresh], true)
+      opensLeft -= fresh.length + old.length
+      previoLeft -= old.length
+      return [...fresh, ...old]
+    }
     const given = (kind: string): string[] =>
       [...this.openFailures]
         .filter(([key, n]) => key.startsWith(`${kind}:`) && n >= MAX_OPEN_ATTEMPTS)
@@ -208,8 +226,7 @@ export class SyncRound {
       }
     })
     const messageOpens = (comision: StoredComision): Step[] => {
-      const ids = this.store.pendingMessages(comision.id, opensLeft, given('mensaje'))
-      opensLeft -= ids.length
+      const ids = pick((n, skip, previo) => this.store.pendingMessages(comision.id, n, skip, previo), given('mensaje'))
       return ids.map((id) =>
         counted(
           `mensaje:${id}`,
@@ -222,8 +239,7 @@ export class SyncRound {
       )
     }
     const topicOpens = (comision: StoredComision): Step[] => {
-      const ids = this.store.pendingTopics(comision.id, opensLeft, given('tema'))
-      opensLeft -= ids.length
+      const ids = pick((n, skip, previo) => this.store.pendingTopics(comision.id, n, skip, previo), given('tema'))
       return ids.map((id) =>
         counted(
           `tema:${id}`,
@@ -236,13 +252,13 @@ export class SyncRound {
       )
     }
 
-    // El detalle de una práctica no marca nada como leído: se abre cuando cambia su entrega o su corrección.
+    // El detalle de una práctica no marca nada como leído: se abre cuando cambia su entrega o su
+    // corrección, y una vez el de las que ya estaban entregadas o corregidas.
     const practicaOpens = (comision: StoredComision): Step[] => {
       const failed = given('practica')
         .filter((key) => key.startsWith(`${comision.id}/`))
         .map((key) => key.slice(comision.id.length + 1))
-      const ids = this.store.pendingPracticas(comision.id, opensLeft, failed)
-      opensLeft -= ids.length
+      const ids = pick((n, skip, previo) => this.store.pendingPracticas(comision.id, n, skip, previo), failed)
       return ids.map((id) =>
         counted(
           `practica:${comision.id}/${id}`,
