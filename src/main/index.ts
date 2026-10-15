@@ -15,6 +15,7 @@ import { NotificationPlanner } from '../core/notifications/planner'
 import { Notifier } from '../core/notifications/notifier'
 import { NotificationStore } from '../core/notifications/store'
 import { PanelService } from '../core/panel/panel-service'
+import { RemindersService } from '../core/reminders/reminders-service'
 import type { MielSession } from '../core/miel/session'
 import { SyncRound } from '../core/sync/round'
 import { SyncSchedule } from '../core/sync/schedule'
@@ -32,6 +33,7 @@ import { FileStorage } from './file-storage'
 import { createIpc, registerIpc } from './ipc'
 import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
+import { registerRemindersIpc } from './reminders-ipc'
 import { registerMateriasIpc } from './materias-ipc'
 import { registerThemeIpc } from './theme'
 import { ElectronMielSession } from './miel-session'
@@ -302,6 +304,7 @@ if (!app.requestSingleInstanceLock()) {
       const ipc = createIpc(() => mainWindow)
       registerIpc(auth, loop, brake, ipc)
       registerPanelIpc(panel, miel.url, ipc)
+      registerRemindersIpc(new RemindersService(database, reminders, panel), ipc)
       registerMateriasIpc(materias, ipc)
       registerNotificationsIpc(notifications, notifier, ipc)
       registerThemeIpc(join(userData, 'tema.txt'), ipc)

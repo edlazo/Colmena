@@ -3,6 +3,7 @@ import type { BrakeState } from './brake'
 import type { MateriaDetalle, MateriaResumen } from './materias'
 import type { AppNotification, AppSection, Toast } from './notifications'
 import type { PanelData } from './panel'
+import type { DatosDeRecordatorio, Recordatorio } from './reminders'
 import type { SyncState } from './sync'
 
 /** Lo único que la interfaz puede pedirle a la lógica. Se expone como `window.app`. */
@@ -35,12 +36,23 @@ export interface AppApi {
     /** Avisa que cambiaron los datos (terminó una vuelta, se confirmó algo): hay que volver a pedirlos. */
     onChange(listener: () => void): () => void
   }
-  /** Lo que se puede hacer con un recordatorio desde el panel. Cada acción devuelve el panel nuevo. */
+  /**
+   * Los recordatorios. Las acciones que se usan desde el panel devuelven el panel nuevo; el resto
+   * no devuelve nada. Después de cualquiera, el panel avisa que cambiaron los datos.
+   */
   reminders: {
+    /** Todos, en cualquier estado: primero lo que pide atención. */
+    list(): Promise<Recordatorio[]>
     confirm(id: number): Promise<PanelData>
     discard(id: number): Promise<PanelData>
     acceptChange(id: number): Promise<PanelData>
     rejectChange(id: number): Promise<PanelData>
+    /** "Lo entregó otro compañero". */
+    markDelivered(id: number): Promise<void>
+    /** "Volver a activar" uno descartado. */
+    restore(id: number): Promise<void>
+    edit(id: number, datos: DatosDeRecordatorio): Promise<void>
+    create(datos: DatosDeRecordatorio): Promise<void>
   }
   materias: {
     list(): Promise<MateriaResumen[]>
@@ -98,6 +110,11 @@ export const IpcChannel = {
   reminderDiscard: 'reminder:discard',
   reminderAcceptChange: 'reminder:acceptChange',
   reminderRejectChange: 'reminder:rejectChange',
+  reminderList: 'reminder:list',
+  reminderMarkDelivered: 'reminder:markDelivered',
+  reminderRestore: 'reminder:restore',
+  reminderEdit: 'reminder:edit',
+  reminderCreate: 'reminder:create',
   materiasList: 'materias:list',
   materiasGet: 'materias:get',
   materiasFollow: 'materias:follow',

@@ -25,7 +25,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const clock = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate())
 /** Días de calendario entre las dos fechas, sin importar la hora. */
-const daysBetween = (from: Date, to: Date) => Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY)
+export const daysBetween = (from: Date, to: Date) => Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY)
 
 /** Qué tan urgente es: menos de un día, peligro; hasta tres, atención. */
 export function urgency(vence: string, now: Date): Urgency {
