@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { highlightDates, nextDelivery, panelSummary, sourceLabel, whileClosedList } from '../src/renderer/src/view/panel'
+import { highlightDates, nextDelivery, panelSummary, sourceLabel, whileClosedList, whileClosedVerb } from '../src/renderer/src/view/panel'
 import type { PanelData, UpcomingDelivery } from '../src/shared/panel'
 
 const NOW = new Date(2026, 9, 14, 15, 2)
@@ -56,6 +56,12 @@ it('whileClosedList junta lo que llegó con comas y una "y"', () => {
     '3 mensajes, 2 publicaciones en foros, 1 práctica nueva y 1 corrección'
   )
   expect(whileClosedList({ desde: '', mensajes: 1, publicaciones: 0, practicas: 0, correcciones: 0 })).toBe('1 mensaje')
+})
+
+it('whileClosedVerb concuerda con lo que llegó: "llegó 1 mensaje", "llegaron 2"', () => {
+  expect(whileClosedVerb({ desde: '', mensajes: 1, publicaciones: 0, practicas: 0, correcciones: 0 })).toBe('llegó')
+  expect(whileClosedVerb({ desde: '', mensajes: 2, publicaciones: 0, practicas: 0, correcciones: 0 })).toBe('llegaron')
+  expect(whileClosedVerb({ desde: '', mensajes: 1, publicaciones: 0, practicas: 0, correcciones: 1 })).toBe('llegaron')
 })
 
 it('sourceLabel dice de dónde salió', () => {
