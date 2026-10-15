@@ -13,6 +13,7 @@ App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://c
 | `npm run capturar` | Guarda páginas reales de MIeL en `muestras/` (fuera de git) para escribir la lectura |
 | `npm test` | Tests de la lógica |
 | `npm run build` | Chequeo de tipos y build de producción en `out/` |
+| `npm run instalador` | Arma el instalador de Windows en `dist/` (`Colmena Setup <versión>.exe`). La primera vez necesita internet: baja de GitHub NSIS y las herramientas para el ícono del .exe |
 
 El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y guarda sus datos en una carpeta aparte (`… (pruebas)`), sin mezclarse con la cuenta real.
 
