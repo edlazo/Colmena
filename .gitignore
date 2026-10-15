@@ -7,3 +7,5 @@ dist/
 muestras/
 .env
 .env.*
+# Grafo de conocimiento que genera graphify en cada máquina.
+graphify-out/
