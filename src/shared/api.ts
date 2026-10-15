@@ -5,6 +5,7 @@ import type { AppNotification, AppSection, Toast } from './notifications'
 import type { PanelData } from './panel'
 import type { DatosDeRecordatorio, Recordatorio } from './reminders'
 import type { SyncState } from './sync'
+import type { UpdateState } from './updates'
 
 /** Lo único que la interfaz puede pedirle a la lógica. Se expone como `window.app`. */
 export interface AppApi {
@@ -67,6 +68,14 @@ export interface AppApi {
   theme: {
     set(theme: Theme): Promise<Theme>
   }
+  updates: {
+    getState(): Promise<UpdateState>
+    /** "Buscar actualizaciones". */
+    check(): Promise<UpdateState>
+    /** "Actualizar": cierra la app e instala la versión que ya está lista. Devuelve si había una. */
+    install(): Promise<boolean>
+    onChange(listener: (state: UpdateState) => void): () => void
+  }
   miel: {
     /** Abre en el navegador una ruta de MIeL, por ejemplo la de un mensaje. */
     open(path: string): Promise<void>
@@ -120,6 +129,10 @@ export const IpcChannel = {
   materiasFollow: 'materias:follow',
   materiasChanged: 'materias:changed',
   themeSet: 'theme:set',
+  updatesGetState: 'updates:getState',
+  updatesCheck: 'updates:check',
+  updatesInstall: 'updates:install',
+  updatesChanged: 'updates:changed',
   mielOpen: 'miel:open',
   notificationsList: 'notifications:list',
   notificationsUnread: 'notifications:unread',
