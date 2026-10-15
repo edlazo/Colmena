@@ -20,7 +20,7 @@ import {
   type PublicacionForo,
   type TemaForo
 } from '../src/core/miel/pages'
-import { IncompleteRoundError, MAX_OPEN_ATTEMPTS, MAX_OPENS_PER_ROUND, SyncRound, type MielPages } from '../src/core/sync/round'
+import { IncompleteRoundError, MAX_OPEN_ATTEMPTS, MAX_OPENS_PER_ROUND, MAX_PREVIO_PER_ROUND, SyncRound, type MielPages } from '../src/core/sync/round'
 
 class MemoryStorage implements BlobStorage {
   data: Uint8Array | null = null
@@ -39,7 +39,7 @@ const comision = (id: string, codigo: string, mensajes = 0, foro = 0): Comision 
 
 const mensaje = (id: string, asunto = 'Aviso'): MensajeResumen => ({
   id,
-  fecha: '2026-10-01',
+  fecha: '2026-10-10',
   remitente: 'Docente, Ana',
   asunto,
   leido: false,
@@ -47,7 +47,7 @@ const mensaje = (id: string, asunto = 'Aviso'): MensajeResumen => ({
   dePractica: false
 })
 
-const tema = (id: string, mensajes = 3, ultimoMensaje = '2026-10-01T10:00:00'): TemaForo => ({
+const tema = (id: string, mensajes = 3, ultimoMensaje = '2026-10-10T10:00:00'): TemaForo => ({
   id,
   titulo: `Tema ${id}`,
   descripcion: 'Consultas',
@@ -209,21 +209,23 @@ beforeEach(async () => {
 })
 
 describe('primera vuelta', () => {
-  it('lee todas las secciones de las materias de la carrera y el calendario', async () => {
+  it('lee todas las secciones de las materias de la carrera y el calendario, y abre lo previo para buscar plazos', async () => {
     const summary = await round()
 
     expect([...pages.opened].sort()).toEqual([
       'calendario',
       'foro 1001',
       'foro 1002',
+      'mensaje 70001',
       'mensajes 1001',
       'mensajes 1002',
       'practicas 1001',
       'practicas 1002',
-      'principal'
+      'principal',
+      'tema 80001'
     ])
     expect(pages.opened[0]).toBe('principal')
-    expect(summary).toEqual({ paginas: 8, novedades: 0, completa: true })
+    expect(summary).toEqual({ paginas: 10, novedades: 0, completa: true })
   })
 
   it('no sigue las comisiones que no son de la carrera', async () => {
@@ -245,7 +247,7 @@ describe('primera vuelta', () => {
   it('espera entre 3 y 15 segundos antes de cada página, menos la principal', async () => {
     await round()
 
-    expect(waits).toEqual(Array(7).fill(9000))
+    expect(waits).toEqual(Array(9).fill(9000))
   })
 })
 
@@ -289,16 +291,19 @@ describe('vueltas siguientes', () => {
   })
 
   it('si el contador baja porque el usuario leyó en MIeL, entra y actualiza sin novedades', async () => {
-    pages.comisiones[0] = comision('1001', '2001', 1)
+    // Más no leídos de lo que se abre de lo previo en una vuelta: dos quedan sin abrir.
+    const viejos = Array.from({ length: MAX_PREVIO_PER_ROUND + 2 }, (_, i) => mensaje(String(70100 + i)))
+    pages.comisiones[0] = comision('1001', '2001', viejos.length)
+    pages.inboxes['1001'] = viejos
     await afterFirstRound()
     pages.comisiones[0] = comision('1001', '2001', 0)
-    pages.inboxes['1001'] = [{ ...mensaje('70001'), leido: true }]
+    pages.inboxes['1001'] = viejos.map((m) => ({ ...m, leido: true }))
 
     const summary = await round()
 
-    expect(pages.opened).toEqual(['principal', 'mensajes 1001'])
+    expect(pages.opened.slice(0, 2)).toEqual(['principal', 'mensajes 1001'])
     expect(summary.novedades).toBe(0)
-    expect(db.get('SELECT leido FROM mensajes WHERE id = ?', ['70001'])).toEqual({ leido: 1 })
+    expect(count('mensajes', 'leido = 0')).toBe(0)
   })
 
   it('un tema del foro con mensajes nuevos cuenta como novedad', async () => {
@@ -402,7 +407,7 @@ describe('cambios de comisiones', () => {
 
     const summary = await round()
 
-    expect(pages.opened).toEqual(['principal', 'mensajes 1003', 'foro 1003', 'practicas 1003'])
+    expect(pages.opened).toEqual(['principal', 'mensajes 1003', 'mensaje 70011', 'mensaje 70010', 'foro 1003', 'practicas 1003'])
     expect(summary.novedades).toBe(0)
     expect(count('mensajes', `comision_id = '1003' AND previo = 1`)).toBe(2)
   })
@@ -468,7 +473,7 @@ describe('fallos y cortes', () => {
     expect((error as IncompleteRoundError).fallidas).toEqual([
       'foro de Materia 1001 (No se pudo leer la página de MIeL: la página cambió)'
     ])
-    expect((error as IncompleteRoundError).summary).toEqual({ paginas: 8, novedades: 0, completa: true })
+    expect((error as IncompleteRoundError).summary).toEqual({ paginas: 9, novedades: 0, completa: true })
     expect(pages.opened).toContain('calendario')
     expect(count('mensajes')).toBe(1)
     expect(count('eventos')).toBe(1)
@@ -481,8 +486,8 @@ describe('fallos y cortes', () => {
     pages.failing = null
     now = new Date(now.getTime() + 20 * 60_000)
 
-    expect(await round()).toEqual({ paginas: 2, novedades: 0, completa: false })
-    expect(pages.opened).toEqual(['principal', 'foro 1001'])
+    expect(await round()).toEqual({ paginas: 3, novedades: 0, completa: false })
+    expect(pages.opened).toEqual(['principal', 'foro 1001', 'tema 80001'])
   })
 
   it('si salta el freno de emergencia, la vuelta termina ahí sin pedir las demás secciones', async () => {
@@ -582,11 +587,17 @@ describe('detalle de las prácticas', () => {
     return round()
   }
 
-  it('lo que ya estaba entregado o corregido en la primera lectura no se abre', async () => {
-    pages.practicasOf['1001'] = [corregida('90001', '2026-10-06T18:30:00')]
+  it('lo que ya estaba entregado o corregido se abre una vez, para buscar plazos, sin contar como novedad', async () => {
+    pages.practicasOf['1001'] = [corregida('90001', '2026-10-12T18:30:00')]
+    pages.historiales['1001/90001'] = historial
 
-    await round()
+    const summary = await round()
 
+    expect(pages.opened.filter((p) => p.startsWith('practica '))).toEqual(['practica 1001/90001'])
+    expect(count('practica_historial')).toBe(2)
+    expect(summary.novedades).toBe(0)
+
+    await fullRound()
     expect(pages.opened.filter((p) => p.startsWith('practica '))).toEqual([])
   })
 
@@ -728,11 +739,50 @@ describe('abrir mensajes y temas', () => {
     })
   })
 
-  it('lo que ya estaba en la primera lectura no se abre', async () => {
+  it('lo que ya estaba en la primera lectura se abre para buscar plazos, pero sigue siendo lo previo', async () => {
     await round()
 
-    expect(pages.opened.filter((p) => p.startsWith('mensaje ') || p.startsWith('tema '))).toEqual([])
-    expect(db.get('SELECT texto FROM mensajes WHERE id = ?', ['70001'])).toEqual({ texto: null })
+    expect(pages.opened.filter((p) => p.startsWith('mensaje ') || p.startsWith('tema '))).toEqual(['mensaje 70001', 'tema 80001'])
+    expect(db.get('SELECT texto, previo FROM mensajes WHERE id = ?', ['70001'])).toEqual({ texto: 'Texto del mensaje', previo: 1 })
+
+    pages.opened = []
+    now = new Date(now.getTime() + 20 * 60_000)
+    await round()
+    expect(pages.opened).toEqual(['principal'])
+  })
+
+  it('las publicaciones de un tema de lo previo no son novedad aunque su fecha no coincida con la del tema', async () => {
+    pages.topics['1001'] = [tema('80001', 3, '2026-10-10T10:00:00')]
+    pages.posts['80001'] = [post('91', 'Tutor/a', 'La entrega es el 24/10.')]
+
+    await round()
+
+    expect(db.all('SELECT id, previo FROM foro_publicaciones')).toEqual([{ id: '91', previo: 1 }])
+  })
+
+  it('de lo previo abre solo lo de la última semana', async () => {
+    pages.inboxes['1001'] = [{ ...mensaje('70002'), fecha: '2026-10-08' }, { ...mensaje('70001'), fecha: '2026-10-06' }]
+    pages.topics['1001'] = [tema('80001', 3, '2026-10-06T10:00:00')]
+    pages.practicasOf['1001'] = [{ ...practica('90001'), entrega: '2026-10-05T21:05:40' }]
+
+    await round()
+
+    expect(pages.opened.filter((p) => /^(mensaje|tema|practica) /.test(p))).toEqual(['mensaje 70002'])
+  })
+
+  it(`de lo previo abre como mucho ${MAX_PREVIO_PER_ROUND} por vuelta, y después de lo nuevo`, async () => {
+    const viejos = Array.from({ length: 6 }, (_, i) => ({ ...mensaje(String(70100 + i)), leido: true }))
+    pages.inboxes['1001'] = viejos
+    await round()
+    expect(pages.opened.filter((p) => p.startsWith('mensaje '))).toHaveLength(MAX_PREVIO_PER_ROUND)
+
+    pages.opened = []
+    now = new Date(now.getTime() + 20 * 60_000)
+    pages.comisiones[0] = comision('1001', '2001', 1)
+    pages.inboxes['1001'] = [{ ...mensaje('70200'), fecha: '2026-10-14' }, ...viejos]
+    await round()
+
+    expect(pages.opened.filter((p) => p.startsWith('mensaje '))).toEqual(['mensaje 70200', 'mensaje 70101', 'mensaje 70100'])
   })
 
   it('de un tema guarda solo las publicaciones de docentes, y no lo vuelve a abrir si no cambia', async () => {

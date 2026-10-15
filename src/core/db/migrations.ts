@@ -201,5 +201,12 @@ export const MIGRATIONS: readonly string[] = [
   // verlas en la materia, pero no son novedad.
   `ALTER TABLE foro_temas ADD COLUMN leido_hasta TEXT;
    UPDATE foro_temas SET leido_hasta = ultimo_mensaje WHERE leido_mensajes = mensajes;
-   ALTER TABLE foro_publicaciones ADD COLUMN previo INTEGER NOT NULL DEFAULT 0;`
+   ALTER TABLE foro_publicaciones ADD COLUMN previo INTEGER NOT NULL DEFAULT 0;`,
+
+  // 9: lo previo también se abre, de a poco, para buscar plazos. `abierto_el` es cuándo la app
+  // abrió el tema; NULL = nunca. Los que ya abrió se reconocen por tener publicaciones guardadas
+  // o por ser nuevos y estar al día.
+  `ALTER TABLE foro_temas ADD COLUMN abierto_el TEXT;
+   UPDATE foro_temas SET abierto_el = visto_el
+   WHERE (previo = 0 AND leido_mensajes IS NOT NULL) OR EXISTS (SELECT 1 FROM foro_publicaciones p WHERE p.tema_id = foro_temas.id);`
 ]
