@@ -38,7 +38,21 @@ El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y 
 
 Falta darla por buena: según la especificación, dos semanas de uso comparando lo que muestra la app con lo que se ve en MIeL.
 
-## Etapa 2: entregas
+## Etapa 2: actualizaciones
+
+Las versiones nuevas llegan solas a cada PC con la app instalada: nadie vuelve a instalar a mano.
+
+- [ ] Instalador de Windows (`npm run instalador`)
+- [ ] Publicar cada versión como release de GitHub, en un repositorio aparte (el del código es privado y la app no puede leerlo)
+- [ ] Búsqueda automática al abrir la app y una vez por día, con la descarga en segundo plano
+- [ ] Botón "Actualizar" en la barra de arriba y aviso de Windows cuando hay una versión lista; si nadie lo toca, se instala al salir de la app
+- [ ] En Cuenta, la versión instalada y "Buscar actualizaciones"
+- [ ] Que actualizar conserve los datos, la sesión y los recordatorios, y nunca pase durante una entrega
+- [ ] Sacar de la ventana "Actualizar ahora" y "Detener todo": la sincronización y el freno son automáticos, y "Detener todo" queda en el menú del ícono junto al reloj
+
+Se da por buena cuando una versión publicada llega sola a una PC con la app instalada y se instala con el botón, sin perder datos ni la sesión.
+
+## Etapa 3: entregas
 
 Ninguna entrega sale sin confirmación: en MIeL una entrega no se puede borrar ni reemplazar.
 
@@ -50,3 +64,7 @@ Ninguna entrega sale sin confirmación: en MIeL una entrega no se puede borrar n
 - [ ] Comprobación en MIeL: la entrega figura con fecha y hora, queda en el historial, el recordatorio pasa a entregado y sale el aviso "Entrega registrada"
 
 Se da por buena con una entrega real comprobada en MIeL por cada tipo: individual y grupal.
+
+## Etapa 4: extras
+
+PIN al abrir la app, Google Calendar y avisos al celular. Se definen al llegar.
