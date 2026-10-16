@@ -158,6 +158,10 @@ function createWindow(): void {
     mainWindow?.hide()
     onHide?.()
   })
+  // La ventana tapada por otra no cuenta: solo esconderla o minimizarla corta una cuenta para deshacer.
+  const away = (): void => mainWindow?.webContents.send(IpcChannel.entregasWindowAway)
+  mainWindow.on('hide', away)
+  mainWindow.on('minimize', away)
   mainWindow.on('closed', () => {
     mainWindow = null
   })

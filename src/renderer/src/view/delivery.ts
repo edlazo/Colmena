@@ -1,3 +1,5 @@
+import type { BrakeState } from '../../../shared/brake'
+import type { FormularioDeEntrega } from '../../../shared/entregas'
 import type { PasoDePractica, PracticaDeMateria } from '../../../shared/materias'
 import { grupo, modalidad } from './materias'
 import { parseLocal } from './time'
@@ -31,22 +33,116 @@ export function fileSize(bytes: number): string {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
+/** Las entregas que ya tiene la práctica y el día de la última, como `29/09` si se sabe. */
+function previous(p: PracticaDeMateria): { count: number; hay: boolean; dia: string | null } {
+  const entregas = p.historial.filter((paso): paso is Extract<PasoDePractica, { tipo: 'entrega' }> => paso.tipo === 'entrega')
+  // El historial va de la más nueva a la más vieja; sin historial, la lista de prácticas igual dice si hubo una.
+  const fecha = entregas[0]?.fecha || p.entrega
+  const date = fecha && /^\d{4}-\d{2}-\d{2}/.test(fecha) ? parseLocal(fecha) : null
+  return { count: entregas.length, hay: Boolean(fecha), dia: date ? `${pad(date.getDate())}/${pad(date.getMonth() + 1)}` : null }
+}
+
 /** Lo que conviene saber de la práctica antes de entregar: si es grupal y si ya tiene entregas. */
 export function practiceNotes(p: PracticaDeMateria): { grupal: string | null; previa: string | null } {
   const team = grupo(p.historial)
   const grupal = modalidad(p) === 'Grupal'
-  const entregas = p.historial.filter((paso): paso is Extract<PasoDePractica, { tipo: 'entrega' }> => paso.tipo === 'entrega')
-  // El historial va de la más nueva a la más vieja; sin historial, la lista de prácticas igual dice si hubo una.
-  const fecha = entregas[0]?.fecha || p.entrega
-  let previa: string | null = null
-  if (fecha) {
-    const date = /^\d{4}-\d{2}-\d{2}/.test(fecha) ? parseLocal(fecha) : null
-    const cuando = date ? ` el ${pad(date.getDate())}/${pad(date.getMonth() + 1)}` : ''
-    const numero = entregas.length > 0 ? `${entregas.length + 1}.ª entrega` : 'otra entrega'
-    previa = `${grupal ? 'Tu grupo ya entregó' : 'Ya entregaste'}${cuando}. Esto queda como ${numero} y la anterior no se borra.`
-  }
+  const prev = previous(p)
+  const numero = prev.count > 0 ? `${prev.count + 1}.ª entrega` : 'otra entrega'
   return {
     grupal: grupal ? (team ? `Es grupal: se entrega por el ${team}. Vale para todo el grupo.` : 'Es grupal: la entrega vale para todo tu grupo.') : null,
-    previa
+    previa: prev.hay
+      ? `${grupal ? 'Tu grupo ya entregó' : 'Ya entregaste'}${prev.dia ? ` el ${prev.dia}` : ''}. Esto queda como ${numero} y la anterior no se borra.`
+      : null
+  }
+}
+
+/** El renglón "Número de entrega" de la confirmación: "1.ª entrega", o cuál es y que la anterior queda. */
+export function deliveryNumber(p: PracticaDeMateria): string {
+  const prev = previous(p)
+  if (!prev.hay) return '1.ª entrega'
+  const numero = prev.count > 0 ? `${prev.count + 1}.ª entrega` : 'Otra entrega'
+  return `${numero}. ${prev.dia ? `La del ${prev.dia}` : 'La anterior'} queda guardada en MIeL.`
+}
+
+/** Los segundos para deshacer después de confirmar. */
+export const UNDO_SECONDS = 10
+
+/**
+ * Cuántos segundos quedan para deshacer, de `UNDO_SECONDS` a 0. Los tiempos van en
+ * `performance.now()`: si Windows cambia la hora en el medio, la cuenta no salta.
+ */
+export const secondsLeft = (startedAt: number, now: number) => Math.max(0, Math.ceil((startedAt + UNDO_SECONDS * 1000 - now) / 1000))
+
+/**
+ * Por qué no se puede pedir nada a MIeL ahora, o `null` si se puede. Esperar no siempre alcanza:
+ * con el freno activado hay que tocar "Reanudar".
+ */
+export function brakeBlock(state: BrakeState | null): string | null {
+  if (!state || state.status === 'running') return null
+  if (state.status === 'stopped' && state.until === null) {
+    return `El freno de emergencia está activado: ${state.motivo} Para entregar, tocá "Reanudar".`
+  }
+  return `Colmena no está pidiendo nada a MIeL por ahora: ${state.motivo} Cuando vuelva, vas a poder seguir.`
+}
+
+/**
+ * Los grupos que se pueden elegir. "Otro grupo" (el `0`) queda afuera: en MIeL pide datos que acá
+ * no están, así que esa entrega se hace desde MIeL.
+ */
+export const groupChoices = (form: FormularioDeEntrega) => form.grupos.filter((g) => g.id !== '0')
+
+/** En qué paso está el diálogo "Entregar práctica". */
+export type DeliveryStep =
+  | { name: 'archivo'; error: string | null }
+  | { name: 'leyendo' }
+  | { name: 'confirmar'; form: FormularioDeEntrega }
+  | { name: 'cuenta'; form: FormularioDeEntrega; startedAt: number }
+  | { name: 'cancelada'; form: FormularioDeEntrega; motivo: string | null }
+  // shortcut: el envío todavía no está; al llegar a 0 se avisa que no salió nada. Lo reemplaza el modo simulación.
+  | { name: 'cero' }
+
+export type DeliveryEvent =
+  /** "Continuar": se lee el formulario de MIeL. */
+  | { type: 'continuar' }
+  /** Llegó el formulario, o `null` si MIeL no lo muestra. */
+  | { type: 'leido'; form: FormularioDeEntrega | null }
+  | { type: 'fallo'; error: string }
+  /** Se eligió otro archivo, o se volvió a elegirlo desde la confirmación. */
+  | { type: 'cambiarArchivo' }
+  | { type: 'confirmar'; at: number }
+  | { type: 'tick'; at: number }
+  | { type: 'deshacer'; motivo: string | null }
+  /** Desde "Entrega cancelada", de vuelta a la confirmación. */
+  | { type: 'volver' }
+
+export const FIRST_STEP: DeliveryStep = { name: 'archivo', error: null }
+
+/**
+ * El paso siguiente. Un evento que no corresponde al paso en que está no cambia nada: así un
+ * "Deshacer" tardío, un segundo "Confirmar" o un aviso del freno después de 0 no hacen nada.
+ */
+export function deliveryStep(step: DeliveryStep, event: DeliveryEvent): DeliveryStep {
+  switch (event.type) {
+    case 'continuar':
+      return step.name === 'archivo' ? { name: 'leyendo' } : step
+    case 'leido':
+      if (step.name !== 'leyendo') return step
+      if (!event.form) return { name: 'archivo', error: 'MIeL no muestra el formulario de entrega de esta práctica: puede que ya no acepte entregas. Revisala en MIeL.' }
+      if (event.form.grupal && groupChoices(event.form).length === 0) {
+        return { name: 'archivo', error: 'Es grupal y MIeL no muestra un grupo tuyo para elegir: esta entrega hacela desde MIeL.' }
+      }
+      return { name: 'confirmar', form: event.form }
+    case 'fallo':
+      return step.name === 'leyendo' ? { name: 'archivo', error: event.error } : step
+    case 'cambiarArchivo':
+      return step.name === 'archivo' || step.name === 'confirmar' ? FIRST_STEP : step
+    case 'confirmar':
+      return step.name === 'confirmar' ? { name: 'cuenta', form: step.form, startedAt: event.at } : step
+    case 'tick':
+      return step.name === 'cuenta' && secondsLeft(step.startedAt, event.at) === 0 ? { name: 'cero' } : step
+    case 'deshacer':
+      return step.name === 'cuenta' ? { name: 'cancelada', form: step.form, motivo: event.motivo } : step
+    case 'volver':
+      return step.name === 'cancelada' ? { name: 'confirmar', form: step.form } : step
   }
 }

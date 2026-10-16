@@ -68,6 +68,8 @@ export interface AppApi {
   entregas: {
     /** Lee de MIeL, en el momento, el formulario de entrega de la práctica; `null` si MIeL no lo muestra. */
     form(comisionId: string, practicaId: string): Promise<FormularioDeEntrega | null>
+    /** Avisa que la ventana se escondió junto al reloj o se minimizó: la cuenta para deshacer se cancela. */
+    onWindowAway(listener: () => void): () => void
   }
   /** El modo de la interfaz. Se guarda en esta PC y se aplica al abrir la app. */
   theme: {
@@ -134,6 +136,7 @@ export const IpcChannel = {
   materiasFollow: 'materias:follow',
   materiasChanged: 'materias:changed',
   entregasForm: 'entregas:form',
+  entregasWindowAway: 'entregas:windowAway',
   themeSet: 'theme:set',
   updatesGetState: 'updates:getState',
   updatesCheck: 'updates:check',
