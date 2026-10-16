@@ -14,8 +14,11 @@ export interface Recordatorio {
   origen: 'manual' | 'miel'
   formato: string | null
   notas: string | null
-  /** Nombre de la práctica enlazada, si hay. */
+  /** La comisión de la materia, si tiene. */
+  comisionId: string | null
+  /** La práctica enlazada, si hay y está guardada: el nombre y el número en MIeL. */
   practica: string | null
+  practicaId: string | null
   /** Si la práctica enlazada es grupal: alguna entrega fue de un grupo, o lo dice el nombre. */
   grupal: boolean
   /** Cuándo se entregó la práctica enlazada, según MIeL. */

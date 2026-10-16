@@ -4,7 +4,7 @@ import type { ReminderStatus } from '../../shared/panel'
 import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
 import { deliveriesEnabled, DeliveryDialog } from './DeliveryDialog'
-import { calendar, counting, deadline, docente, grupo, hasDelivery, inOrder, isStamp, personName, postedAt, practicaLine, practicaFormato, practicaStatus, sentence, URGENCY_TONE, type Tone } from './view/materias'
+import { calendar, counting, deadline, docente, grupo, hasDelivery, inOrder, isStamp, personName, postedAt, practicaLine, practicaStatus, sentence, URGENCY_TONE, type Tone } from './view/materias'
 import { countdown, dayAndTime, hexCountdown, longDate, urgency } from './view/time'
 
 type Tab = 'practicas' | 'mensajes' | 'foros' | 'calendario'
@@ -333,7 +333,7 @@ function PracticaView({ materia, practica: p, onBack }: { materia: MateriaDetall
           </div>
           <div className="actions">
             {deliveriesEnabled && (
-              // Con una entrega hecha, una nueva suma una 2º entrega que no se borra: no va como acción principal.
+              // Con una entrega hecha, una nueva suma una 2.ª entrega que no se borra: no va como acción principal.
               <button type="button" className={hasDelivery(p) ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => setDelivering(true)}>
                 <Icon name="upload_file" />
                 Entregar
@@ -349,7 +349,9 @@ function PracticaView({ materia, practica: p, onBack }: { materia: MateriaDetall
 
       {delivering && (
         <DeliveryDialog
-          target={{ practica: p.nombre, materia: materia.nombre, vence: isStamp(p.vencimiento) ? p.vencimiento : null, formato: practicaFormato(materia, p.id) }}
+          materia={materia}
+          practica={p}
+          vence={isStamp(p.vencimiento) ? p.vencimiento : null}
           onClose={() => setDelivering(false)}
         />
       )}
@@ -369,7 +371,7 @@ function PracticaView({ materia, practica: p, onBack }: { materia: MateriaDetall
                     <Icon name="upload_file" size={16} />
                   </Hex>
                   <div className="step-body">
-                    <h3>{paso.numero ? `${paso.numero}º entrega` : 'Entrega'}</h3>
+                    <h3>{paso.numero ? `${paso.numero}.ª entrega` : 'Entrega'}</h3>
                     <p className="hint">{isStamp(paso.fecha) ? sentence(longDate(paso.fecha)) : paso.fecha}</p>
                     {paso.archivo && (
                       <p className="step-file">

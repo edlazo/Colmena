@@ -66,7 +66,9 @@ describe('list', () => {
 
     expect(caja).toMatchObject({
       materia: 'Calidad de Software',
+      comisionId: '1001',
       practica: 'Actividad Práctica: CAJA BLANCA',
+      practicaId: '90001',
       grupal: true,
       entregadaEl: '2026-10-12T18:05:00',
       propuesta: null,

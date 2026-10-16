@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { MateriaResumen } from '../../shared/materias'
+import type { MateriaDetalle, MateriaResumen, PracticaDeMateria } from '../../shared/materias'
 import type { DatosDeRecordatorio, Recordatorio } from '../../shared/reminders'
 import { deliveriesEnabled, DeliveryDialog } from './DeliveryDialog'
 import { useToast } from './Toasts'
@@ -174,8 +174,21 @@ function ReminderRow({ reminder: r, selected, onOpen, onEdit }: { reminder: Reco
 function ReminderDetail({ reminder: r, now, onEdit, onClose }: { reminder: Recordatorio; now: Date; onEdit: () => void; onClose: () => void }) {
   const { busy, run } = useAction()
   const act = (action: () => Promise<unknown>, done: string) => void run(action, done)
-  const [delivering, setDelivering] = useState(false)
+  const toast = useToast()
+  const [delivering, setDelivering] = useState<{ materia: MateriaDetalle; practica: PracticaDeMateria } | null>(null)
   const deliver = deliveriesEnabled && canDeliver(r)
+
+  // El diálogo necesita el historial de la práctica: si ya tiene entregas y de qué grupo.
+  const startDelivery = async () => {
+    try {
+      const materia = r.comisionId ? await window.app.materias.get(r.comisionId) : null
+      const practica = materia?.practicas.find((p) => p.id === r.practicaId)
+      if (materia && practica) return setDelivering({ materia, practica })
+    } catch {
+      // Igual que si no aparece: se avisa abajo.
+    }
+    toast({ tone: 'error', text: 'No se encontró la práctica para entregar. Probá de nuevo después de la próxima sincronización.' })
+  }
 
   return (
     <section className="panel reminder-side" aria-labelledby="rec-titulo">
@@ -273,7 +286,7 @@ function ReminderDetail({ reminder: r, now, onEdit, onClose }: { reminder: Recor
           </button>
         )}
         {deliver && (
-          <button type="button" className={deliverIsMain(r) ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => setDelivering(true)}>
+          <button type="button" className={deliverIsMain(r) ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => void startDelivery()}>
             <Icon name="upload_file" />
             Entregar
           </button>
@@ -299,9 +312,7 @@ function ReminderDetail({ reminder: r, now, onEdit, onClose }: { reminder: Recor
       </div>
 
       {delivering && (
-        <DeliveryDialog
-          target={{ practica: r.practica!, materia: r.materia ?? 'Sin materia', vence: r.vence, formato: r.formato }}
-          onClose={() => setDelivering(false)}
+        <DeliveryDialog materia={delivering.materia} practica={delivering.practica} vence={r.vence} onClose={() => setDelivering(null)}
         />
       )}
     </section>
