@@ -141,6 +141,17 @@ describe('límites', () => {
     await expect(brake.admit(page('/principal/interno/'))).rejects.toThrow('la misma página más de 3 veces')
   })
 
+  it('lo que pide el usuario durante una vuelta no cuenta para la vuelta, sí para el día', async () => {
+    const brake = await open()
+    brake.beginRound()
+    for (let i = 0; i < 3; i++) await brake.admit(page('/portafolio/entregas/comision/1001/id/90001'))
+    for (let i = 0; i < 5; i++) await brake.admit({ ...page('/portafolio/entregas/comision/1001/id/90001'), manual: true })
+    await admitMany(brake, 37)
+
+    // La vuelta lleva 40 propias: la próxima suya frena, aunque antes salieron 5 del usuario.
+    await expect(brake.admit(page('/otra'))).rejects.toThrow('Una vuelta pasó las 40 peticiones.')
+  })
+
   it(`más de ${BRAKE_LIMITS.perRound} peticiones en una vuelta frenan hasta el día siguiente`, async () => {
     const brake = await open()
     brake.beginRound()

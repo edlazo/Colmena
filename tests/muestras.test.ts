@@ -6,6 +6,7 @@ import {
   parseForumTopics,
   parseInbox,
   parseMainPage,
+  parseDeliveryForm,
   parseMessage,
   parsePractica,
   parsePracticas,
@@ -77,6 +78,12 @@ describe.skipIf(!existsSync(join(dir, 'interno.html')))('páginas reales captura
       expect(paso.fecha).toMatch(DATE_TIME)
       if (paso.tipo === 'entrega') expect(paso.archivo).not.toBeNull()
       else expect(paso.estado).not.toBeNull()
+    }
+    const form = parseDeliveryForm(read('practica'))
+    if (form) {
+      expect(form.codPractica).toMatch(/^\d+$/)
+      expect(form.docentes.length).toBeGreaterThan(0)
+      if (form.grupal) expect(form.grupos.length).toBeGreaterThan(0)
     }
   })
 

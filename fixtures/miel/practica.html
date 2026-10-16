@@ -38,7 +38,34 @@
                 <label for="observaciones">Mensaje para el docente (opcional):</label>
                 <textarea id="observaciones" name="observaciones" rows="3" class="w3-input w3-border fixed-x"></textarea>
             </div>
+                            <div class="w3-padding-4">
+                    <label for="grupal">
+                        <input type="checkbox" id="grupal" name="grupal" class="w3-check w3-small" />
+                        Entrega grupal (pr&aacute;ctica realizada por varios alumnos).
+                    </label>
+                </div>
+                <div class="w3-row" id="comboGrupos">
+                    <div class="w3-padding-4 w3-col m7 l6">
+                        <select id="grupo" name="grupo" class="w3-select w3-border">
+                            <option value="" disabled>-- Seleccione su grupo de trabajo --</option>
+                            <option value="7003">Grupo 03</option>
+                            <option value="0">Otro grupo</option>
+                        </select>
+                                            </div>
+                </div>
+                                    <script type="text/javascript">
+                        $(function() {
+                            $('#grupal').click();
+                        });
+                    </script>
             <div class="w3-row">
+                                    <div class="w3-col m8 w3-padding-8">
+                        <label for="archivo" class="w3-btn w3-theme w3-mobile">
+                            <i class="material-icons w3-large" aria-hidden="true">attach_file</i>
+                            Cargar archivo (hasta 40 MB)
+                        </label>
+                        <input type="file" id="archivo" name="archivo" class="hide-sizing" />
+                    </div>
                 <div class="w3-col m4 w3-section w3-padding-4 w3-right-align">
                     <a href="javascript:void(0);" id="botonEnviarEntrega" class="w3-btn w3-theme w3-mobile">Enviar pr&aacute;ctica</a>
                 </div>

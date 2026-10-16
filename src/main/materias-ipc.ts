@@ -1,10 +1,10 @@
 import type { MateriasService } from '../core/materias/materias-service'
 import { IpcChannel } from '../shared/api'
-import type { Ipc } from './ipc'
+import { isMielId, type Ipc } from './ipc'
 
 export function registerMateriasIpc(materias: MateriasService, ipc: Ipc): void {
   const id = (value: unknown): string => {
-    if (typeof value !== 'string' || !/^\d{1,12}$/.test(value)) throw new Error('Materia inválida')
+    if (!isMielId(value)) throw new Error('Materia inválida')
     return value
   }
 

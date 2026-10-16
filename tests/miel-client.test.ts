@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MielClient } from '../src/core/miel/client'
-import { MielError, type MielResponse, type MielSession } from '../src/core/miel/session'
+import { MielError, type MielRequest, type MielResponse, type MielSession } from '../src/core/miel/session'
 
 function clientAnswering(response: MielResponse): MielClient {
   const session: MielSession = {
@@ -42,5 +44,22 @@ describe('isLogged', () => {
 
   it('falla ante cualquier otra cosa', async () => {
     await expect(clientAnswering({ status: 200, body: '<html>' }).isLogged()).rejects.toBeInstanceOf(MielError)
+  })
+})
+
+describe('formulario de entrega', () => {
+  it('lo pide como pedido del usuario, para que no cuente en la vuelta en curso', async () => {
+    const asked: MielRequest[] = []
+    const html = readFileSync(join(process.cwd(), 'fixtures', 'miel', 'practica.html'), 'utf8')
+    const session: MielSession = {
+      request: async (req) => (asked.push(req), { status: 200, body: html }),
+      currentPage: () => '/',
+      hasCookies: async () => true,
+      persist: async () => {},
+      clear: async () => {}
+    }
+
+    expect(await new MielClient(session).deliveryForm('1001', '90001')).toMatchObject({ codPractica: '90001' })
+    expect(asked).toEqual([{ method: 'GET', path: '/portafolio/entregas/comision/1001/id/90001', manual: true }])
   })
 })

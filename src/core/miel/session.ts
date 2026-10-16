@@ -9,6 +9,11 @@ export interface MielRequest {
    * `json` cuando el sitio espera JSON; `any` cuando no declara qué espera.
    */
   ajax?: 'json' | 'any'
+  /**
+   * Lo pidió el usuario (por ejemplo, para entregar), no la sincronización: no cuenta para los
+   * límites de la vuelta en curso, sí para los del día.
+   */
+  manual?: boolean
 }
 
 export interface MielResponse {

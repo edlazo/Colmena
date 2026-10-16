@@ -1,6 +1,5 @@
 import {
-  NotLoggedInError,
-  UnexpectedPageError,
+  readAgainIfExpired,
   type BandejaDeEntrada,
   type Comision,
   type Evento,
@@ -362,14 +361,7 @@ export class SyncRound {
    * se intenta recuperar la sesión una vez y se vuelve a pedir.
    */
   private async readMainPage(signal: AbortSignal): Promise<PaginaPrincipal> {
-    try {
-      return await this.pages.mainPage(signal)
-    } catch (err) {
-      if (signal.aborted) throw err
-      const maybeExpired = err instanceof NotLoggedInError || err instanceof UnexpectedPageError
-      if (!maybeExpired || !(await this.ensureSession())) throw err
-      return this.pages.mainPage(signal)
-    }
+    return readAgainIfExpired(() => this.pages.mainPage(signal), this.ensureSession, signal)
   }
 }
 

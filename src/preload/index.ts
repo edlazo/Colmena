@@ -66,6 +66,9 @@ const api: AppApi = {
       return () => ipcRenderer.removeListener(IpcChannel.materiasChanged, handler)
     }
   },
+  entregas: {
+    form: (comisionId, practicaId) => ipcRenderer.invoke(IpcChannel.entregasForm, comisionId, practicaId)
+  },
   theme: {
     set: (theme) => ipcRenderer.invoke(IpcChannel.themeSet, theme)
   },

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   NotLoggedInError,
   parseCalendar,
+  parseDeliveryForm,
   parseForumTopics,
   parseInbox,
   parseMainPage,
@@ -241,6 +242,44 @@ describe('detalle de una práctica', () => {
   it('otra página, o sin sesión, es un error', () => {
     expect(() => parsePractica(fixture('practicas'))).toThrow(UnexpectedPageError)
     expect(() => parsePractica(LOGIN)).toThrow(NotLoggedInError)
+  })
+})
+
+describe('formulario de entrega', () => {
+  it('lee los docentes, si es grupal y los grupos, sin las opciones "-- Seleccione --"', () => {
+    expect(parseDeliveryForm(fixture('practica'))).toEqual({
+      codPractica: '90001',
+      docentes: [
+        { id: '0', nombre: 'Todos los docentes de la comisión' },
+        { id: '5001', nombre: 'DOCENTE, ANA' }
+      ],
+      grupal: true,
+      grupos: [
+        { id: '7003', nombre: 'Grupo 03' },
+        { id: '0', nombre: 'Otro grupo' }
+      ]
+    })
+  })
+
+  it('una individual no trae la casilla ni los grupos', () => {
+    const html = fixture('practica')
+      .replace(/<div class="w3-padding-4">\s*<label for="grupal">[\s\S]*?<\/script>/, '')
+    expect(parseDeliveryForm(html)).toMatchObject({ grupal: false, grupos: [] })
+  })
+
+  it('el script que marca la casilla no alcanza: sin la casilla no es grupal', () => {
+    const html = fixture('practica').replace(/<input type="checkbox" id="grupal"[^>]*>/, '')
+    expect(parseDeliveryForm(html)).toMatchObject({ grupal: false, grupos: [] })
+  })
+
+  it('si MIeL no muestra el formulario, no hay cómo entregar', () => {
+    expect(parseDeliveryForm(fixture('practica').replace(/<form id="formNuevaEntrega"[\s\S]*?<\/form>/, ''))).toBeNull()
+  })
+
+  it('otra página, sin sesión o sin docentes, es un error', () => {
+    expect(() => parseDeliveryForm(fixture('practicas'))).toThrow(UnexpectedPageError)
+    expect(() => parseDeliveryForm(LOGIN)).toThrow(NotLoggedInError)
+    expect(() => parseDeliveryForm(fixture('practica').replace(/<option value="\d+">[^<]*<\/option>/g, ''))).toThrow(UnexpectedPageError)
   })
 })
 
