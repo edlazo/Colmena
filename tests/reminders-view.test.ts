@@ -13,7 +13,9 @@ const reminder = (over: Partial<Recordatorio> = {}): Recordatorio => ({
   origen: 'miel',
   formato: null,
   notas: null,
+  comisionId: '1001',
   practica: null,
+  practicaId: null,
   grupal: false,
   entregadaEl: null,
   propuesta: null,
@@ -62,9 +64,9 @@ describe('lista', () => {
   })
 
   it('"Entregar" en los enlazados a una práctica, aunque ya tengan una entrega', () => {
-    expect(canDeliver(reminder({ practica: 'TP 1' }))).toBe(true)
-    expect(canDeliver(reminder({ practica: 'TP 1', estado: 'entregado' }))).toBe(true)
-    expect(canDeliver(reminder({ practica: 'TP 1', estado: 'descartado' }))).toBe(false)
+    expect(canDeliver(reminder({ practica: 'TP 1', practicaId: '90001' }))).toBe(true)
+    expect(canDeliver(reminder({ practica: 'TP 1', practicaId: '90001', estado: 'entregado' }))).toBe(true)
+    expect(canDeliver(reminder({ practica: 'TP 1', practicaId: '90001', estado: 'descartado' }))).toBe(false)
     expect(canDeliver(reminder())).toBe(false)
   })
 

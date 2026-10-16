@@ -31,8 +31,8 @@ export class RemindersService {
   list(): Recordatorio[] {
     return this.db
       .all<Row>(
-        `SELECT r.id, r.titulo, c.nombre AS materia, r.vence, r.estado, r.origen, r.formato, r.notas,
-                r.propuesta_vence, r.propuesta_frase, p.nombre AS practica, p.entrega AS entregadaEl,
+        `SELECT r.id, r.titulo, r.comision_id AS comisionId, c.nombre AS materia, r.vence, r.estado, r.origen, r.formato, r.notas,
+                r.propuesta_vence, r.propuesta_frase, p.nombre AS practica, p.id AS practicaId, p.entrega AS entregadaEl,
                 (p.nombre LIKE '%grupal%' OR EXISTS (SELECT 1 FROM practica_historial h
                    WHERE h.comision_id = p.comision_id AND h.practica_id = p.id AND h.grupo IS NOT NULL)) AS grupal
          FROM recordatorios r

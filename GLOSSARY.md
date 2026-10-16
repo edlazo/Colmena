@@ -30,7 +30,7 @@ Un trabajo que MIeL publica en una comisión para entregar, con su vencimiento, 
 _Evitar_: TP, actividad, tarea (como términos generales)
 
 **Entrega**:
-Tiene dos sentidos, y el contexto dice cuál. Como acción, el archivo enviado a MIeL para una práctica: puede haber varias (1º entrega, 2º entrega) y la anterior no se borra. Como fecha, el cierre que sigue un recordatorio, como en "próximas entregas".
+Tiene dos sentidos, y el contexto dice cuál. Como acción, el archivo enviado a MIeL para una práctica: puede haber varias (1.ª entrega, 2.ª entrega) y la anterior no se borra. Como fecha, el cierre que sigue un recordatorio, como en "próximas entregas".
 
 **Corrección**:
 La devolución de un docente sobre una entrega: cambia el estado de la práctica (por ejemplo VISTO) o le pone nota.

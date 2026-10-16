@@ -1729,3 +1729,26 @@ mark {
   padding: 16px 24px;
   border-top: 1px solid var(--line);
 }
+
+.delivery-file-error {
+  border-color: var(--danger);
+}
+
+.delivery-error {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--danger);
+}
+
+.delivery-foot {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.delivery-foot-hint {
+  flex: 1 1 240px;
+}
