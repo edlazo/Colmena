@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropProblem, fileProblem, fileSize, MAX_BYTES, practiceNotes } from '../src/renderer/src/view/delivery'
+import { deliveryNumber, dropProblem, fileProblem, fileSize, MAX_BYTES, practiceNotes, secondsLeft } from '../src/renderer/src/view/delivery'
 import type { PasoDePractica, PracticaDeMateria } from '../src/shared/materias'
 
 const practica = (over: Partial<PracticaDeMateria> = {}): PracticaDeMateria => ({
@@ -65,5 +65,22 @@ describe('lo que avisa de la práctica', () => {
   it('sin historial abierto, la fecha de entrega de la lista igual avisa', () => {
     expect(practiceNotes(practica({ entrega: '2026-09-29' })).previa).toBe('Ya entregaste el 29/09. Esto queda como otra entrega y la anterior no se borra.')
     expect(practiceNotes(practica({ entrega: '' })).previa).toBeNull()
+  })
+})
+
+describe('confirmación', () => {
+  it('el número de entrega y que la anterior queda guardada', () => {
+    expect(deliveryNumber(practica())).toBe('1.ª entrega')
+    expect(deliveryNumber(practica({ historial: [entrega('2026-09-29T18:00:00')] }))).toBe('2.ª entrega. La del 29/09 queda guardada en MIeL.')
+    expect(deliveryNumber(practica({ entrega: 'Entregada' }))).toBe('Otra entrega. La anterior queda guardada en MIeL.')
+  })
+
+  it('la cuenta para deshacer va de 10 a 0 y no baja de 0', () => {
+    expect(secondsLeft(0, 0)).toBe(10)
+    expect(secondsLeft(0, 200)).toBe(10)
+    expect(secondsLeft(0, 1000)).toBe(9)
+    expect(secondsLeft(0, 9999)).toBe(1)
+    expect(secondsLeft(0, 10_000)).toBe(0)
+    expect(secondsLeft(0, 60_000)).toBe(0)
   })
 })

@@ -1,9 +1,24 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useReducer, useRef, useState, type Dispatch, type DragEvent } from 'react'
+import type { FormularioDeEntrega, OpcionDeEntrega } from '../../shared/entregas'
 import type { MateriaDetalle, PracticaDeMateria } from '../../shared/materias'
 import { Hex, Icon } from './ui'
+import { useBrakeState } from './useBrakeState'
 import { useNow } from './usePanel'
-import { dropProblem, fileProblem, fileSize, practiceNotes } from './view/delivery'
-import { practicaFormato, URGENCY_TONE } from './view/materias'
+import {
+  brakeBlock,
+  deliveryNumber,
+  deliveryStep,
+  dropProblem,
+  fileProblem,
+  fileSize,
+  FIRST_STEP,
+  groupChoices,
+  practiceNotes,
+  secondsLeft,
+  UNDO_SECONDS,
+  type DeliveryEvent
+} from './view/delivery'
+import { personName, practicaFormato, URGENCY_TONE } from './view/materias'
 import { countdown, longDate, urgency } from './view/time'
 
 const STEPS = ['Archivo', 'Confirmar', 'Enviar']
@@ -11,9 +26,13 @@ const STEPS = ['Archivo', 'Confirmar', 'Enviar']
 // shortcut: entregar llega solo a npm run dev y dev:fake; se abre a todos con el envío real, al final de la etapa 3.
 export const deliveriesEnabled = import.meta.env.DEV
 
+/** "Todos los docentes de la comisión" queda como está; un docente, como "Ana Docente". */
+const optionName = (o: OpcionDeEntrega) => (o.id === '0' ? o.nombre : personName(o.nombre))
+
 /**
- * "Entregar práctica": el primer paso, elegir el archivo, arrastrándolo o con "Elegir archivo", y
- * revisarlo junto con la práctica. `vence` es el cierre que se muestra, con hora, si se conoce.
+ * "Entregar práctica": elegir el archivo y revisarlo junto con la práctica, confirmar con el
+ * formulario de MIeL y esperar los 10 segundos para deshacer. Hasta acá no se manda nada a MIeL.
+ * `vence` es el cierre que se muestra, con hora, si se conoce.
  */
 export function DeliveryDialog({
   materia,
@@ -27,7 +46,190 @@ export function DeliveryDialog({
   onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const [step, dispatch] = useReducer(deliveryStep, FIRST_STEP)
   const [file, setFile] = useState<File | null>(null)
+  const brake = useBrakeState()
+  const [docente, setDocente] = useState('')
+  const [grupo, setGrupo] = useState('')
+  const [mensaje, setMensaje] = useState('')
+
+  useEffect(() => ref.current?.showModal(), [])
+
+  const close = () => ref.current?.close()
+
+  const readForm = async () => {
+    dispatch({ type: 'continuar' })
+    try {
+      const form = await window.app.entregas.form(materia.id, practica.id)
+      if (form) {
+        // Lo mismo que elige MIeL: la primera opción, salvo que ya se haya elegido otra.
+        const grupos = groupChoices(form)
+        setDocente((d) => (form.docentes.some((o) => o.id === d) ? d : form.docentes[0]!.id))
+        setGrupo((g) => (grupos.some((o) => o.id === g) ? g : (grupos[0]?.id ?? '')))
+      }
+      dispatch({ type: 'leido', form })
+    } catch {
+      // Si falló porque saltó el freno, arriba ya aparece el aviso del freno con qué hacer.
+      dispatch({ type: 'fallo', error: 'No se pudo leer el formulario de entrega de MIeL. Probá de nuevo en un rato.' })
+    }
+  }
+
+  const pickFile = (picked: File | null) => {
+    setFile(picked)
+    dispatch({ type: 'cambiarArchivo' })
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      className="delivery"
+      aria-labelledby="entrega-titulo"
+      onClose={onClose}
+      // Durante la cuenta, Esc es "Deshacer" y no cierra el diálogo.
+      onCancel={(e) => {
+        if (step.name !== 'cuenta') return
+        e.preventDefault()
+        dispatch({ type: 'deshacer', motivo: null })
+      }}
+    >
+      {(step.name === 'archivo' || step.name === 'leyendo' || step.name === 'confirmar') && (
+        <>
+          <header className="delivery-head">
+            <div className="delivery-what">
+              <h1 id="entrega-titulo">Entregar práctica</h1>
+              <p className="delivery-practica">{practica.nombre}</p>
+              <p className="hint">{materia.nombre}</p>
+            </div>
+            <button type="button" className="btn btn-ghost btn-small rem-icon" aria-label="Cerrar" onClick={close}>
+              <Icon name="close" />
+            </button>
+          </header>
+          <Steps current={step.name === 'confirmar' ? 1 : 0} />
+        </>
+      )}
+
+      {(step.name === 'archivo' || step.name === 'leyendo') && (
+        <FileStep
+          materia={materia}
+          practica={practica}
+          vence={vence}
+          file={file}
+          onFile={pickFile}
+          reading={step.name === 'leyendo'}
+          error={(step.name === 'archivo' && step.error) || null}
+          blocked={brakeBlock(brake)}
+          onContinue={() => void readForm()}
+          onCancel={close}
+        />
+      )}
+
+      {step.name === 'confirmar' && (
+        <ConfirmStep
+          materia={materia}
+          practica={practica}
+          vence={vence}
+          file={file!}
+          form={step.form}
+          docente={docente}
+          setDocente={setDocente}
+          grupo={grupo}
+          setGrupo={setGrupo}
+          mensaje={mensaje}
+          setMensaje={setMensaje}
+          onBack={() => dispatch({ type: 'cambiarArchivo' })}
+          onCancel={close}
+          onConfirm={() => dispatch({ type: 'confirmar', at: performance.now() })}
+        />
+      )}
+
+      {step.name === 'cuenta' && (
+        <Countdown
+          startedAt={step.startedAt}
+          file={file!}
+          practica={practica}
+          grupo={step.form.grupal ? step.form.grupos.find((o) => o.id === grupo)?.nombre : undefined}
+          stopped={brakeBlock(brake) !== null}
+          dispatch={dispatch}
+        />
+      )}
+
+      {step.name === 'cancelada' && (
+        <div className="delivery-center">
+          <Hex size={84} background="var(--neutral-soft)" color="var(--text-2)">
+            <Icon name="undo" size={36} />
+          </Hex>
+          <h1 id="entrega-titulo">Entrega cancelada</h1>
+          <p className="delivery-lead">
+            {step.motivo ? `${step.motivo} ` : ''}No se envió nada a MIeL. La práctica sigue como estaba y tu archivo queda elegido por si querés volver a intentarlo.
+          </p>
+          <div className="actions">
+            <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: 'volver' })}>
+              Volver a la confirmación
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={close}>
+              Cerrar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step.name === 'cero' && (
+        <div className="delivery-center">
+          <Hex size={84} background="var(--brand-soft)" color="var(--brand-ink)">
+            <Icon name="cloud_upload" size={36} />
+          </Hex>
+          <h1 id="entrega-titulo">Acá se enviaría a MIeL</h1>
+          <p className="delivery-lead">El envío todavía no está en esta versión: no se mandó nada a MIeL.</p>
+          <button type="button" className="btn btn-primary" onClick={close}>
+            Cerrar
+          </button>
+        </div>
+      )}
+    </dialog>
+  )
+}
+
+function Steps({ current }: { current: number }) {
+  return (
+    <ol className="delivery-steps" aria-label="Pasos de la entrega">
+      {STEPS.map((step, i) => (
+        <li key={step} aria-current={i === current ? 'step' : undefined}>
+          <Hex size={22} background={i === current ? 'var(--brand-ink)' : 'var(--neutral-soft)'} color={i === current ? 'var(--on-brand)' : 'var(--text-2)'}>
+            {i + 1}
+          </Hex>
+          {step}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Paso 1: el archivo, arrastrado o elegido, revisado junto con la práctica. */
+function FileStep({
+  materia,
+  practica,
+  vence,
+  file,
+  onFile,
+  reading,
+  error,
+  blocked,
+  onContinue,
+  onCancel
+}: {
+  materia: MateriaDetalle
+  practica: PracticaDeMateria
+  vence: string | null
+  file: File | null
+  onFile: (file: File | null) => void
+  reading: boolean
+  /** Lo que salió mal al leer el formulario de MIeL. */
+  error: string | null
+  /** Por qué no se puede pedir nada a MIeL ahora, según el freno. */
+  blocked: string | null
+  onContinue: () => void
+  onCancel: () => void
+}) {
   const [over, setOver] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const now = useNow()
@@ -36,43 +238,17 @@ export function DeliveryDialog({
   const fileError = file && fileProblem(file.size)
   const ready = file !== null && !fileError
 
-  useEffect(() => ref.current?.showModal(), [])
-
-  const close = () => ref.current?.close()
-
   const drop = (e: DragEvent) => {
     e.preventDefault()
     setOver(false)
     const dropped = e.dataTransfer.files
     const why = dropProblem(dropped.length, e.dataTransfer.items[0]?.webkitGetAsEntry()?.isDirectory ?? false)
     setProblem(why)
-    if (!why && dropped[0]) setFile(dropped[0])
+    if (!why && dropped[0]) onFile(dropped[0])
   }
 
   return (
-    <dialog ref={ref} className="delivery" aria-labelledby="entrega-titulo" onClose={onClose}>
-      <header className="delivery-head">
-        <div className="delivery-what">
-          <h1 id="entrega-titulo">Entregar práctica</h1>
-          <p className="delivery-practica">{practica.nombre}</p>
-          <p className="hint">{materia.nombre}</p>
-        </div>
-        <button type="button" className="btn btn-ghost btn-small rem-icon" aria-label="Cerrar" onClick={close}>
-          <Icon name="close" />
-        </button>
-      </header>
-
-      <ol className="delivery-steps" aria-label="Pasos de la entrega">
-        {STEPS.map((step, i) => (
-          <li key={step} aria-current={i === 0 ? 'step' : undefined}>
-            <Hex size={22} background={i === 0 ? 'var(--brand-ink)' : 'var(--neutral-soft)'} color={i === 0 ? 'var(--on-brand)' : 'var(--text-2)'}>
-              {i + 1}
-            </Hex>
-            {step}
-          </li>
-        ))}
-      </ol>
-
+    <>
       <div className="delivery-body">
         {vence && (
           <p className="dates">
@@ -116,7 +292,7 @@ export function DeliveryDialog({
                   Listo para entregar
                 </span>
               )}
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => setFile(null)}>
+              <button type="button" className="btn btn-ghost btn-small" disabled={reading} onClick={() => onFile(null)}>
                 Cambiar
               </button>
             </div>
@@ -145,10 +321,14 @@ export function DeliveryDialog({
             <p className="hint">o</p>
             <label className="btn btn-secondary drop-pick">
               Elegir archivo
-              <input type="file" aria-label="Elegir archivo para entregar" onChange={(e) => {
+              <input
+                type="file"
+                aria-label="Elegir archivo para entregar"
+                onChange={(e) => {
                   setProblem(null)
-                  setFile(e.target.files?.[0] ?? null)
-                }} />
+                  onFile(e.target.files?.[0] ?? null)
+                }}
+              />
             </label>
             <p className="hint">
               Un solo archivo de hasta 40 MB.{formato ? ` Formato pedido en tu recordatorio: ${formato}.` : ''}
@@ -156,24 +336,207 @@ export function DeliveryDialog({
           </div>
         )}
 
-        {problem && (
+        {blocked && (
+          <p className="notice notice-warn" role="status">
+            <Icon name="front_hand" />
+            {blocked}
+          </p>
+        )}
+        {(problem || error) && (
           <p className="notice notice-error" role="alert">
             <Icon name="error" />
-            {problem}
+            {problem ?? error}
           </p>
         )}
       </div>
 
       <footer className="delivery-foot">
         {!ready && <p className="hint delivery-foot-hint">Continuar se habilita con un archivo listo para entregar.</p>}
-        <button type="button" className="btn btn-ghost" onClick={close}>
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>
           Cancelar
         </button>
-        {/* shortcut: el paso Confirmar todavía no está, así que Continuar sigue apagado aunque el archivo esté listo; se prende con ese paso. */}
-        <button type="button" className="btn btn-primary" disabled>
-          Continuar
+        <button type="button" className="btn btn-primary" disabled={!ready || reading || blocked !== null} onClick={onContinue}>
+          {reading ? 'Leyendo MIeL…' : 'Continuar'}
         </button>
       </footer>
-    </dialog>
+    </>
+  )
+}
+
+/** Paso 2: todo lo que se va a mandar, con el docente, el grupo y el mensaje para elegir. */
+function ConfirmStep({
+  materia,
+  practica,
+  vence,
+  file,
+  form,
+  docente,
+  setDocente,
+  grupo,
+  setGrupo,
+  mensaje,
+  setMensaje,
+  onBack,
+  onCancel,
+  onConfirm
+}: {
+  materia: MateriaDetalle
+  practica: PracticaDeMateria
+  vence: string | null
+  file: File
+  form: FormularioDeEntrega
+  docente: string
+  setDocente: (id: string) => void
+  grupo: string
+  setGrupo: (id: string) => void
+  mensaje: string
+  setMensaje: (text: string) => void
+  onBack: () => void
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <>
+      <div className="delivery-body">
+        <dl className="delivery-sum">
+          <dt>Materia</dt>
+          <dd>{materia.nombre}</dd>
+          <dt>Práctica</dt>
+          <dd>
+            <strong>{practica.nombre}</strong>
+            {vence && <span className="hint delivery-line">Vence el {longDate(vence)}</span>}
+          </dd>
+          <dt>
+            <label htmlFor="entrega-docente">Docente que la recibe</label>
+          </dt>
+          <dd>
+            <Choice id="entrega-docente" options={form.docentes} value={docente} onChange={setDocente} />
+          </dd>
+          {form.grupal && (
+            <>
+              <dt>
+                <label htmlFor="entrega-grupo">Grupo</label>
+              </dt>
+              <dd>
+                <Choice id="entrega-grupo" options={groupChoices(form)} value={grupo} onChange={setGrupo} />
+              </dd>
+            </>
+          )}
+          <dt>Archivo</dt>
+          <dd className="dates">
+            <Icon name="description" style={{ color: 'var(--brand)' }} />
+            {file.name} <span className="hint">{fileSize(file.size)}</span>
+          </dd>
+          <dt>Número de entrega</dt>
+          <dd>{deliveryNumber(practica)}</dd>
+        </dl>
+
+        <label className="field">
+          <span>
+            Mensaje para el docente <span className="hint">(opcional)</span>
+          </span>
+          <textarea className="input delivery-message" rows={3} value={mensaje} onChange={(e) => setMensaje(e.target.value)} />
+        </label>
+
+        <p className="notice notice-warn">
+          <Icon name="undo" />
+          <span>
+            Después de confirmar vas a tener <strong>{UNDO_SECONDS} segundos para deshacer</strong>. Pasado ese tiempo, se envía a MIeL.
+          </span>
+        </p>
+      </div>
+
+      <footer className="delivery-foot">
+        <button type="button" className="btn btn-ghost" onClick={onBack}>
+          <Icon name="arrow_back" />
+          Cambiar archivo
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button type="button" className="btn btn-primary" onClick={onConfirm}>
+          <Icon name="send" />
+          Confirmar entrega
+        </button>
+      </footer>
+    </>
+  )
+}
+
+/** Una sola opción se muestra como texto; varias, como desplegable. */
+function Choice({ id, options, value, onChange }: { id: string; options: OpcionDeEntrega[]; value: string; onChange: (id: string) => void }) {
+  if (options.length === 1) return <span id={id}>{optionName(options[0]!)}</span>
+  return (
+    <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+      {options.map((o) => (
+        <option key={o.id} value={o.id}>
+          {optionName(o)}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+/**
+ * Los 10 segundos para deshacer. Se cancela con "Deshacer" o Esc, si salta el freno o si se
+ * esconde o minimiza la ventana: durante la cuenta no se manda nada a MIeL.
+ */
+function Countdown({
+  startedAt,
+  file,
+  practica,
+  grupo,
+  stopped,
+  dispatch
+}: {
+  startedAt: number
+  file: File
+  practica: PracticaDeMateria
+  grupo: string | undefined
+  /** El freno no deja pedir nada a MIeL. */
+  stopped: boolean
+  dispatch: Dispatch<DeliveryEvent>
+}) {
+  const [now, setNow] = useState(() => performance.now())
+  const left = secondsLeft(startedAt, now)
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const at = performance.now()
+      setNow(at)
+      dispatch({ type: 'tick', at })
+    }, 200)
+    return () => clearInterval(timer)
+  }, [dispatch])
+
+  useEffect(() => {
+    if (stopped) dispatch({ type: 'deshacer', motivo: 'Saltó el freno de emergencia, así que se canceló.' })
+  }, [stopped, dispatch])
+
+  useEffect(() => window.app.entregas.onWindowAway(() => dispatch({ type: 'deshacer', motivo: 'Escondiste la ventana, así que se canceló.' })), [dispatch])
+
+  return (
+    <div className="delivery-center">
+      <h1 id="entrega-titulo">Tu entrega sale en</h1>
+      <div className="hex delivery-count" aria-hidden="true">
+        <span className="delivery-count-big">{left}</span>
+        <span className="delivery-count-sub">segundos</span>
+      </div>
+      <p className="sr-only" aria-live="polite">
+        {left === 1 ? 'Queda 1 segundo' : 'Quedan ' + left + ' segundos'}
+      </p>
+      <div className="delivery-bar" role="progressbar" aria-label="Tiempo para deshacer" aria-valuemin={0} aria-valuemax={UNDO_SECONDS} aria-valuenow={left}>
+        <div className="delivery-bar-fill" style={{ width: `${(left / UNDO_SECONDS) * 100}%` }} />
+      </div>
+      <p className="delivery-lead">
+        Se va a entregar <strong>{file.name}</strong> en {practica.nombre}
+        {grupo ? `, por el ${grupo}` : ''}.
+      </p>
+      <button type="button" className="btn delivery-undo" autoFocus onClick={() => dispatch({ type: 'deshacer', motivo: null })}>
+        <Icon name="undo" size={26} />
+        Deshacer
+      </button>
+      <p className="hint">También podés apretar Esc. Si no hacés nada, se envía cuando llegue a 0.</p>
+    </div>
   )
 }
