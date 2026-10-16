@@ -1,7 +1,7 @@
 import type { RemindersService } from '../core/reminders/reminders-service'
 import { IpcChannel } from '../shared/api'
 import type { DatosDeRecordatorio } from '../shared/reminders'
-import type { Ipc } from './ipc'
+import { isMielId, type Ipc } from './ipc'
 
 const MAX_TEXT = 500
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
@@ -43,7 +43,7 @@ export function reminderData(value: unknown): DatosDeRecordatorio {
   const vence = text('vence', true)!
   if (!STAMP.test(vence) || !isRealDate(vence)) throw new Error('Fecha inválida')
   const comisionId = text('comisionId', false)
-  if (comisionId !== null && !/^\d{1,12}$/.test(comisionId)) throw new Error('Materia inválida')
+  if (comisionId !== null && !isMielId(comisionId)) throw new Error('Materia inválida')
 
   return { titulo: text('titulo', true)!, vence, comisionId, formato: text('formato', false), notas: text('notas', false) }
 }

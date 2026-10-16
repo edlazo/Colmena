@@ -36,6 +36,8 @@ import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
 import { registerRemindersIpc } from './reminders-ipc'
 import { registerMateriasIpc } from './materias-ipc'
+import { registerEntregasIpc } from './entregas-ipc'
+import { EntregasService } from '../core/entregas/entregas-service'
 import { copyOldUserData } from './old-user-data'
 import { registerThemeIpc } from './theme'
 import { UpdateService } from './updates'
@@ -342,6 +344,7 @@ if (!app.requestSingleInstanceLock()) {
       registerPanelIpc(panel, miel.url, ipc)
       registerRemindersIpc(new RemindersService(database, reminders, panel), ipc)
       registerMateriasIpc(materias, ipc)
+      registerEntregasIpc(new EntregasService(client, async () => (await auth.resume()).status === 'signedIn'), ipc)
       registerNotificationsIpc(notifications, notifier, ipc)
       registerThemeIpc(join(userData, 'tema.txt'), ipc)
       // Solo la app instalada se actualiza: en desarrollo no hay versiones publicadas que buscar.

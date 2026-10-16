@@ -1,6 +1,7 @@
 import type { MielPages } from '../sync/round'
 import {
   parseCalendar,
+  parseDeliveryForm,
   parseForumTopics,
   parseInbox,
   parseMainPage,
@@ -19,6 +20,7 @@ import {
   type PublicacionForo,
   type TemaForo
 } from './pages'
+import type { FormularioDeEntrega } from '../../shared/entregas'
 import { MielError, type MielSession } from './session'
 
 export type LoginResult = 'ok' | 'rejected' | 'blocked'
@@ -117,6 +119,11 @@ export class MielClient implements MielPages {
     return parsePractica(await this.open(Paths.practica(comisionId, practicaId), signal))
   }
 
+  /** El formulario de entrega de una práctica: está en la misma página que su historial. */
+  async deliveryForm(comisionId: string, practicaId: string): Promise<FormularioDeEntrega | null> {
+    return parseDeliveryForm(await this.open(Paths.practica(comisionId, practicaId), undefined, true))
+  }
+
   /** Abre un mensaje. En MIeL queda marcado como leído. */
   async message(comisionId: string, mensajeId: string, signal?: AbortSignal): Promise<MensajeCompleto> {
     return parseMessage(await this.open(Paths.message(comisionId, mensajeId), signal))
@@ -131,9 +138,9 @@ export class MielClient implements MielPages {
     return parseCalendar(await this.open(Paths.calendar, signal))
   }
 
-  /** Navega a una página de MIeL y devuelve su HTML. */
-  private async open(path: string, signal?: AbortSignal): Promise<string> {
-    const res = await this.session.request({ method: 'GET', path }, signal)
+  /** Navega a una página de MIeL y devuelve su HTML. `manual`: la pidió el usuario, no la sincronización. */
+  private async open(path: string, signal?: AbortSignal, manual = false): Promise<string> {
+    const res = await this.session.request(manual ? { method: 'GET', path, manual } : { method: 'GET', path }, signal)
     if (res.status !== 200) {
       throw new MielError('unexpected', `MIeL respondió ${res.status} al abrir ${path}`)
     }

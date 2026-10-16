@@ -13,6 +13,9 @@ export interface Ipc {
   send(channel: string, value?: unknown): void
 }
 
+/** Un número de comisión o de práctica de MIeL, tal como llega de la ventana. */
+export const isMielId = (value: unknown): value is string => typeof value === 'string' && /^\d{1,12}$/.test(value)
+
 export function createIpc(getWindow: () => BrowserWindow | null): Ipc {
   return {
     handle(channel, handler) {

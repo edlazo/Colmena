@@ -1,5 +1,6 @@
 import type { AuthState } from './auth'
 import type { BrakeState } from './brake'
+import type { FormularioDeEntrega } from './entregas'
 import type { MateriaDetalle, MateriaResumen } from './materias'
 import type { AppNotification, AppSection, Toast } from './notifications'
 import type { PanelData } from './panel'
@@ -63,6 +64,10 @@ export interface AppApi {
     follow(id: string, seguida: boolean): Promise<MateriaResumen[]>
     /** Avisa que cambiaron los datos (terminó una vuelta): hay que volver a pedirlos. */
     onChange(listener: () => void): () => void
+  }
+  entregas: {
+    /** Lee de MIeL, en el momento, el formulario de entrega de la práctica; `null` si MIeL no lo muestra. */
+    form(comisionId: string, practicaId: string): Promise<FormularioDeEntrega | null>
   }
   /** El modo de la interfaz. Se guarda en esta PC y se aplica al abrir la app. */
   theme: {
@@ -128,6 +133,7 @@ export const IpcChannel = {
   materiasGet: 'materias:get',
   materiasFollow: 'materias:follow',
   materiasChanged: 'materias:changed',
+  entregasForm: 'entregas:form',
   themeSet: 'theme:set',
   updatesGetState: 'updates:getState',
   updatesCheck: 'updates:check',

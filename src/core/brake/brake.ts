@@ -126,15 +126,16 @@ export class Brake {
 
     const now = this.now()
     const path = req.path.split('?')[0] ?? req.path
+    const round = req.manual ? null : this.round
     this.rollDay(now)
 
     if (this.data.dayCount >= BRAKE_LIMITS.perDay) {
       return this.refuse(`Se llegó a ${BRAKE_LIMITS.perDay} peticiones en el día.`, startOfNextDay(now))
     }
-    if (this.round && this.round.count >= BRAKE_LIMITS.perRound) {
+    if (round && round.count >= BRAKE_LIMITS.perRound) {
       return this.refuse(`Una vuelta pasó las ${BRAKE_LIMITS.perRound} peticiones.`, startOfNextDay(now))
     }
-    if (this.round && (this.round.pages.get(path) ?? 0) >= BRAKE_LIMITS.samePagePerRound) {
+    if (round && (round.pages.get(path) ?? 0) >= BRAKE_LIMITS.samePagePerRound) {
       return this.refuse(`Se pidió la misma página más de ${BRAKE_LIMITS.samePagePerRound} veces en una vuelta (${path}).`)
     }
     if (path === LOGIN_PATH) {
@@ -146,13 +147,13 @@ export class Brake {
     }
 
     this.data.dayCount++
-    if (this.round) {
-      this.round.count++
-      this.round.pages.set(path, (this.round.pages.get(path) ?? 0) + 1)
+    if (round) {
+      round.count++
+      round.pages.set(path, (round.pages.get(path) ?? 0) + 1)
     }
     // Dentro de una vuelta, los conteos se guardan al terminarla. Un inicio de sesión se
     // guarda enseguida: es el límite que cuida que no se bloquee la cuenta.
-    if (this.round && path !== LOGIN_PATH) {
+    if (round && path !== LOGIN_PATH) {
       this.dirty = true
       return
     }

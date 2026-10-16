@@ -1,3 +1,4 @@
+import type { FormularioDeEntrega, OpcionDeEntrega } from '../../shared/entregas'
 import { all, attr, first, parseHtml, richText, text, type Element, type Root } from './html'
 
 /**
@@ -146,6 +147,19 @@ export class UnexpectedPageError extends Error {
   }
 }
 
+/** Lee una página y, si parece que la sesión venció, vuelve a entrar una sola vez y la lee de nuevo. */
+export async function readAgainIfExpired<T>(read: () => Promise<T>, ensureSession: () => Promise<boolean>, signal?: AbortSignal): Promise<T> {
+  try {
+    return await read()
+  } catch (err) {
+    if (signal?.aborted) throw err
+    // Con la sesión vencida, MIeL a veces muestra el ingreso y a veces otra página.
+    const maybeExpired = err instanceof NotLoggedInError || err instanceof UnexpectedPageError
+    if (!maybeExpired || !(await ensureSession())) throw err
+    return read()
+  }
+}
+
 /** El nombre de arriba a la derecha de la página principal, antes de "Mi perfil". */
 export function parseUserName(html: string): string | null {
   const block = first('.nombreUsuario', parseHtml(html))
@@ -286,6 +300,34 @@ export function parsePractica(html: string): PasoHistorial[] {
       mensaje: value('Mensaje')
     }
   })
+}
+
+/**
+ * El formulario "Nueva entrega" del detalle de una práctica, o `null` si MIeL no lo muestra.
+ * Solo se lee lo que hace falta para entregar: los docentes, si es grupal y los grupos.
+ */
+export function parseDeliveryForm(html: string): FormularioDeEntrega | null {
+  const doc = openPage(html, 'Entrega de prácticas')
+  const form = first('#formNuevaEntrega', doc)
+  if (!form) return null
+  // La primera opción de cada desplegable es "-- Seleccione… --", sin valor.
+  const options = (selector: string): OpcionDeEntrega[] =>
+    all(`${selector} option`, form)
+      .map((option) => ({ id: attr(option, 'value') ?? '', nombre: text(option) }))
+      .filter((option) => /^\d+$/.test(option.id))
+
+  const codPractica = attr(first('#codPractica', form), 'value') ?? ''
+  if (!/^\d+$/.test(codPractica)) throw new UnexpectedPageError('el formulario de entrega no trae el número de la práctica')
+  const docentes = options('#tutorDestinatario')
+  const casilla = first('#grupal', form)
+  if (docentes.length === 0) throw new UnexpectedPageError('el formulario de entrega no trae docentes')
+  return {
+    codPractica,
+    docentes,
+    // MIeL marca la casilla con un script al cargar la página, no con `checked`.
+    grupal: casilla !== null && /\$\(\s*['"]#grupal['"]\s*\)\.click\(\)/.test(html),
+    grupos: casilla ? options('#grupo') : []
+  }
 }
 
 export function parseCalendar(html: string): Evento[] {
