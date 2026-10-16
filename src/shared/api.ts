@@ -1,6 +1,6 @@
 import type { AuthState } from './auth'
 import type { BrakeState } from './brake'
-import type { FormularioDeEntrega } from './entregas'
+import type { ComprobanteDeEntrega, FormularioDeEntrega, PedidoDeEntrega } from './entregas'
 import type { MateriaDetalle, MateriaResumen } from './materias'
 import type { AppNotification, AppSection, Toast } from './notifications'
 import type { PanelData } from './panel'
@@ -68,6 +68,8 @@ export interface AppApi {
   entregas: {
     /** Lee de MIeL, en el momento, el formulario de entrega de la práctica; `null` si MIeL no lo muestra. */
     form(comisionId: string, practicaId: string): Promise<FormularioDeEntrega | null>
+    /** Modo simulación: el proceso principal revisa y arma la entrega como si la enviara, pero no le manda nada a MIeL. */
+    simulate(pedido: PedidoDeEntrega, archivo: File): Promise<ComprobanteDeEntrega>
     /** Avisa que la ventana se escondió junto al reloj o se minimizó: la cuenta para deshacer se cancela. */
     onWindowAway(listener: () => void): () => void
   }
@@ -137,6 +139,7 @@ export const IpcChannel = {
   materiasChanged: 'materias:changed',
   entregasForm: 'entregas:form',
   entregasWindowAway: 'entregas:windowAway',
+  entregasSimulate: 'entregas:simulate',
   themeSet: 'theme:set',
   updatesGetState: 'updates:getState',
   updatesCheck: 'updates:check',

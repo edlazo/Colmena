@@ -1,14 +1,10 @@
 import type { BrakeState } from '../../../shared/brake'
-import type { FormularioDeEntrega } from '../../../shared/entregas'
+import { MAX_BYTES, type ComprobanteDeEntrega, type FormularioDeEntrega } from '../../../shared/entregas'
 import type { PasoDePractica, PracticaDeMateria } from '../../../shared/materias'
 import { grupo, modalidad } from './materias'
 import { parseLocal } from './time'
 
-/**
- * Lo más que acepta MIeL por entrega.
- * shortcut: MIeL dice "hasta 40 MB" y no sabemos si cuenta 40 × 1024 × 1024 o 40.000.000 bytes; confirmarlo con la primera entrega real.
- */
-export const MAX_BYTES = 40 * 1024 * 1024
+export { MAX_BYTES }
 
 /** Por qué no se toma lo que se soltó en la zona, o `null` si es un solo archivo. */
 export function dropProblem(count: number, isFolder: boolean): string | null {
@@ -47,7 +43,7 @@ export function practiceNotes(p: PracticaDeMateria): { grupal: string | null; pr
   const team = grupo(p.historial)
   const grupal = modalidad(p) === 'Grupal'
   const prev = previous(p)
-  const numero = prev.count > 0 ? `${prev.count + 1}.ª entrega` : 'otra entrega'
+  const numero = deliveryOrdinal(p)
   return {
     grupal: grupal ? (team ? `Es grupal: se entrega por el ${team}. Vale para todo el grupo.` : 'Es grupal: la entrega vale para todo tu grupo.') : null,
     previa: prev.hay
@@ -56,12 +52,19 @@ export function practiceNotes(p: PracticaDeMateria): { grupal: string | null; pr
   }
 }
 
+/** Cuál sería la próxima entrega: "1.ª entrega", "2.ª entrega" u "otra entrega" si no se sabe cuántas hubo. */
+export function deliveryOrdinal(p: PracticaDeMateria): string {
+  const prev = previous(p)
+  if (!prev.hay) return '1.ª entrega'
+  return prev.count > 0 ? `${prev.count + 1}.ª entrega` : 'otra entrega'
+}
+
 /** El renglón "Número de entrega" de la confirmación: "1.ª entrega", o cuál es y que la anterior queda. */
 export function deliveryNumber(p: PracticaDeMateria): string {
   const prev = previous(p)
   if (!prev.hay) return '1.ª entrega'
-  const numero = prev.count > 0 ? `${prev.count + 1}.ª entrega` : 'Otra entrega'
-  return `${numero}. ${prev.dia ? `La del ${prev.dia}` : 'La anterior'} queda guardada en MIeL.`
+  const numero = deliveryOrdinal(p)
+  return `${numero.charAt(0).toUpperCase()}${numero.slice(1)}. ${prev.dia ? `La del ${prev.dia}` : 'La anterior'} queda guardada en MIeL.`
 }
 
 /** Los segundos para deshacer después de confirmar. */
@@ -98,8 +101,11 @@ export type DeliveryStep =
   | { name: 'confirmar'; form: FormularioDeEntrega }
   | { name: 'cuenta'; form: FormularioDeEntrega; startedAt: number }
   | { name: 'cancelada'; form: FormularioDeEntrega; motivo: string | null }
-  // shortcut: el envío todavía no está; al llegar a 0 se avisa que no salió nada. Lo reemplaza el modo simulación.
-  | { name: 'cero' }
+  /** Llegó a 0: ya no se puede deshacer. */
+  | { name: 'enviando'; form: FormularioDeEntrega }
+  | { name: 'enviada'; form: FormularioDeEntrega; comprobante: ComprobanteDeEntrega }
+  /** El proceso principal no la dejó salir: no se mandó nada. */
+  | { name: 'noEnviada'; form: FormularioDeEntrega; error: string }
 
 export type DeliveryEvent =
   /** "Continuar": se lee el formulario de MIeL. */
@@ -112,14 +118,16 @@ export type DeliveryEvent =
   | { type: 'confirmar'; at: number }
   | { type: 'tick'; at: number }
   | { type: 'deshacer'; motivo: string | null }
-  /** Desde "Entrega cancelada", de vuelta a la confirmación. */
+  /** Desde "Entrega cancelada" o "No se envió", de vuelta a la confirmación. */
   | { type: 'volver' }
+  | { type: 'enviada'; comprobante: ComprobanteDeEntrega }
+  | { type: 'noEnviada'; error: string }
 
 export const FIRST_STEP: DeliveryStep = { name: 'archivo', error: null }
 
 /**
  * El paso siguiente. Un evento que no corresponde al paso en que está no cambia nada: así un
- * "Deshacer" tardío, un segundo "Confirmar" o un aviso del freno después de 0 no hacen nada.
+ * "Deshacer" tardío, un segundo "Confirmar" o un aviso del freno durante el envío no hacen nada.
  */
 export function deliveryStep(step: DeliveryStep, event: DeliveryEvent): DeliveryStep {
   switch (event.type) {
@@ -139,10 +147,14 @@ export function deliveryStep(step: DeliveryStep, event: DeliveryEvent): Delivery
     case 'confirmar':
       return step.name === 'confirmar' ? { name: 'cuenta', form: step.form, startedAt: event.at } : step
     case 'tick':
-      return step.name === 'cuenta' && secondsLeft(step.startedAt, event.at) === 0 ? { name: 'cero' } : step
+      return step.name === 'cuenta' && secondsLeft(step.startedAt, event.at) === 0 ? { name: 'enviando', form: step.form } : step
     case 'deshacer':
       return step.name === 'cuenta' ? { name: 'cancelada', form: step.form, motivo: event.motivo } : step
     case 'volver':
-      return step.name === 'cancelada' ? { name: 'confirmar', form: step.form } : step
+      return step.name === 'cancelada' || step.name === 'noEnviada' ? { name: 'confirmar', form: step.form } : step
+    case 'enviada':
+      return step.name === 'enviando' ? { name: 'enviada', form: step.form, comprobante: event.comprobante } : step
+    case 'noEnviada':
+      return step.name === 'enviando' ? { name: 'noEnviada', form: step.form, error: event.error } : step
   }
 }

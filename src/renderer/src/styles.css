@@ -1859,3 +1859,71 @@ mark {
     transition: none;
   }
 }
+
+/* Después de la cuenta: el envío y el comprobante. */
+.delivery-sim {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px;
+  background: var(--honey);
+  color: var(--on-honey);
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+
+.delivery-center-top {
+  padding-bottom: 20px;
+}
+
+.delivery-receipt {
+  margin: 0 24px 20px;
+  padding: 16px;
+  background: var(--bg);
+  border-radius: var(--radius-panel);
+  grid-template-columns: 130px 1fr;
+  gap: 10px 16px;
+}
+
+.delivery-bar-busy {
+  position: relative;
+}
+
+.delivery-bar-run {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 35%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+  animation: run 1.6s ease-in-out infinite;
+}
+
+@keyframes run {
+  from {
+    left: -35%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delivery-bar-run {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+
+  .delivery .icon {
+    animation: none !important;
+  }
+}

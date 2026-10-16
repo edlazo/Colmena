@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState, type Dispatch, type DragEvent } from 'react'
-import type { FormularioDeEntrega, OpcionDeEntrega } from '../../shared/entregas'
+import { MAX_MENSAJE, type FormularioDeEntrega, type OpcionDeEntrega } from '../../shared/entregas'
 import type { MateriaDetalle, PracticaDeMateria } from '../../shared/materias'
 import { Hex, Icon } from './ui'
 import { useBrakeState } from './useBrakeState'
@@ -7,6 +7,7 @@ import { useNow } from './usePanel'
 import {
   brakeBlock,
   deliveryNumber,
+  deliveryOrdinal,
   deliveryStep,
   dropProblem,
   fileProblem,
@@ -18,7 +19,7 @@ import {
   UNDO_SECONDS,
   type DeliveryEvent
 } from './view/delivery'
-import { personName, practicaFormato, URGENCY_TONE } from './view/materias'
+import { personName, practicaFormato, sentence, URGENCY_TONE } from './view/materias'
 import { countdown, longDate, urgency } from './view/time'
 
 const STEPS = ['Archivo', 'Confirmar', 'Enviar']
@@ -74,6 +75,23 @@ export function DeliveryDialog({
     }
   }
 
+  // Al llegar a 0 sale el envío. En modo simulación el proceso principal lo arma y lo revisa, pero no lo manda.
+  useEffect(() => {
+    if (step.name !== 'enviando' || !file) return
+    let active = true
+    const pedido = { comisionId: materia.id, practicaId: practica.id, docente, grupo: step.form.grupal ? grupo : null, mensaje }
+    // Sin red de por medio la simulación es instantánea: Enviando queda un segundo para que se vea el paso.
+    const shown = new Promise((resolve) => setTimeout(resolve, 1000))
+    Promise.all([window.app.entregas.simulate(pedido, file), shown]).then(
+      ([comprobante]) => active && dispatch({ type: 'enviada', comprobante }),
+      (err: unknown) => active && dispatch({ type: 'noEnviada', error: ipcMessage(err) })
+    )
+    return () => {
+      active = false
+    }
+    // Solo al entrar en "enviando": lo demás no cambia mientras dura.
+  }, [step.name])
+
   const pickFile = (picked: File | null) => {
     setFile(picked)
     dispatch({ type: 'cambiarArchivo' })
@@ -87,6 +105,7 @@ export function DeliveryDialog({
       onClose={onClose}
       // Durante la cuenta, Esc es "Deshacer" y no cierra el diálogo.
       onCancel={(e) => {
+        if (step.name === 'enviando') return e.preventDefault()
         if (step.name !== 'cuenta') return
         e.preventDefault()
         dispatch({ type: 'deshacer', motivo: null })
@@ -173,19 +192,95 @@ export function DeliveryDialog({
         </div>
       )}
 
-      {step.name === 'cero' && (
-        <div className="delivery-center">
+      {(step.name === 'enviando' || step.name === 'enviada' || step.name === 'noEnviada') && <SimulationBanner />}
+
+      {step.name === 'enviando' && (
+        <div className="delivery-center" aria-busy="true">
           <Hex size={84} background="var(--brand-soft)" color="var(--brand-ink)">
-            <Icon name="cloud_upload" size={36} />
+            <Icon name="progress_activity" size={36} style={{ animation: 'spin 1.2s linear infinite' }} />
           </Hex>
-          <h1 id="entrega-titulo">Acá se enviaría a MIeL</h1>
-          <p className="delivery-lead">El envío todavía no está en esta versión: no se mandó nada a MIeL.</p>
-          <button type="button" className="btn btn-primary" onClick={close}>
-            Cerrar
-          </button>
+          <h1 id="entrega-titulo">Enviando la entrega a MIeL</h1>
+          <div className="delivery-bar delivery-bar-busy" role="progressbar" aria-label="Enviando">
+            <div className="delivery-bar-run" />
+          </div>
+          <p className="delivery-lead">
+            {file!.name} para {practica.nombre}.
+          </p>
+          <p className="hint">No cierres Colmena ni apagues la PC. Puede tardar hasta un minuto. Ya no se puede deshacer.</p>
+        </div>
+      )}
+
+      {step.name === 'enviada' && (
+        <>
+          <div className="delivery-center delivery-center-top">
+            <Hex size={84} background="var(--honey-soft)" color="var(--honey-ink)">
+              <Icon name="task_alt" size={40} />
+            </Hex>
+            <h1 id="entrega-titulo">Entrega simulada</h1>
+            <p className="delivery-lead">Así se vería el comprobante. La práctica y su recordatorio siguen como estaban.</p>
+          </div>
+          <dl className="delivery-sum delivery-receipt">
+            <dt>Práctica</dt>
+            <dd>
+              <strong>{practica.nombre}</strong>
+            </dd>
+            {step.form.grupal && (
+              <>
+                <dt>Grupo</dt>
+                <dd>{step.form.grupos.find((o) => o.id === grupo)?.nombre}</dd>
+              </>
+            )}
+            <dt>Archivo</dt>
+            <dd>
+              {step.comprobante.archivo}, {fileSize(step.comprobante.bytes)}
+            </dd>
+            <dt>Se hubiera enviado</dt>
+            <dd>
+              {sentence(longDate(step.comprobante.fecha))}, como {deliveryOrdinal(practica)}
+            </dd>
+          </dl>
+          <footer className="delivery-foot">
+            <button type="button" className="btn btn-primary" autoFocus onClick={close}>
+              Listo
+            </button>
+          </footer>
+        </>
+      )}
+
+      {step.name === 'noEnviada' && (
+        <div className="delivery-center">
+          <Hex size={84} background="var(--danger-soft)" color="var(--danger)">
+            <Icon name="error" size={36} />
+          </Hex>
+          <h1 id="entrega-titulo">No se pudo preparar la entrega</h1>
+          <p className="delivery-lead">{step.error} No se mandó nada a MIeL.</p>
+          <div className="actions">
+            <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: 'volver' })}>
+              Volver a la confirmación
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={close}>
+              Cerrar
+            </button>
+          </div>
         </div>
       )}
     </dialog>
+  )
+}
+
+/** Lo que dice el proceso principal, sin el "Error invoking remote method…" que agrega Electron. */
+function ipcMessage(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err)
+  return text.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}
+
+/** Mientras no exista el envío real, todo lo que pasa después de la cuenta es una simulación. */
+function SimulationBanner() {
+  return (
+    <p className="delivery-sim">
+      <Icon name="science" />
+      Modo simulación: nada de esto llega a MIeL
+    </p>
   )
 }
 
@@ -435,7 +530,7 @@ function ConfirmStep({
           <span>
             Mensaje para el docente <span className="hint">(opcional)</span>
           </span>
-          <textarea className="input delivery-message" rows={3} value={mensaje} onChange={(e) => setMensaje(e.target.value)} />
+          <textarea className="input delivery-message" rows={3} maxLength={MAX_MENSAJE} value={mensaje} onChange={(e) => setMensaje(e.target.value)} />
         </label>
 
         <p className="notice notice-warn">

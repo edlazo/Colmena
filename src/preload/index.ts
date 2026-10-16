@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IpcChannel, type AppApi } from '../shared/api'
 import type { AuthState } from '../shared/auth'
 import type { BrakeState } from '../shared/brake'
@@ -68,6 +68,8 @@ const api: AppApi = {
   },
   entregas: {
     form: (comisionId, practicaId) => ipcRenderer.invoke(IpcChannel.entregasForm, comisionId, practicaId),
+    // La ventana no ve rutas de archivos: el puente la saca del archivo elegido o soltado.
+    simulate: (pedido, archivo) => ipcRenderer.invoke(IpcChannel.entregasSimulate, pedido, webUtils.getPathForFile(archivo)),
     onWindowAway: (listener) => {
       const handler = (): void => listener()
       ipcRenderer.on(IpcChannel.entregasWindowAway, handler)
