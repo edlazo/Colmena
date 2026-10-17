@@ -40,6 +40,10 @@ export function registerEntregasIpc(entregas: EntregasService, simulation: Simul
 
   ipc.handle(IpcChannel.entregasForm, (comisionId, practicaId) => entregas.form(id(comisionId), id(practicaId)))
   ipc.handle(IpcChannel.entregasSend, (value, archivo, confirmacion) => entregas.send(pedido(value), ruta(archivo), envio(confirmacion)))
+  ipc.handle(IpcChannel.entregasCountdown, (value) => {
+    if (typeof value !== 'boolean') throw new Error('Valor inválido')
+    entregas.countdown(value)
+  })
   ipc.handle(IpcChannel.entregasGetSimulation, () => simulation.get())
   ipc.handle(IpcChannel.entregasSetSimulation, (value) => {
     if (typeof value !== 'boolean') throw new Error('Valor inválido')

@@ -18,6 +18,8 @@ export interface UpdateServiceOptions {
   current: string
   /** Avisa que hay una versión lista para instalar. */
   onReady?: (version: string) => void
+  /** Si hay una entrega en curso: instalar cierra la app y la cortaría. */
+  delivering?: () => boolean
   now?: () => Date
 }
 
@@ -37,6 +39,7 @@ export class UpdateService {
   private readonly updater: Updater | null
   private readonly current: string
   private readonly onReady: (version: string) => void
+  private readonly delivering: () => boolean
   private readonly now: () => Date
   private readonly listeners = new Set<Listener>()
   private state: UpdateState
@@ -46,6 +49,7 @@ export class UpdateService {
     this.updater = options.updater
     this.current = options.current
     this.onReady = options.onReady ?? (() => {})
+    this.delivering = options.delivering ?? (() => false)
     this.now = options.now ?? (() => new Date())
     this.state = this.updater ? { status: 'idle', current: this.current, checkedAt: null } : { status: 'disabled', current: this.current }
   }
@@ -91,9 +95,12 @@ export class UpdateService {
     return this.state
   }
 
-  /** "Actualizar": cierra la app, instala la versión nueva sin preguntar y la vuelve a abrir. */
+  /**
+   * "Actualizar": cierra la app, instala la versión nueva sin preguntar y la vuelve a abrir. Nunca
+   * durante una entrega: la versión queda lista y se instala con el próximo "Actualizar" o al salir.
+   */
   install(): boolean {
-    if (!this.updater || this.state.status !== 'ready') return false
+    if (!this.updater || this.state.status !== 'ready' || this.delivering()) return false
     this.updater.quitAndInstall(true, true)
     return true
   }

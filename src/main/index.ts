@@ -374,6 +374,8 @@ if (!app.requestSingleInstanceLock()) {
       const updates = new UpdateService({
         updater: app.isPackaged ? autoUpdater : null,
         current: app.getVersion(),
+        // Instalar cierra la app: nunca en plena cuenta para deshacer ni con una entrega saliendo.
+        delivering: () => entregas?.inProgress ?? false,
         onReady: (version) =>
           notify(`Colmena ${version} está lista`, 'Tocá "Actualizar" para instalarla, o se instala sola la próxima vez que salgas.')
       })

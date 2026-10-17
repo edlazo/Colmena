@@ -78,6 +78,20 @@ describe('actualizaciones', () => {
     expect(updater.installs).toEqual([[true, true]])
   })
 
+  it('durante una entrega no instala: cerrar la app la cortaría', async () => {
+    let delivering = true
+    const guarded = new UpdateService({ updater, current: '0.2.0', now: () => NOW, delivering: () => delivering })
+    guarded.start()
+    await vi.advanceTimersByTimeAsync(0)
+    updater.emit('update-downloaded', { version: '0.3.0' })
+
+    expect(guarded.install()).toBe(false)
+    expect(updater.installs).toEqual([])
+
+    delivering = false
+    expect(guarded.install()).toBe(true)
+  })
+
   it('"Buscar actualizaciones" no vuelve a buscar mientras baja una o si ya hay una lista', async () => {
     service.start()
     await vi.advanceTimersByTimeAsync(0)

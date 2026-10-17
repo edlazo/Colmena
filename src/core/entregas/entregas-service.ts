@@ -36,6 +36,9 @@ export interface EntregaRegistrada extends EntregaEnMiel {
   practicaId: string
 }
 
+/** La cuenta para deshacer dura 10 segundos: si la ventana no avisa que terminó, a los 30 se da por terminada. */
+const COUNTDOWN_LEASE_MS = 30_000
+
 /** Lo que se le mandaría a MIeL: los campos del formulario y el archivo, ya revisados. */
 export interface EnvioPreparado {
   campos: Record<string, string>
@@ -76,6 +79,8 @@ export class EntregasService {
   private uploading: Promise<unknown> | null = null
   /** La app se está cerrando: ya no sale ninguna subida. */
   private closing = false
+  /** Hasta cuándo dura la cuenta para deshacer que avisó la ventana (ms). */
+  private countdownUntil = 0
 
   constructor(pages: EntregasPages, ensureSession: () => Promise<boolean>, options: EntregasOptions = {}) {
     this.pages = pages
@@ -139,6 +144,19 @@ export class EntregasService {
   /** ¿Hay una entrega saliendo hacia MIeL? */
   get busy(): boolean {
     return this.sending !== null
+  }
+
+  /**
+   * La cuenta para deshacer vive en la ventana: avisa cuándo empieza y cuándo termina. Si la
+   * ventana se cae sin avisar, deja de contar sola al rato, para no trabar nada para siempre.
+   */
+  countdown(on: boolean): void {
+    this.countdownUntil = on ? this.now().getTime() + COUNTDOWN_LEASE_MS : 0
+  }
+
+  /** ¿Hay una entrega en curso, en la cuenta para deshacer o saliendo? Mientras tanto no se instala una actualización. */
+  get inProgress(): boolean {
+    return this.busy || this.now().getTime() < this.countdownUntil
   }
 
   /**
