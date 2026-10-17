@@ -84,9 +84,15 @@ export function chromeRequestHeaders(req: MielRequest, ctx: ChromeRequestContext
     return headers
   }
 
+  // El envío de un formulario con archivo es una navegación que sale de la página abierta.
+  if (req.upload) headers['Cache-Control'] = 'max-age=0'
   headers['sec-ch-ua'] = brands
   headers['sec-ch-ua-mobile'] = '?0'
   headers['sec-ch-ua-platform'] = '"Windows"'
+  if (req.upload) {
+    headers['Origin'] = ctx.origin
+    headers['Content-Type'] = `multipart/form-data; boundary=${req.upload.boundary}`
+  }
   headers['Upgrade-Insecure-Requests'] = '1'
   headers['User-Agent'] = userAgent
   headers['Accept'] = NAVIGATION_ACCEPT

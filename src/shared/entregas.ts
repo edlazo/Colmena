@@ -48,3 +48,17 @@ export interface ComprobanteDeEntrega {
   /** En modo simulación no se manda nada a MIeL. */
   simulada: boolean
 }
+
+/**
+ * Cada confirmación de la ventana: su número, para que la misma entrega no salga dos veces, y si
+ * se confirmó viendo el modo simulación.
+ */
+export interface EnvioDeEntrega {
+  token: string
+  simulada: boolean
+}
+
+export type ResultadoDeEntrega =
+  | { estado: 'enviada'; comprobante: ComprobanteDeEntrega }
+  /** Salió hacia MIeL, pero no se sabe si llegó: MIeL no respondió o respondió otra cosa. No se vuelve a mandar. */
+  | { estado: 'sinConfirmar'; comprobante: ComprobanteDeEntrega; detalle: string }

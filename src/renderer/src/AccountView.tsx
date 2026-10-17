@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AuthState } from '../../shared/auth'
 import type { MateriaResumen } from '../../shared/materias'
+import { deliveriesEnabled } from './DeliveryDialog'
 import { Icon } from './ui'
 import { useUpdates } from './useUpdates'
 import { accountName } from './view/account'
@@ -52,8 +53,50 @@ export function AccountView({ auth }: { auth: SessionState }) {
       </section>
 
       <FollowedMaterias />
+      {deliveriesEnabled && <Simulation />}
       <Updates />
     </>
+  )
+}
+
+/** El modo simulación de las entregas: hace todos los pasos menos el envío. Empieza prendido. */
+function Simulation() {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void window.app.entregas.getSimulation().then((value) => active && setOn(value))
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      setOn(await window.app.entregas.setSimulation(!on))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (on === null) return null
+  return (
+    <section className="panel account-card" aria-labelledby="entregas">
+      <h2 id="entregas" className="section-title">
+        Entregas
+      </h2>
+      <button type="button" role="switch" aria-checked={on} className="switch" disabled={busy} onClick={() => void toggle()}>
+        <span className="switch-track" aria-hidden="true" />
+        Modo simulación
+      </button>
+      <p className="hint">
+        {on
+          ? 'Prendido: una entrega hace todos los pasos menos el envío, y no llega nada a MIeL.'
+          : 'Apagado: al terminar la cuenta para deshacer, la entrega se envía a MIeL.'}
+      </p>
+    </section>
   )
 }
 

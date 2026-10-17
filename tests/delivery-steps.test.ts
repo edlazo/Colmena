@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brakeBlock, deliveryStep, FIRST_STEP, groupChoices, type DeliveryEvent, type DeliveryStep } from '../src/renderer/src/view/delivery'
+import { brakeBlock, deliveryStep, FIRST_STEP, groupChoices, resultEvent, type DeliveryEvent, type DeliveryStep } from '../src/renderer/src/view/delivery'
 import type { FormularioDeEntrega } from '../src/shared/entregas'
 
 const FORM: FormularioDeEntrega = { codPractica: '90001', docentes: [{ id: '0', nombre: 'Todos' }], grupal: false, grupos: [] }
@@ -13,15 +13,16 @@ const GRUPAL: FormularioDeEntrega = {
 }
 
 const run = (...events: DeliveryEvent[]): DeliveryStep => events.reduce(deliveryStep, FIRST_STEP)
-const toCountdown = (form = FORM): DeliveryEvent[] => [{ type: 'continuar' }, { type: 'leido', form }, { type: 'confirmar', at: 1000 }]
+const ENVIO = { token: '0c9b6f3e-2d7a-4b1c-9e8f-5a4d3c2b1a00', simulada: false }
+const toCountdown = (form = FORM): DeliveryEvent[] => [{ type: 'continuar' }, { type: 'leido', form }, { type: 'confirmar', at: 1000, envio: ENVIO }]
 
 describe('pasos de la entrega', () => {
   it('archivo → leyendo → confirmar → cuenta → 0', () => {
     expect(run({ type: 'continuar' })).toEqual({ name: 'leyendo' })
     expect(run({ type: 'continuar' }, { type: 'leido', form: FORM })).toEqual({ name: 'confirmar', form: FORM })
-    expect(run(...toCountdown())).toEqual({ name: 'cuenta', form: FORM, startedAt: 1000 })
+    expect(run(...toCountdown())).toEqual({ name: 'cuenta', form: FORM, startedAt: 1000, envio: ENVIO })
     expect(run(...toCountdown(), { type: 'tick', at: 10_999 })).toMatchObject({ name: 'cuenta' })
-    expect(run(...toCountdown(), { type: 'tick', at: 11_000 })).toEqual({ name: 'enviando', form: FORM })
+    expect(run(...toCountdown(), { type: 'tick', at: 11_000 })).toEqual({ name: 'enviando', form: FORM, envio: ENVIO })
   })
 
   it('sin formulario, o si falla la lectura, vuelve al archivo con el motivo', () => {
@@ -45,15 +46,15 @@ describe('pasos de la entrega', () => {
     expect(cancelada).toEqual({ name: 'cancelada', form: FORM, motivo: 'Saltó el freno.' })
     expect(deliveryStep(cancelada, { type: 'volver' })).toEqual({ name: 'confirmar', form: FORM })
     // Un aviso tardío (el freno, la ventana escondida) después de 0 no cambia nada: ya no se puede deshacer.
-    expect(run(...toCountdown(), { type: 'tick', at: 20_000 }, { type: 'deshacer', motivo: null })).toEqual({ name: 'enviando', form: FORM })
+    expect(run(...toCountdown(), { type: 'tick', at: 20_000 }, { type: 'deshacer', motivo: null })).toEqual({ name: 'enviando', form: FORM, envio: ENVIO })
     expect(run({ type: 'deshacer', motivo: null })).toEqual(FIRST_STEP)
   })
 
   it('un evento fuera de lugar no hace nada: ni un segundo Confirmar ni Continuar mientras lee', () => {
     const cuenta = run(...toCountdown())
-    expect(deliveryStep(cuenta, { type: 'confirmar', at: 5000 })).toBe(cuenta)
+    expect(deliveryStep(cuenta, { type: 'confirmar', at: 5000, envio: ENVIO })).toBe(cuenta)
     expect(run({ type: 'continuar' }, { type: 'continuar' })).toEqual({ name: 'leyendo' })
-    expect(run({ type: 'confirmar', at: 0 })).toEqual(FIRST_STEP)
+    expect(run({ type: 'confirmar', at: 0, envio: ENVIO })).toEqual(FIRST_STEP)
   })
 })
 
@@ -61,9 +62,25 @@ describe('después de la cuenta', () => {
   const COMPROBANTE = { fecha: '2026-10-16T16:40', archivo: 'caja.pdf', bytes: 2_516_582, simulada: true }
   const enviando = () => run(...toCountdown(), { type: 'tick', at: 11_000 })
 
+  it('lo que responde el proceso principal se vuelve el paso siguiente', () => {
+    expect(resultEvent({ estado: 'enviada', comprobante: COMPROBANTE })).toEqual({ type: 'enviada', comprobante: COMPROBANTE })
+    expect(resultEvent({ estado: 'sinConfirmar', comprobante: COMPROBANTE, detalle: 'MIeL no respondió en 60 segundos' })).toEqual({
+      type: 'sinConfirmar',
+      comprobante: COMPROBANTE,
+      detalle: 'MIeL no respondió en 60 segundos'
+    })
+  })
+
   it('el comprobante llega solo mientras se envía', () => {
     expect(deliveryStep(enviando(), { type: 'enviada', comprobante: COMPROBANTE })).toEqual({ name: 'enviada', form: FORM, comprobante: COMPROBANTE })
     expect(run(...toCountdown(), { type: 'enviada', comprobante: COMPROBANTE })).toMatchObject({ name: 'cuenta' })
+  })
+
+  it('si salió y no se sabe si llegó, no ofrece volver a mandarla', () => {
+    const incierta = deliveryStep(enviando(), { type: 'sinConfirmar', comprobante: COMPROBANTE, detalle: 'MIeL no respondió en 60 segundos' })
+    expect(incierta).toEqual({ name: 'sinConfirmar', form: FORM, comprobante: COMPROBANTE, detalle: 'MIeL no respondió en 60 segundos' })
+    expect(deliveryStep(incierta, { type: 'volver' })).toBe(incierta)
+    expect(deliveryStep(incierta, { type: 'enviada', comprobante: COMPROBANTE })).toBe(incierta)
   })
 
   it('si no la dejó salir, se vuelve a la confirmación', () => {

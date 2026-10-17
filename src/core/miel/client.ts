@@ -3,6 +3,7 @@ import {
   parseCalendar,
   parseDeliveryForm,
   parseForumTopics,
+  isLoginPage,
   parseInbox,
   parseMainPage,
   parseUserName,
@@ -22,6 +23,7 @@ import {
 } from './pages'
 import type { FormularioDeEntrega } from '../../shared/entregas'
 import { MielError, type MielSession } from './session'
+import type { Upload } from './upload'
 
 export type LoginResult = 'ok' | 'rejected' | 'blocked'
 
@@ -34,6 +36,7 @@ const Paths = {
   forumTopics: (comisionId: string) => `/forov2/temas/comision/${comisionId}`,
   practicas: (comisionId: string) => `/portafolio/practicas/comision/${comisionId}`,
   practica: (comisionId: string, practicaId: string) => `/portafolio/entregas/comision/${comisionId}/id/${practicaId}`,
+  nuevaEntrega: (comisionId: string) => `/portafolio/event/nuevaEntrega/comision/${comisionId}`,
   calendar: '/calendario/calendario/',
   message: (comisionId: string, mensajeId: string) =>
     `/mensajeria/verEntrada/comision/${comisionId}/pag/1/from/entrada/id/${mensajeId}`,
@@ -122,6 +125,17 @@ export class MielClient implements MielPages {
   /** El formulario de entrega de una práctica: está en la misma página que su historial. */
   async deliveryForm(comisionId: string, practicaId: string): Promise<FormularioDeEntrega | null> {
     return parseDeliveryForm(await this.open(Paths.practica(comisionId, practicaId), undefined, true))
+  }
+
+  /**
+   * Manda una entrega: el formulario "Nueva entrega" con su archivo, como lo envía el navegador.
+   * Una sola vez: si falla, no se sabe si llegó y no se vuelve a mandar. Que la respuesta sea una
+   * página de MIeL no prueba que haya llegado; para eso hay que volver a leer la práctica.
+   */
+  async deliver(comisionId: string, upload: Upload): Promise<void> {
+    const res = await this.session.request({ method: 'POST', path: Paths.nuevaEntrega(comisionId), upload, manual: true })
+    if (res.status < 200 || res.status >= 300) throw new MielError('unexpected', `MIeL respondió ${res.status} a la entrega`)
+    if (isLoginPage(res.body)) throw new MielError('unexpected', 'MIeL respondió a la entrega con la página de ingreso')
   }
 
   /** Abre un mensaje. En MIeL queda marcado como leído. */

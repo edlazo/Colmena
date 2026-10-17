@@ -39,6 +39,7 @@ import { registerMateriasIpc } from './materias-ipc'
 import { registerEntregasIpc } from './entregas-ipc'
 import { EntregasService } from '../core/entregas/entregas-service'
 import { copyOldUserData } from './old-user-data'
+import { SimulationSetting } from './simulation'
 import { registerThemeIpc } from './theme'
 import { UpdateService } from './updates'
 import { registerUpdatesIpc } from './updates-ipc'
@@ -49,6 +50,9 @@ const MIEL_URL = 'https://miel.unlam.edu.ar'
 
 /** Cuánto se espera, al salir, a que termine la vuelta en curso y se cierre la base. */
 const QUIT_TIMEOUT_MS = 10_000
+
+/** Lo más que se espera, al salir, a que termine de subir una entrega que sigue avanzando. */
+const UPLOAD_QUIT_MAX_MS = 5 * 60_000
 
 /**
  * En desarrollo, `MIEL_BASE_URL` apunta la app a un MIeL falso en esta PC
@@ -78,6 +82,8 @@ try {
 let mainWindow: BrowserWindow | null = null
 let database: AppDatabase | null = null
 let sync: SyncLoop | null = null
+/** Al salir se espera la entrega que esté saliendo: cortarla deja un archivo a medio subir. */
+let entregas: EntregasService | null = null
 /** Lo que se guarda al salir, después de frenar la sincronización y antes de cerrar la base. */
 const closeHooks: (() => Promise<void>)[] = []
 let tray: Tray | null = null
@@ -348,7 +354,9 @@ if (!app.requestSingleInstanceLock()) {
       registerPanelIpc(panel, miel.url, ipc)
       registerRemindersIpc(new RemindersService(database, reminders, panel), ipc)
       registerMateriasIpc(materias, ipc)
-      registerEntregasIpc(new EntregasService(client, async () => (await auth.resume()).status === 'signedIn'), ipc)
+      const simulation = new SimulationSetting(join(userData, 'simulacion.txt'))
+      entregas = new EntregasService(client, async () => (await auth.resume()).status === 'signedIn', { simulation: () => simulation.get() })
+      registerEntregasIpc(entregas, simulation, ipc)
       registerNotificationsIpc(notifications, notifier, ipc)
       registerThemeIpc(join(userData, 'tema.txt'), ipc)
       // Solo la app instalada se actualiza: en desarrollo no hay versiones publicadas que buscar.
@@ -394,12 +402,16 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault()
     const closing = database
     database = null
-    const tidy = (sync?.stop() ?? Promise.resolve())
+    // Una entrega en camino se espera entera antes de cerrar nada: cortarla deja un archivo a
+    // medio subir. Si MIeL no responde tiene su propio límite, y si avanza muy despacio, este tope.
+    const sending = Promise.race([entregas?.idle(), new Promise<void>((resolve) => setTimeout(resolve, UPLOAD_QUIT_MAX_MS))])
+    const tidy = sending
+      .then(() => sync?.stop())
       .then(() => Promise.allSettled(closeHooks.map((hook) => hook())))
       .then(() => closing.close())
     // Salir nunca queda colgado: si cerrar tarda demasiado, se sale igual. La base se
     // guarda aparte y se renombra al final, así que cortar a mitad no la deja rota.
-    const limit = new Promise<void>((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS))
+    const limit = sending.then(() => new Promise<void>((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS)))
     void Promise.race([tidy, limit])
       .catch((err: unknown) => console.error('Error al cerrar la app', err))
       .finally(() => app.exit(0))

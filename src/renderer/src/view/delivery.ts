@@ -1,5 +1,5 @@
 import type { BrakeState } from '../../../shared/brake'
-import { MAX_BYTES, type ComprobanteDeEntrega, type FormularioDeEntrega } from '../../../shared/entregas'
+import { MAX_BYTES, type ComprobanteDeEntrega, type EnvioDeEntrega, type FormularioDeEntrega, type ResultadoDeEntrega } from '../../../shared/entregas'
 import type { PasoDePractica, PracticaDeMateria } from '../../../shared/materias'
 import { grupo, modalidad } from './materias'
 import { parseLocal } from './time'
@@ -99,11 +99,14 @@ export type DeliveryStep =
   | { name: 'archivo'; error: string | null }
   | { name: 'leyendo' }
   | { name: 'confirmar'; form: FormularioDeEntrega }
-  | { name: 'cuenta'; form: FormularioDeEntrega; startedAt: number }
+  /** `envio`: lo que se confirmó, con su número para que no salga dos veces. */
+  | { name: 'cuenta'; form: FormularioDeEntrega; startedAt: number; envio: EnvioDeEntrega }
   | { name: 'cancelada'; form: FormularioDeEntrega; motivo: string | null }
   /** Llegó a 0: ya no se puede deshacer. */
-  | { name: 'enviando'; form: FormularioDeEntrega }
+  | { name: 'enviando'; form: FormularioDeEntrega; envio: EnvioDeEntrega }
   | { name: 'enviada'; form: FormularioDeEntrega; comprobante: ComprobanteDeEntrega }
+  /** Salió, pero no se sabe si llegó: no se ofrece volver a mandarla. */
+  | { name: 'sinConfirmar'; form: FormularioDeEntrega; comprobante: ComprobanteDeEntrega; detalle: string }
   /** El proceso principal no la dejó salir: no se mandó nada. */
   | { name: 'noEnviada'; form: FormularioDeEntrega; error: string }
 
@@ -115,15 +118,23 @@ export type DeliveryEvent =
   | { type: 'fallo'; error: string }
   /** Se eligió otro archivo, o se volvió a elegirlo desde la confirmación. */
   | { type: 'cambiarArchivo' }
-  | { type: 'confirmar'; at: number }
+  | { type: 'confirmar'; at: number; envio: EnvioDeEntrega }
   | { type: 'tick'; at: number }
   | { type: 'deshacer'; motivo: string | null }
   /** Desde "Entrega cancelada" o "No se envió", de vuelta a la confirmación. */
   | { type: 'volver' }
   | { type: 'enviada'; comprobante: ComprobanteDeEntrega }
+  | { type: 'sinConfirmar'; comprobante: ComprobanteDeEntrega; detalle: string }
   | { type: 'noEnviada'; error: string }
 
 export const FIRST_STEP: DeliveryStep = { name: 'archivo', error: null }
+
+/** El evento que corresponde a lo que respondió el proceso principal al enviar. */
+export function resultEvent(resultado: ResultadoDeEntrega): DeliveryEvent {
+  return resultado.estado === 'enviada'
+    ? { type: 'enviada', comprobante: resultado.comprobante }
+    : { type: 'sinConfirmar', comprobante: resultado.comprobante, detalle: resultado.detalle }
+}
 
 /**
  * El paso siguiente. Un evento que no corresponde al paso en que está no cambia nada: así un
@@ -145,15 +156,17 @@ export function deliveryStep(step: DeliveryStep, event: DeliveryEvent): Delivery
     case 'cambiarArchivo':
       return step.name === 'archivo' || step.name === 'confirmar' ? FIRST_STEP : step
     case 'confirmar':
-      return step.name === 'confirmar' ? { name: 'cuenta', form: step.form, startedAt: event.at } : step
+      return step.name === 'confirmar' ? { name: 'cuenta', form: step.form, startedAt: event.at, envio: event.envio } : step
     case 'tick':
-      return step.name === 'cuenta' && secondsLeft(step.startedAt, event.at) === 0 ? { name: 'enviando', form: step.form } : step
+      return step.name === 'cuenta' && secondsLeft(step.startedAt, event.at) === 0 ? { name: 'enviando', form: step.form, envio: step.envio } : step
     case 'deshacer':
       return step.name === 'cuenta' ? { name: 'cancelada', form: step.form, motivo: event.motivo } : step
     case 'volver':
       return step.name === 'cancelada' || step.name === 'noEnviada' ? { name: 'confirmar', form: step.form } : step
     case 'enviada':
       return step.name === 'enviando' ? { name: 'enviada', form: step.form, comprobante: event.comprobante } : step
+    case 'sinConfirmar':
+      return step.name === 'enviando' ? { name: 'sinConfirmar', form: step.form, comprobante: event.comprobante, detalle: event.detalle } : step
     case 'noEnviada':
       return step.name === 'enviando' ? { name: 'noEnviada', form: step.form, error: event.error } : step
   }

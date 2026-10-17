@@ -69,7 +69,9 @@ const api: AppApi = {
   entregas: {
     form: (comisionId, practicaId) => ipcRenderer.invoke(IpcChannel.entregasForm, comisionId, practicaId),
     // La ventana no ve rutas de archivos: el puente la saca del archivo elegido o soltado.
-    simulate: (pedido, archivo) => ipcRenderer.invoke(IpcChannel.entregasSimulate, pedido, webUtils.getPathForFile(archivo)),
+    send: (pedido, archivo, envio) => ipcRenderer.invoke(IpcChannel.entregasSend, pedido, webUtils.getPathForFile(archivo), envio),
+    getSimulation: () => ipcRenderer.invoke(IpcChannel.entregasGetSimulation),
+    setSimulation: (on) => ipcRenderer.invoke(IpcChannel.entregasSetSimulation, on),
     onWindowAway: (listener) => {
       const handler = (): void => listener()
       ipcRenderer.on(IpcChannel.entregasWindowAway, handler)

@@ -1,11 +1,12 @@
 import type { EntregasService } from '../core/entregas/entregas-service'
 import { IpcChannel } from '../shared/api'
-import { MAX_MENSAJE, type PedidoDeEntrega } from '../shared/entregas'
+import { MAX_MENSAJE, type EnvioDeEntrega, type PedidoDeEntrega } from '../shared/entregas'
 import { isMielId, type Ipc } from './ipc'
+import type { SimulationSetting } from './simulation'
 
 const MAX_RUTA = 1024
 
-export function registerEntregasIpc(entregas: EntregasService, ipc: Ipc): void {
+export function registerEntregasIpc(entregas: EntregasService, simulation: SimulationSetting, ipc: Ipc): void {
   const id = (value: unknown): string => {
     if (!isMielId(value)) throw new Error('Número inválido')
     return value
@@ -29,7 +30,19 @@ export function registerEntregasIpc(entregas: EntregasService, ipc: Ipc): void {
     if (typeof value !== 'string' || value === '' || value.length > MAX_RUTA) throw new Error('Archivo inválido')
     return value
   }
+  const envio = (value: unknown): EnvioDeEntrega => {
+    if (typeof value !== 'object' || value === null) throw new Error('Envío inválido')
+    const e = value as Record<string, unknown>
+    if (typeof e['token'] !== 'string' || !/^[0-9a-f-]{36}$/.test(e['token'])) throw new Error('Envío inválido')
+    if (typeof e['simulada'] !== 'boolean') throw new Error('Envío inválido')
+    return { token: e['token'], simulada: e['simulada'] }
+  }
 
   ipc.handle(IpcChannel.entregasForm, (comisionId, practicaId) => entregas.form(id(comisionId), id(practicaId)))
-  ipc.handle(IpcChannel.entregasSimulate, (value, archivo) => entregas.simulate(pedido(value), ruta(archivo)))
+  ipc.handle(IpcChannel.entregasSend, (value, archivo, confirmacion) => entregas.send(pedido(value), ruta(archivo), envio(confirmacion)))
+  ipc.handle(IpcChannel.entregasGetSimulation, () => simulation.get())
+  ipc.handle(IpcChannel.entregasSetSimulation, (value) => {
+    if (typeof value !== 'boolean') throw new Error('Valor inválido')
+    return simulation.set(value)
+  })
 }

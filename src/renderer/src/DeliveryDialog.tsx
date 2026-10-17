@@ -15,12 +15,13 @@ import {
   FIRST_STEP,
   groupChoices,
   practiceNotes,
+  resultEvent,
   secondsLeft,
   UNDO_SECONDS,
   type DeliveryEvent
 } from './view/delivery'
 import { personName, practicaFormato, sentence, URGENCY_TONE } from './view/materias'
-import { countdown, longDate, urgency } from './view/time'
+import { countdown, longDate, shortDate, urgency } from './view/time'
 
 const STEPS = ['Archivo', 'Confirmar', 'Enviar']
 
@@ -32,8 +33,8 @@ const optionName = (o: OpcionDeEntrega) => (o.id === '0' ? o.nombre : personName
 
 /**
  * "Entregar práctica": elegir el archivo y revisarlo junto con la práctica, confirmar con el
- * formulario de MIeL y esperar los 10 segundos para deshacer. Hasta acá no se manda nada a MIeL.
- * `vence` es el cierre que se muestra, con hora, si se conoce.
+ * formulario de MIeL, esperar los 10 segundos para deshacer y enviar. En modo simulación hace
+ * todo menos el envío. `vence` es el cierre que se muestra, con hora, si se conoce.
  */
 export function DeliveryDialog({
   materia,
@@ -53,8 +54,17 @@ export function DeliveryDialog({
   const [docente, setDocente] = useState('')
   const [grupo, setGrupo] = useState('')
   const [mensaje, setMensaje] = useState('')
+  /** Si está prendido el modo simulación; `null` mientras se pregunta. */
+  const [simulada, setSimulada] = useState<boolean | null>(null)
 
   useEffect(() => ref.current?.showModal(), [])
+  useEffect(() => {
+    let active = true
+    void window.app.entregas.getSimulation().then((on) => active && setSimulada(on))
+    return () => {
+      active = false
+    }
+  }, [])
 
   const close = () => ref.current?.close()
 
@@ -76,14 +86,15 @@ export function DeliveryDialog({
   }
 
   // Al llegar a 0 sale el envío. En modo simulación el proceso principal lo arma y lo revisa, pero no lo manda.
+  // Si este efecto corre dos veces, la misma confirmación (`envio.token`) no sale de nuevo: vuelve su resultado.
   useEffect(() => {
     if (step.name !== 'enviando' || !file) return
     let active = true
     const pedido = { comisionId: materia.id, practicaId: practica.id, docente, grupo: step.form.grupal ? grupo : null, mensaje }
     // Sin red de por medio la simulación es instantánea: Enviando queda un segundo para que se vea el paso.
     const shown = new Promise((resolve) => setTimeout(resolve, 1000))
-    Promise.all([window.app.entregas.simulate(pedido, file), shown]).then(
-      ([comprobante]) => active && dispatch({ type: 'enviada', comprobante }),
+    Promise.all([window.app.entregas.send(pedido, file, step.envio), shown]).then(
+      ([resultado]) => active && dispatch(resultEvent(resultado)),
       (err: unknown) => active && dispatch({ type: 'noEnviada', error: ipcMessage(err) })
     )
     return () => {
@@ -100,7 +111,7 @@ export function DeliveryDialog({
   return (
     <dialog
       ref={ref}
-      className="delivery"
+      className={simulada ? 'delivery delivery-simulated' : 'delivery'}
       aria-labelledby="entrega-titulo"
       onClose={onClose}
       // Durante la cuenta, Esc es "Deshacer" y no cierra el diálogo.
@@ -111,6 +122,8 @@ export function DeliveryDialog({
         dispatch({ type: 'deshacer', motivo: null })
       }}
     >
+      {simulada && <SimulationBanner />}
+
       {(step.name === 'archivo' || step.name === 'leyendo' || step.name === 'confirmar') && (
         <>
           <header className="delivery-head">
@@ -157,7 +170,8 @@ export function DeliveryDialog({
           setMensaje={setMensaje}
           onBack={() => dispatch({ type: 'cambiarArchivo' })}
           onCancel={close}
-          onConfirm={() => dispatch({ type: 'confirmar', at: performance.now() })}
+          simulada={simulada}
+          onConfirm={() => simulada !== null && dispatch({ type: 'confirmar', at: performance.now(), envio: { token: crypto.randomUUID(), simulada } })}
         />
       )}
 
@@ -192,14 +206,12 @@ export function DeliveryDialog({
         </div>
       )}
 
-      {(step.name === 'enviando' || step.name === 'enviada' || step.name === 'noEnviada') && <SimulationBanner />}
-
       {step.name === 'enviando' && (
         <div className="delivery-center" aria-busy="true">
           <Hex size={84} background="var(--brand-soft)" color="var(--brand-ink)">
             <Icon name="progress_activity" size={36} style={{ animation: 'spin 1.2s linear infinite' }} />
           </Hex>
-          <h1 id="entrega-titulo">Enviando la entrega a MIeL</h1>
+          <h1 id="entrega-titulo">{step.envio.simulada ? 'Simulando el envío' : 'Enviando la entrega a MIeL'}</h1>
           <div className="delivery-bar delivery-bar-busy" role="progressbar" aria-label="Enviando">
             <div className="delivery-bar-run" />
           </div>
@@ -210,7 +222,47 @@ export function DeliveryDialog({
         </div>
       )}
 
-      {step.name === 'enviada' && (
+      {step.name === 'enviada' && !step.comprobante.simulada && (
+        <>
+          <div className="delivery-center delivery-center-top">
+            <Hex size={84} background="var(--brand-ink)" color="var(--on-brand)">
+              <Icon name="task_alt" size={40} />
+            </Hex>
+            <h1 id="entrega-titulo">Entrega enviada a MIeL</h1>
+            <p className="delivery-lead">{sentence(longDate(step.comprobante.fecha))}</p>
+          </div>
+          <dl className="delivery-sum delivery-receipt">
+            <dt>Práctica</dt>
+            <dd>
+              <strong>{practica.nombre}</strong>
+            </dd>
+            <dt>Materia</dt>
+            <dd>{materia.nombre}</dd>
+            {step.form.grupal && (
+              <>
+                <dt>Grupo</dt>
+                <dd>{step.form.grupos.find((o) => o.id === grupo)?.nombre}</dd>
+              </>
+            )}
+            <dt>Archivo</dt>
+            <dd>
+              {step.comprobante.archivo}, {fileSize(step.comprobante.bytes)}
+            </dd>
+          </dl>
+          <p className="hint delivery-note">MIeL recibió el archivo. Para estar seguro, revisá en MIeL que figure la entrega.</p>
+          <footer className="delivery-foot">
+            <button type="button" className="btn btn-secondary" onClick={() => void window.app.miel.open(practica.enlace)}>
+              <Icon name="open_in_new" />
+              Ver en MIeL
+            </button>
+            <button type="button" className="btn btn-primary" autoFocus onClick={close}>
+              Listo
+            </button>
+          </footer>
+        </>
+      )}
+
+      {step.name === 'enviada' && step.comprobante.simulada && (
         <>
           <div className="delivery-center delivery-center-top">
             <Hex size={84} background="var(--honey-soft)" color="var(--honey-ink)">
@@ -240,8 +292,43 @@ export function DeliveryDialog({
             </dd>
           </dl>
           <footer className="delivery-foot">
+            <TurnOffSimulation />
             <button type="button" className="btn btn-primary" autoFocus onClick={close}>
               Listo
+            </button>
+          </footer>
+        </>
+      )}
+
+      {step.name === 'sinConfirmar' && (
+        <>
+          <div className="delivery-center delivery-center-top">
+            <Hex size={84} background="var(--danger-soft)" color="var(--danger)">
+              <Icon name="cloud_off" size={40} />
+            </Hex>
+            <h1 id="entrega-titulo">No pude confirmar la entrega</h1>
+            <p className="delivery-lead" role="alert">
+              El archivo salió, pero MIeL no respondió como se esperaba. Puede que la entrega haya llegado igual: revisala en MIeL antes de hacer otra cosa.
+            </p>
+          </div>
+          <div className="delivery-body">
+            <p className="notice notice-warn">
+              <Icon name="content_copy" />
+              <span>
+                <strong>No la vuelvas a entregar sin revisar.</strong> Si ya figura, una nueva entrega quedaría como otra entrega más.
+              </span>
+            </p>
+            <p className="hint">
+              Detalle técnico: {step.detalle}, {shortDate(step.comprobante.fecha)}.
+            </p>
+          </div>
+          <footer className="delivery-foot">
+            <button type="button" className="btn btn-ghost" onClick={close}>
+              Cerrar
+            </button>
+            <button type="button" className="btn btn-primary" autoFocus onClick={() => void window.app.miel.open(practica.enlace)}>
+              <Icon name="open_in_new" />
+              Revisar en MIeL
             </button>
           </footer>
         </>
@@ -274,13 +361,30 @@ function ipcMessage(err: unknown): string {
   return text.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
-/** Mientras no exista el envío real, todo lo que pasa después de la cuenta es una simulación. */
+/** Con el modo simulación prendido, todo el diálogo lo dice: nada de lo que pasa llega a MIeL. */
 function SimulationBanner() {
   return (
     <p className="delivery-sim">
       <Icon name="science" />
       Modo simulación: nada de esto llega a MIeL
     </p>
+  )
+}
+
+/** "Desactivar el modo simulación", en el comprobante simulado: la próxima entrega ya sale de verdad. */
+function TurnOffSimulation() {
+  const [off, setOff] = useState(false)
+  if (off) {
+    return (
+      <p className="hint delivery-foot-hint" role="status">
+        Listo: la próxima entrega se envía a MIeL.
+      </p>
+    )
+  }
+  return (
+    <button type="button" className="btn btn-ghost" onClick={() => void window.app.entregas.setSimulation(false).then(() => setOff(true))}>
+      Desactivar el modo simulación
+    </button>
   )
 }
 
@@ -473,6 +577,7 @@ function ConfirmStep({
   setMensaje,
   onBack,
   onCancel,
+  simulada,
   onConfirm
 }: {
   materia: MateriaDetalle
@@ -480,6 +585,8 @@ function ConfirmStep({
   vence: string | null
   file: File
   form: FormularioDeEntrega
+  /** `null` mientras se pregunta: hasta saberlo no se puede confirmar. */
+  simulada: boolean | null
   docente: string
   setDocente: (id: string) => void
   grupo: string
@@ -536,7 +643,8 @@ function ConfirmStep({
         <p className="notice notice-warn">
           <Icon name="undo" />
           <span>
-            Después de confirmar vas a tener <strong>{UNDO_SECONDS} segundos para deshacer</strong>. Pasado ese tiempo, se envía a MIeL.
+            Después de confirmar vas a tener <strong>{UNDO_SECONDS} segundos para deshacer</strong>.{' '}
+            {simulada ? 'Pasado ese tiempo, se simula el envío: no llega nada a MIeL.' : 'Pasado ese tiempo, se envía a MIeL.'}
           </span>
         </p>
       </div>
@@ -549,7 +657,7 @@ function ConfirmStep({
         <button type="button" className="btn btn-secondary" onClick={onCancel}>
           Cancelar
         </button>
-        <button type="button" className="btn btn-primary" onClick={onConfirm}>
+        <button type="button" className="btn btn-primary" disabled={simulada === null} onClick={onConfirm}>
           <Icon name="send" />
           Confirmar entrega
         </button>

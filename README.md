@@ -71,7 +71,7 @@ Ninguna entrega sale sin confirmación: en MIeL una entrega no se puede borrar n
 - [x] Revisar antes de enviar: el archivo (que no esté vacío y pese menos de 40 MB) y la práctica (si ya tiene una entrega y si es grupal)
 - [x] Confirmación con materia, práctica, docente destinatario, grupo, archivo y mensaje, y una cuenta regresiva de 10 segundos con "Deshacer" (se cancela si se cierra la app o salta el freno)
 - [x] Modo simulación: todos los pasos menos el envío
-- [ ] Envío real, sin mandar dos veces y sin cortar un archivo a mitad de camino
+- [x] Envío real, sin mandar dos veces y sin cortar un archivo a mitad de camino. El modo simulación queda como interruptor en Cuenta, prendido de entrada
 - [ ] Que una actualización nunca se instale durante una entrega (cuenta regresiva o envío en curso)
 - [ ] Comprobación en MIeL: la entrega figura con fecha y hora, queda en el historial, el recordatorio pasa a entregado y sale el aviso "Entrega registrada"
 
