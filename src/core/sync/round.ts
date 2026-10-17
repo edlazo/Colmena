@@ -90,6 +90,11 @@ export interface RoundOptions {
   wait?: (ms: number, signal: AbortSignal) => Promise<void>
   random?: () => number
   now?: () => Date
+  /**
+   * Comisiones cuya lista de prácticas se lee en esta vuelta aunque no toque la revisión completa:
+   * las de entregas sin confirmar, para buscarlas cuanto antes.
+   */
+  practicasDue?: () => string[]
 }
 
 export interface RoundSummary {
@@ -161,6 +166,7 @@ export class SyncRound {
   private readonly wait: (ms: number, signal: AbortSignal) => Promise<void>
   private readonly random: () => number
   private readonly now: () => Date
+  private readonly practicasDue: () => string[]
   /** Intentos fallidos de abrir cada mensaje (`mensaje:<id>`), tema (`tema:<id>`) o práctica (`practica:<comisión>/<id>`). */
   private readonly openFailures = new Map<string, number>()
 
@@ -171,6 +177,7 @@ export class SyncRound {
     this.wait = options.wait ?? abortableWait
     this.random = options.random ?? Math.random
     this.now = options.now ?? (() => new Date())
+    this.practicasDue = options.practicasDue ?? (() => [])
   }
 
   /**
@@ -187,6 +194,7 @@ export class SyncRound {
 
     const lastFull = this.store.lastFullCheckAt()
     const full = lastFull === null || this.now().getTime() - lastFull.getTime() >= FULL_CHECK_EVERY
+    const practicasDue = new Set(this.practicasDue())
 
     const step = <T>(label: string, read: () => Promise<T>, save: (page: T) => Promise<number>): Step => ({
       label,
@@ -302,7 +310,7 @@ export class SyncRound {
       } else {
         steps.push(...topicOpens(comision))
       }
-      if (full || comision.practicasLeidasEl === null) {
+      if (full || comision.practicasLeidasEl === null || practicasDue.has(comision.id)) {
         steps.push({
           ...step(
             `prácticas de ${comision.nombre}`,

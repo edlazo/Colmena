@@ -208,5 +208,17 @@ export const MIGRATIONS: readonly string[] = [
   // o por ser nuevos y estar al día.
   `ALTER TABLE foro_temas ADD COLUMN abierto_el TEXT;
    UPDATE foro_temas SET abierto_el = visto_el
-   WHERE (previo = 0 AND leido_mensajes IS NOT NULL) OR EXISTS (SELECT 1 FROM foro_publicaciones p WHERE p.tema_id = foro_temas.id);`
+   WHERE (previo = 0 AND leido_mensajes IS NOT NULL) OR EXISTS (SELECT 1 FROM foro_publicaciones p WHERE p.tema_id = foro_temas.id);`,
+
+  // 10: entregas que salieron hacia MIeL pero no se pudieron confirmar. Después de cada vuelta se
+  // buscan en el historial guardado de la práctica: `entregas_antes` es cuántas mostraba antes de
+  // enviar, así que la nueva es una de las de más, con el mismo archivo.
+  `CREATE TABLE entregas_sin_confirmar (
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     practica_id TEXT NOT NULL,
+     archivo TEXT NOT NULL,
+     entregas_antes INTEGER NOT NULL,
+     enviada_el TEXT NOT NULL,
+     PRIMARY KEY (comision_id, practica_id, enviada_el)
+   ) STRICT;`
 ]

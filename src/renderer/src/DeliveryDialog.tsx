@@ -338,7 +338,8 @@ export function DeliveryDialog({
               </span>
             </p>
             <p className="hint">
-              Detalle técnico: {step.detalle}, {shortDate(step.comprobante.fecha)}.
+              Colmena va a revisar la lista de prácticas en la próxima vuelta y te avisa si la encuentra. Detalle técnico: {step.detalle},{' '}
+              {shortDate(step.comprobante.fecha)}.
             </p>
           </div>
           <footer className="delivery-foot">

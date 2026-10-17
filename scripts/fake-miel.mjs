@@ -7,6 +7,7 @@
 //   POST /__pruebas/mantenimiento    todo responde 503, para ver saltar el freno de emergencia
 //   POST /__pruebas/vencer-sesiones  la sesión vence, como de un día para el otro
 //   POST /__pruebas/entregas-mudas   prende o apaga: la próxima entrega se guarda pero MIeL no responde
+//   POST /__pruebas/entregas-tardias prende o apaga: la próxima entrega figura en MIeL recién a los 2 minutos
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -43,8 +44,16 @@ let corrected = false
 
 /** Entregas recibidas, por `comisión/práctica`, de la más vieja a la más nueva. */
 const deliveries = new Map()
-/** Con `/__pruebas/entregas-mudas`, una entrega se guarda pero nunca se responde: así se ve "No pude confirmar". */
+/** Con `/__pruebas/entregas-mudas`, una entrega se guarda pero nunca se responde. Junto con `entregas-tardias`, se ve "No pude confirmar". */
 let muteDeliveries = false
+/** Con `/__pruebas/entregas-tardias`, una entrega figura recién a los 2 minutos: la comprobación no la encuentra. */
+let lateDeliveries = false
+const LATE_MS = 2 * 60_000
+
+/** Las entregas de una práctica que ya figuran en MIeL. */
+function visibleDeliveries(key) {
+  return (deliveries.get(key) ?? []).filter((d) => d.visible <= Date.now())
+}
 
 async function internalPage(name, comision, item) {
   let html = await readFile(new URL(`../fixtures/miel/${name}.html`, import.meta.url), 'utf8')
@@ -115,7 +124,7 @@ const escapeHtml = (value) =>
 
 /** Las entregas recibidas arriba del historial de la práctica, numeradas después de las que ya tiene. */
 function withDeliveries(html, comision, practica) {
-  const received = deliveries.get(`${comision}/${practica}`) ?? []
+  const received = visibleDeliveries(`${comision}/${practica}`)
   if (received.length === 0) return html
   const previous = (html.match(/º ENTREGA/g) ?? []).length
   const blocks = received.map((d, i) => `<div class="w3-padding entrega">
@@ -133,9 +142,10 @@ function withDeliveries(html, comision, practica) {
 
 /** En la lista de prácticas, la columna "Entrega" de cada práctica entregada lleva la fecha de la última. */
 function withDeliveredList(html, comision) {
-  for (const [key, received] of deliveries) {
+  for (const key of deliveries.keys()) {
     const [deliveredIn, practica] = key.split('/')
-    if (deliveredIn !== comision) continue
+    const received = visibleDeliveries(key)
+    if (deliveredIn !== comision || received.length === 0) continue
     const row = new RegExp(`(/portafolio/entregas/comision/${comision}/id/${practica}"[^>]*>\\s*\\[ENTREGAR / VER\\]\\s*</a>\\s*</td>\\s*<td[^>]*>)[^<]*`)
     html = html.replace(row, (_match, before) => `${before}${received[received.length - 1].fecha}`)
   }
@@ -217,6 +227,11 @@ async function handle(req, res) {
     return res.end(muteDeliveries ? 'las entregas no responden' : 'las entregas responden')
   }
 
+  if (req.method === 'POST' && pathname === '/__pruebas/entregas-tardias') {
+    lateDeliveries = !lateDeliveries
+    return res.end(lateDeliveries ? 'las entregas figuran a los 2 minutos' : 'las entregas figuran enseguida')
+  }
+
   // Como en MIeL, el formulario se manda con el navegador y vuelve a la página de la práctica.
   const entrega = /^\/portafolio\/event\/nuevaEntrega\/comision\/(\d+)$/.exec(pathname)
   if (req.method === 'POST' && entrega && logged.has(sid)) {
@@ -236,7 +251,8 @@ async function handle(req, res) {
         fecha: `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
         archivo: file.name,
         grupo: fields.grupal === 'on' ? (GROUPS[fields.grupo] ?? `Grupo ${fields.grupo}`) : null,
-        mensaje: fields.observaciones ?? ''
+        mensaje: fields.observaciones ?? '',
+        visible: Date.now() + (lateDeliveries ? LATE_MS : 0)
       }
     ])
     console.log(`  entrega de ${file.name} (${file.bytes} bytes) para ${key}`)
