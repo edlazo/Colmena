@@ -73,6 +73,8 @@ export interface AppApi {
      * menos mandarla. La misma confirmación (`envio.token`) sale una sola vez. Si se rechaza, no se mandó nada.
      */
     send(pedido: PedidoDeEntrega, archivo: File, envio: EnvioDeEntrega): Promise<ResultadoDeEntrega>
+    /** Avisa que empezó (o terminó) la cuenta para deshacer: mientras dura no se instala una actualización. */
+    countdown(on: boolean): Promise<void>
     /** Si está prendido el modo simulación. */
     getSimulation(): Promise<boolean>
     setSimulation(on: boolean): Promise<boolean>
@@ -146,6 +148,7 @@ export const IpcChannel = {
   entregasForm: 'entregas:form',
   entregasWindowAway: 'entregas:windowAway',
   entregasSend: 'entregas:send',
+  entregasCountdown: 'entregas:countdown',
   entregasGetSimulation: 'entregas:getSimulation',
   entregasSetSimulation: 'entregas:setSimulation',
   themeSet: 'theme:set',

@@ -85,6 +85,15 @@ export function DeliveryDialog({
     }
   }
 
+  // Mientras corre la cuenta (y hasta que el envío arranca) no se instala una actualización. Un
+  // solo aviso para los dos pasos: así no queda un hueco entre que termina la cuenta y sale el envío.
+  const delivering = step.name === 'cuenta' || step.name === 'enviando'
+  useEffect(() => {
+    if (!delivering) return
+    void window.app.entregas.countdown(true)
+    return () => void window.app.entregas.countdown(false)
+  }, [delivering])
+
   // Al llegar a 0 sale el envío. En modo simulación el proceso principal lo arma y lo revisa, pero no lo manda.
   // Si este efecto corre dos veces, la misma confirmación (`envio.token`) no sale de nuevo: vuelve su resultado.
   useEffect(() => {

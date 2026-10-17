@@ -217,6 +217,34 @@ describe('enviar la entrega', () => {
     expect(asked.filter((a) => a.startsWith('deliver'))).toHaveLength(1)
   })
 
+  it('hay una entrega en curso durante la cuenta para deshacer y mientras sale', async () => {
+    let clock = new Date(2026, 9, 17, 10, 5, 0).getTime()
+    const service = new EntregasService(pages(), async () => true, { now: () => new Date(clock) })
+    expect(service.inProgress).toBe(false)
+
+    service.countdown(true)
+    expect(service.inProgress).toBe(true)
+    service.countdown(false)
+    expect(service.inProgress).toBe(false)
+
+    // Si la ventana se cae en plena cuenta y no avisa que terminó, al rato deja de contar.
+    service.countdown(true)
+    clock += 29_000
+    expect(service.inProgress).toBe(true)
+    clock += 2_000
+    expect(service.inProgress).toBe(false)
+
+    let finish!: () => void
+    const { service: sending } = setup({ deliver: () => new Promise<void>((resolve) => (finish = resolve)) })
+    await sending.form('1001', '90001')
+    const result = sending.send(pedido, RUTA, real())
+    expect(sending.inProgress).toBe(true)
+    await waitFor(() => finish !== undefined)
+    finish()
+    await result
+    expect(sending.inProgress).toBe(false)
+  })
+
   it('mientras sale una entrega no deja salir otra', async () => {
     let finish!: () => void
     const { service, asked } = setup({ deliver: () => new Promise<void>((resolve) => (finish = resolve)) })
