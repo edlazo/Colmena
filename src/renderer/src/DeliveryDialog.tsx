@@ -222,14 +222,14 @@ export function DeliveryDialog({
         </div>
       )}
 
-      {step.name === 'enviada' && !step.comprobante.simulada && (
+      {step.name === 'enviada' && step.enMiel && (
         <>
           <div className="delivery-center delivery-center-top">
             <Hex size={84} background="var(--brand-ink)" color="var(--on-brand)">
               <Icon name="task_alt" size={40} />
             </Hex>
-            <h1 id="entrega-titulo">Entrega enviada a MIeL</h1>
-            <p className="delivery-lead">{sentence(longDate(step.comprobante.fecha))}</p>
+            <h1 id="entrega-titulo">Entrega registrada en MIeL</h1>
+            <p className="delivery-lead">{sentence(longDate(step.enMiel.fecha))}</p>
           </div>
           <dl className="delivery-sum delivery-receipt">
             <dt>Práctica</dt>
@@ -248,8 +248,18 @@ export function DeliveryDialog({
             <dd>
               {step.comprobante.archivo}, {fileSize(step.comprobante.bytes)}
             </dd>
+            <dt>En MIeL figura</dt>
+            <dd className="dates">
+              <span className="tag tag-ok">
+                <Icon name="check_circle" />
+                Entregada
+              </span>
+              {step.enMiel.numero ? `como ${step.enMiel.numero}.ª entrega` : null}
+            </dd>
           </dl>
-          <p className="hint delivery-note">MIeL recibió el archivo. Para estar seguro, revisá en MIeL que figure la entrega.</p>
+          <p className="hint delivery-note">
+            Colmena volvió a leer la práctica en MIeL y la entrega aparece. Si tenías un recordatorio de esta práctica, pasó a Entregado y no te va a avisar más.
+          </p>
           <footer className="delivery-foot">
             <button type="button" className="btn btn-secondary" onClick={() => void window.app.miel.open(practica.enlace)}>
               <Icon name="open_in_new" />
@@ -262,7 +272,7 @@ export function DeliveryDialog({
         </>
       )}
 
-      {step.name === 'enviada' && step.comprobante.simulada && (
+      {step.name === 'enviada' && !step.enMiel && (
         <>
           <div className="delivery-center delivery-center-top">
             <Hex size={84} background="var(--honey-soft)" color="var(--honey-ink)">
@@ -292,7 +302,7 @@ export function DeliveryDialog({
             </dd>
           </dl>
           <footer className="delivery-foot">
-            <TurnOffSimulation />
+            <TurnOffSimulation onOff={() => setSimulada(false)} />
             <button type="button" className="btn btn-primary" autoFocus onClick={close}>
               Listo
             </button>
@@ -372,17 +382,26 @@ function SimulationBanner() {
 }
 
 /** "Desactivar el modo simulación", en el comprobante simulado: la próxima entrega ya sale de verdad. */
-function TurnOffSimulation() {
-  const [off, setOff] = useState(false)
-  if (off) {
+function TurnOffSimulation({ onOff }: { onOff: () => void }) {
+  const [done, setDone] = useState<string | null>(null)
+  if (done) {
     return (
       <p className="hint delivery-foot-hint" role="status">
-        Listo: la próxima entrega se envía a MIeL.
+        {done}
       </p>
     )
   }
+  // Al apagarlo, `onOff` saca la franja del diálogo: ya no está en simulación.
+  const turnOff = () =>
+    window.app.entregas.setSimulation(false).then(
+      () => {
+        setDone('Listo: la próxima entrega se envía a MIeL.')
+        onOff()
+      },
+      (err: unknown) => setDone(`No se pudo desactivar: ${ipcMessage(err)}. Probá desde Cuenta.`)
+    )
   return (
-    <button type="button" className="btn btn-ghost" onClick={() => void window.app.entregas.setSimulation(false).then(() => setOff(true))}>
+    <button type="button" className="btn btn-ghost" onClick={() => void turnOff()}>
       Desactivar el modo simulación
     </button>
   )

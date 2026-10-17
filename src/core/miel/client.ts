@@ -1,7 +1,7 @@
 import type { MielPages } from '../sync/round'
 import {
   parseCalendar,
-  parseDeliveryForm,
+  parseDeliveryPage,
   parseForumTopics,
   isLoginPage,
   parseInbox,
@@ -113,18 +113,22 @@ export class MielClient implements MielPages {
     return parseForumTopics(await this.open(Paths.forumTopics(comisionId), signal))
   }
 
-  async practicas(comisionId: string, signal?: AbortSignal): Promise<Practica[]> {
-    return parsePracticas(await this.open(Paths.practicas(comisionId), signal))
+  /** `manual`: la pide el usuario, por ejemplo al comprobar una entrega, y no la sincronización. */
+  async practicas(comisionId: string, signal?: AbortSignal, manual = false): Promise<Practica[]> {
+    return parsePracticas(await this.open(Paths.practicas(comisionId), signal, manual))
   }
 
   /** Historial de entregas y correcciones de una práctica. */
-  async practica(comisionId: string, practicaId: string, signal?: AbortSignal): Promise<PasoHistorial[]> {
-    return parsePractica(await this.open(Paths.practica(comisionId, practicaId), signal))
+  async practica(comisionId: string, practicaId: string, signal?: AbortSignal, manual = false): Promise<PasoHistorial[]> {
+    return parsePractica(await this.open(Paths.practica(comisionId, practicaId), signal, manual))
   }
 
-  /** El formulario de entrega de una práctica: está en la misma página que su historial. */
-  async deliveryForm(comisionId: string, practicaId: string): Promise<FormularioDeEntrega | null> {
-    return parseDeliveryForm(await this.open(Paths.practica(comisionId, practicaId), undefined, true))
+  /**
+   * El formulario de entrega de una práctica, que está en la misma página que su historial, y
+   * cuántas entregas muestra ese historial: después de entregar tiene que haber una más.
+   */
+  async deliveryPage(comisionId: string, practicaId: string): Promise<{ form: FormularioDeEntrega | null; entregas: number }> {
+    return parseDeliveryPage(await this.open(Paths.practica(comisionId, practicaId), undefined, true))
   }
 
   /**

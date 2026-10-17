@@ -86,6 +86,31 @@ export class Notifier {
     })
   }
 
+  /** "Entrega registrada": una entrega hecha desde Colmena ya figura en MIeL. */
+  registered(entrega: { comisionId: string; practicaId: string; fecha: string; numero: number | null }): Promise<void> {
+    return this.exclusive(async () => {
+      const { comisionId, practicaId } = entrega
+      const found = this.db.get<{ practica: string | null; materia: string | null }>(
+        `SELECT p.nombre AS practica, c.nombre AS materia
+         FROM comisiones c LEFT JOIN practicas p ON p.comision_id = c.id AND p.id = ?
+         WHERE c.id = ?`,
+        [practicaId, comisionId]
+      )
+      const cual = found?.practica ? `${found.practica}${entrega.numero ? `, como ${entrega.numero}.ª entrega` : ''}. ` : ''
+      const added = await this.store.add([
+        {
+          clave: `registrada:${comisionId}:${practicaId}:${entrega.fecha}`,
+          tipo: 'registrada',
+          titulo: 'Entrega registrada',
+          cuerpo: `${cual}${found?.materia ? `${found.materia}.` : ''}`.trim(),
+          enlace: `/portafolio/entregas/comision/${comisionId}/id/${practicaId}`
+        }
+      ])
+      for (const n of added) this.show(shown(n))
+      this.changed(added.length)
+    })
+  }
+
   private async since(): Promise<string> {
     const saved = this.db.setting(SINCE_KEY)
     if (saved) return saved

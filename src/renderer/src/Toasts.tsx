@@ -29,6 +29,7 @@ const TONE_ICON: Record<Tone, { icon: string; color: string }> = {
 /** Tono de un aviso en la app que llega de la lógica, según el tipo de novedad. */
 export function toneFor(tipo: NotificationKind): Tone {
   if (tipo === 'freno') return 'error'
+  if (tipo === 'registrada') return 'ok'
   if (tipo === 'entrega' || tipo === 'recordatorio' || tipo === 'prorroga') return 'warn'
   return 'info'
 }

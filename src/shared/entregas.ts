@@ -58,7 +58,18 @@ export interface EnvioDeEntrega {
   simulada: boolean
 }
 
+/** Cómo figura la entrega en el historial de la práctica en MIeL. */
+export interface EntregaEnMiel {
+  /** Fecha y hora de MIeL, como `aaaa-mm-ddThh:mm:ss`. */
+  fecha: string
+  /** 2 para "2º ENTREGA"; `null` si MIeL no la numera. */
+  numero: number | null
+}
+
 export type ResultadoDeEntrega =
-  | { estado: 'enviada'; comprobante: ComprobanteDeEntrega }
-  /** Salió hacia MIeL, pero no se sabe si llegó: MIeL no respondió o respondió otra cosa. No se vuelve a mandar. */
+  /** Modo simulación: no salió nada. */
+  | { estado: 'simulada'; comprobante: ComprobanteDeEntrega }
+  /** Salió y, al volver a leer la práctica, ya figura en MIeL. */
+  | { estado: 'registrada'; comprobante: ComprobanteDeEntrega; enMiel: EntregaEnMiel }
+  /** Salió hacia MIeL, pero no se sabe si llegó: no respondió, o todavía no figura. No se vuelve a mandar. */
   | { estado: 'sinConfirmar'; comprobante: ComprobanteDeEntrega; detalle: string }

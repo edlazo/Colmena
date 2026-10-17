@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EntregasService } from '../src/core/entregas/entregas-service'
+import { EntregasService, sameFile } from '../src/core/entregas/entregas-service'
 import { BrakeError } from '../src/core/brake/brake'
 import { NotLoggedInError } from '../src/core/miel/pages'
 import { MielError } from '../src/core/miel/session'
 import type { Upload } from '../src/core/miel/upload'
+import type { EntregaHecha, PasoHistorial, Practica } from '../src/core/miel/pages'
 import type { FormularioDeEntrega } from '../src/shared/entregas'
 
 const FORM: FormularioDeEntrega = { codPractica: '90001', docentes: [{ id: '0', nombre: 'Todos' }], grupal: false, grupos: [] }
@@ -14,15 +15,17 @@ function pages(...results: (FormularioDeEntrega | Error)[]) {
   const asked: string[] = []
   return {
     asked,
-    deliveryForm: async (comisionId: string, practicaId: string) => {
+    deliveryPage: async (comisionId: string, practicaId: string) => {
       asked.push(`${comisionId}/${practicaId}`)
       const next = results.shift()!
       if (next instanceof Error) throw next
-      return next
+      return { form: next, entregas: 0 }
     },
     deliver: async () => {
       throw new Error('Estos tests no envían nada')
-    }
+    },
+    practica: async (): Promise<PasoHistorial[]> => [],
+    practicas: async (): Promise<Practica[]> => []
   }
 }
 
@@ -134,40 +137,68 @@ describe('enviar la entrega', () => {
   const pedido = { comisionId: '1001', practicaId: '90001', docente: '0', grupo: null, mensaje: '' }
   const real = (token = 'a') => ({ token, simulada: false })
 
-  /** MIeL de mentira: el formulario siempre está y la entrega responde lo que se le cargue. */
-  function setup(options: { deliver?: () => Promise<void>; simulation?: boolean; file?: Uint8Array; form?: () => FormularioDeEntrega | null } = {}) {
+  const ANTERIOR: EntregaHecha = { tipo: 'entrega', numero: 1, fecha: '2026-10-03T21:05:40', archivo: 'v1.pdf', grupo: null, mensaje: null }
+  const NUEVA: EntregaHecha = { tipo: 'entrega', numero: 2, fecha: '2026-10-17T10:05:12', archivo: 'tp.pdf', grupo: null, mensaje: null }
+  const PRACTICA: Practica = { id: '90001', nombre: 'Guía 2', unidad: '', tipo: 'Obligatoria', vencimiento: null, entrega: '2026-10-17T10:05:12', correccion: null, estado: null, nota: null }
+
+  /**
+   * MIeL de mentira: el formulario está, con una entrega anterior, y la entrega responde lo que
+   * se le cargue. Después, el detalle de la práctica muestra `after` (de entrada, la entrega nueva arriba).
+   */
+  function setup(
+    options: {
+      deliver?: () => Promise<void>
+      simulation?: boolean
+      file?: Uint8Array
+      form?: () => FormularioDeEntrega | null
+      after?: () => Promise<PasoHistorial[]>
+    } = {}
+  ) {
     const asked: string[] = []
     const uploads: Upload[] = []
+    const saved: string[] = []
+    const registered: unknown[] = []
     const file = options.file ?? new Uint8Array([37, 80, 68, 70])
     const service = new EntregasService(
       {
-        deliveryForm: async (c, p) => (asked.push(`form ${c}/${p}`), options.form ? options.form() : FORM),
+        deliveryPage: async (c, p) => (asked.push(`form ${c}/${p}`), { form: options.form ? options.form() : FORM, entregas: 1 }),
         deliver: async (c, upload) => {
           asked.push(`deliver ${c}`)
           uploads.push(upload)
           await (options.deliver ?? (async () => {}))()
-        }
+        },
+        practica: async (c, p) => (asked.push(`practica ${c}/${p}`), (options.after ?? (async () => [NUEVA, ANTERIOR]))()),
+        practicas: async (c) => (asked.push(`practicas ${c}`), [PRACTICA])
       },
       async () => true,
       {
         stat: async () => ({ size: 4, isFile: () => true }),
         readFile: async () => file,
         simulation: () => options.simulation ?? false,
-        now: () => new Date(2026, 9, 17, 10, 5)
+        now: () => new Date(2026, 9, 17, 10, 5),
+        store: {
+          savePracticas: async (c, list) => (saved.push(`practicas ${c} ${list.length}`), 1),
+          savePractica: async (c, p, historial) => (saved.push(`practica ${c}/${p} ${historial.length}`), 1)
+        },
+        onRegistered: async (entrega) => void registered.push(entrega)
       }
     )
-    return { service, asked, uploads }
+    return { service, asked, uploads, saved, registered }
   }
 
-  it('relee el formulario y manda el archivo una vez, con los campos de MIeL', async () => {
-    const { service, asked, uploads } = setup()
+  it('relee el formulario, manda el archivo una vez y comprueba en MIeL que figure', async () => {
+    const { service, asked, uploads, saved, registered } = setup()
     await service.form('1001', '90001')
 
     expect(await service.send(pedido, RUTA, real())).toEqual({
-      estado: 'enviada',
-      comprobante: { fecha: '2026-10-17T10:05', archivo: 'tp.pdf', bytes: 4, simulada: false }
+      estado: 'registrada',
+      comprobante: { fecha: '2026-10-17T10:05', archivo: 'tp.pdf', bytes: 4, simulada: false },
+      enMiel: { fecha: '2026-10-17T10:05:12', numero: 2 }
     })
-    expect(asked).toEqual(['form 1001/90001', 'form 1001/90001', 'deliver 1001'])
+    expect(asked).toEqual(['form 1001/90001', 'form 1001/90001', 'deliver 1001', 'practica 1001/90001', 'practicas 1001'])
+    // La lista primero, como en una vuelta: el historial se guarda sobre una práctica que ya existe.
+    expect(saved).toEqual(['practicas 1001 1', 'practica 1001/90001 2'])
+    expect(registered).toEqual([{ comisionId: '1001', practicaId: '90001', fecha: '2026-10-17T10:05:12', numero: 2 }])
     expect(uploads[0]).toMatchObject({
       fields: { codPractica: '90001', tutorDestinatario: '0', observaciones: '' },
       file: { field: 'archivo', name: 'tp.pdf', data: new Uint8Array([37, 80, 68, 70]) }
@@ -202,12 +233,84 @@ describe('enviar la entrega', () => {
     await service.idle()
   })
 
-  it('si falla después de salir, no reintenta: avisa que no se sabe si llegó', async () => {
-    const { service, asked } = setup({ deliver: async () => Promise.reject(new MielError('network', 'MIeL no respondió en 60 segundos')) })
+  it('si falla después de salir y MIeL sigue sin responder, no reintenta: avisa que no se sabe si llegó', async () => {
+    const { service, asked } = setup({
+      deliver: async () => Promise.reject(new MielError('network', 'MIeL no respondió en 60 segundos')),
+      after: async () => Promise.reject(new MielError('network', 'No se pudo conectar con MIeL'))
+    })
     await service.form('1001', '90001')
 
     expect(await service.send(pedido, RUTA, real())).toMatchObject({ estado: 'sinConfirmar', detalle: 'MIeL no respondió en 60 segundos' })
     expect(asked.filter((a) => a.startsWith('deliver'))).toHaveLength(1)
+  })
+
+  it('si falló la respuesta pero la entrega figura en MIeL, quedó registrada', async () => {
+    const { service, registered } = setup({ deliver: async () => Promise.reject(new MielError('network', 'MIeL no respondió en 60 segundos')) })
+    await service.form('1001', '90001')
+
+    expect(await service.send(pedido, RUTA, real())).toMatchObject({ estado: 'registrada', enMiel: { numero: 2 } })
+    expect(registered).toHaveLength(1)
+  })
+
+  it('la da por registrada aunque MIeL muestre el nombre con otros espacios, signos o tildes', async () => {
+    const { service, registered } = setup({ after: async () => [{ ...NUEVA, archivo: 'TP.PDF' }, ANTERIOR] })
+    await service.form('1001', '90001')
+
+    expect(await service.send(pedido, RUTA, real())).toMatchObject({ estado: 'registrada' })
+    expect(registered).toHaveLength(1)
+  })
+
+  it('si la entrega de más es de otro archivo (en una grupal, la de un compañero), no la da por registrada', async () => {
+    const { service, registered } = setup({ after: async () => [{ ...NUEVA, archivo: 'de-un-companero.pdf' }, ANTERIOR] })
+    await service.form('1001', '90001')
+
+    expect(await service.send(pedido, RUTA, real())).toMatchObject({ estado: 'sinConfirmar', detalle: expect.stringMatching(/otro archivo \(de-un-companero\.pdf\)/) })
+    expect(registered).toEqual([])
+  })
+
+  it('al cerrar la app espera solo la subida, y después no deja salir otra', async () => {
+    let finish!: () => void
+    let checked!: () => void
+    const { service, asked } = setup({
+      deliver: () => new Promise<void>((resolve) => (finish = resolve)),
+      after: () => new Promise((resolve) => (checked = () => resolve([NUEVA, ANTERIOR])))
+    })
+    await service.form('1001', '90001')
+    const result = service.send(pedido, RUTA, real('a'))
+    await waitFor(() => asked.includes('deliver 1001'))
+
+    let idle = false
+    const closing = service.idle().then(() => (idle = true))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(idle).toBe(false)
+    finish()
+    await closing
+    // La comprobación sigue, pero ya no hace falta esperarla para cerrar.
+    expect(asked.at(-1)).toBe('practica 1001/90001')
+
+    checked()
+    await result
+    await expect(service.send(pedido, RUTA, real('b'))).rejects.toThrow(/se está cerrando/)
+  })
+
+  it('si MIeL respondió pero la entrega no figura, no la da por registrada', async () => {
+    const { service, asked, saved, registered } = setup({ after: async () => [ANTERIOR] })
+    await service.form('1001', '90001')
+
+    expect(await service.send(pedido, RUTA, real())).toMatchObject({ estado: 'sinConfirmar', detalle: expect.stringMatching(/todavía no figura/) })
+    expect(asked).not.toContain('practicas 1001')
+    expect(saved).toEqual([])
+    expect(registered).toEqual([])
+  })
+
+  it('si no se puede comprobar, lo dice con el motivo', async () => {
+    const { service } = setup({ after: async () => Promise.reject(new MielError('network', 'No se pudo conectar con MIeL')) })
+    await service.form('1001', '90001')
+
+    expect(await service.send(pedido, RUTA, real())).toMatchObject({
+      estado: 'sinConfirmar',
+      detalle: 'MIeL recibió el archivo, pero no se pudo comprobar que figure: No se pudo conectar con MIeL'
+    })
   })
 
   it('si el freno no la deja salir, no se mandó nada', async () => {
@@ -234,7 +337,7 @@ describe('enviar la entrega', () => {
     const { service, asked } = setup({ simulation: true })
     await service.form('1001', '90001')
 
-    expect(await service.send(pedido, RUTA, { token: 'a', simulada: true })).toMatchObject({ estado: 'enviada', comprobante: { simulada: true } })
+    expect(await service.send(pedido, RUTA, { token: 'a', simulada: true })).toMatchObject({ estado: 'simulada', comprobante: { simulada: true } })
     expect(asked).toEqual(['form 1001/90001'])
   })
 })
@@ -243,3 +346,14 @@ async function waitFor(condition: () => boolean) {
   for (let i = 0; i < 100 && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 1))
   expect(condition()).toBe(true)
 }
+
+describe('mismo archivo', () => {
+  it.each([
+    ['TP 1 – Pérez.pdf', 'TP_1_-_Perez.pdf', true],
+    ['Guía 2.PDF', 'guia2.pdf', true],
+    ['tp1.pdf', 'tp2.pdf', false],
+    ['tp.pdf', 'tp.zip', false]
+  ])('%s y %s: %s', (enMiel, elegido, same) => {
+    expect(sameFile(enMiel, elegido)).toBe(same)
+  })
+})

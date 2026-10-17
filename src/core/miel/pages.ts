@@ -264,8 +264,8 @@ export function parsePracticas(html: string): Practica[] {
  * Historial de una práctica: entregas y correcciones, de la más nueva a la más vieja. De una
  * entrega grupal se guarda solo el nombre del grupo: la lista trae nombres y DNI de otros alumnos.
  */
-export function parsePractica(html: string): PasoHistorial[] {
-  const doc = openPage(html, 'Entrega de prácticas')
+export function parsePractica(page: string | Root): PasoHistorial[] {
+  const doc = openPage(page, 'Entrega de prácticas')
   return all('main .entrega, main .correccion', doc).map((block) => {
     // Cada dato es un renglón con la etiqueta a la izquierda (m3) y el valor a la derecha (m9).
     const field = (label: string): Element | null => {
@@ -307,7 +307,10 @@ export function parsePractica(html: string): PasoHistorial[] {
  * Solo se lee lo que hace falta para entregar: los docentes, si es grupal y los grupos.
  */
 export function parseDeliveryForm(html: string): FormularioDeEntrega | null {
-  const doc = openPage(html, 'Entrega de prácticas')
+  return deliveryForm(openPage(html, 'Entrega de prácticas'), html)
+}
+
+function deliveryForm(doc: Root, html: string): FormularioDeEntrega | null {
   const form = first('#formNuevaEntrega', doc)
   if (!form) return null
   // La primera opción de cada desplegable es "-- Seleccione… --", sin valor.
@@ -365,14 +368,20 @@ export function parseMielDate(value: string): string | null {
   return hour === undefined ? date : `${date}T${hour}:${minute}:${second ?? '00'}`
 }
 
-/** ¿Es la página de ingreso? Así responde MIeL cuando la sesión venció. */
-export function isLoginPage(html: string): boolean {
-  return first('#formLogin', parseHtml(html)) !== null
+/** La página de una práctica, leída una vez: su formulario de entrega y cuántas entregas muestra su historial. */
+export function parseDeliveryPage(html: string): { form: FormularioDeEntrega | null; entregas: number } {
+  const doc = openPage(html, 'Entrega de prácticas')
+  return { form: deliveryForm(doc, html), entregas: parsePractica(doc).filter((paso) => paso.tipo === 'entrega').length }
 }
 
-function openPage(html: string, heading: string): Root {
-  const doc = parseHtml(html)
-  if (first('#formLogin', doc)) throw new NotLoggedInError()
+/** ¿Es la página de ingreso? Así responde MIeL cuando la sesión venció. */
+export function isLoginPage(page: string | Root): boolean {
+  return first('#formLogin', typeof page === 'string' ? parseHtml(page) : page) !== null
+}
+
+function openPage(page: string | Root, heading: string): Root {
+  const doc = typeof page === 'string' ? parseHtml(page) : page
+  if (isLoginPage(doc)) throw new NotLoggedInError()
 
   const found = text(first('main h1', doc))
   if (!plain(found).includes(plain(heading))) {
@@ -429,7 +438,7 @@ const DATE_TIME = /(\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2})/
 
 export function parseMessage(html: string): MensajeCompleto {
   const doc = parseHtml(html)
-  if (first('#formLogin', doc)) throw new NotLoggedInError()
+  if (isLoginPage(doc)) throw new NotLoggedInError()
   const header = first('main .w3-row.w3-section .w3-rest', doc)
   const id = attr(first('#respondeA', doc), 'value')
   if (!header || !id) throw new UnexpectedPageError('el mensaje no tiene la forma esperada')

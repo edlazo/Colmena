@@ -8,8 +8,9 @@
  * - `docente`: un mensaje o una publicación de un docente.
  * - `correccion`: se cargó una corrección (cambió el estado o la nota).
  * - `freno`: la sincronización se detuvo.
+ * - `registrada`: una entrega hecha desde Colmena ya figura en MIeL.
  */
-export type NotificationKind = 'recordatorio' | 'entrega' | 'prorroga' | 'practica' | 'docente' | 'correccion' | 'freno'
+export type NotificationKind = 'recordatorio' | 'entrega' | 'prorroga' | 'practica' | 'docente' | 'correccion' | 'freno' | 'registrada'
 
 export interface AppNotification {
   id: number
