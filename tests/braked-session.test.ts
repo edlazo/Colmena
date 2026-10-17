@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { Brake, BrakeError, LOGIN_PATH, type BrakeData, type BrakeStore } from '../src/core/brake/brake'
 import { BrakedSession, type RequestLogEntry } from '../src/core/brake/braked-session'
 import { MielError, type MielRequest, type MielResponse, type MielSession } from '../src/core/miel/session'
+import { buildUpload } from '../src/core/miel/upload'
 
 class MemoryBrakeStore implements BrakeStore {
   data: BrakeData | null = null
@@ -83,6 +84,28 @@ describe('BrakedSession', () => {
 
     await expect(pending).rejects.toThrow('Freno de emergencia activado: Lo detuviste con "Detener todo".')
     expect(results()).toEqual(['GET /principal/interno/ cortada -'])
+  })
+
+  it('una entrega en camino no se corta: un archivo a medio subir no se sabe cómo queda en MIeL', async () => {
+    let answer!: (res: MielResponse) => void
+    inner.next = () => new Promise((resolve) => (answer = resolve))
+    const upload = buildUpload({ codPractica: '90001' }, { field: 'archivo', name: 'tp.pdf', data: new Uint8Array([1]) })
+    const pending = session.request({ method: 'POST', path: '/portafolio/event/nuevaEntrega/comision/1001', upload, manual: true })
+    await waitUntil(() => inner.sent.length === 1)
+
+    await brake.trip('Lo detuviste con "Detener todo".')
+    answer({ status: 200, body: '<html></html>' })
+
+    await expect(pending).resolves.toEqual({ status: 200, body: '<html></html>' })
+    expect(results()).toEqual(['POST /portafolio/event/nuevaEntrega/comision/1001 ok 200'])
+  })
+
+  it('con el freno activado, una entrega no sale', async () => {
+    await brake.trip('Lo detuviste con "Detener todo".')
+    const upload = buildUpload({}, { field: 'archivo', name: 'tp.pdf', data: new Uint8Array([1]) })
+
+    await expect(session.request({ method: 'POST', path: '/portafolio/event/nuevaEntrega/comision/1001', upload, manual: true })).rejects.toBeInstanceOf(BrakeError)
+    expect(inner.sent).toEqual([])
   })
 
   it('si el freno salta mientras se autoriza una petición, esa petición no sale', async () => {

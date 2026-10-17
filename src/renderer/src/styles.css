@@ -1877,6 +1877,15 @@ mark {
   padding-bottom: 20px;
 }
 
+/* Con el modo simulación prendido, el diálogo entero lleva el borde miel de la franja. */
+.delivery-simulated {
+  border: 2px solid var(--honey);
+}
+
+.delivery-note {
+  margin: 0 24px 20px;
+}
+
 .delivery-receipt {
   margin: 0 24px 20px;
   padding: 16px;

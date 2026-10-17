@@ -43,15 +43,18 @@ export class BrakedSession implements MielSession {
       throw err
     }
 
-    const combined = signal ? AbortSignal.any([signal, brakeSignal]) : brakeSignal
+    // Una entrega pide permiso como todas, pero una vez en camino el freno ya no la corta.
+    const cuttable = req.upload ? [] : [brakeSignal]
+    const signals = signal ? [signal, ...cuttable] : cuttable
+    const combined = signals.length > 0 ? AbortSignal.any(signals) : undefined
     try {
-      combined.throwIfAborted()
+      combined?.throwIfAborted()
       const res = await this.inner.request(req, combined)
       await this.brake.record({ status: res.status })
       await this.note(req, res.status < 400 ? 'ok' : 'error', res.status)
       return res
     } catch (err) {
-      if (brakeSignal.aborted) {
+      if (brakeSignal.aborted && !req.upload) {
         await this.note(req, 'cortada', null)
         throw brakeSignal.reason instanceof BrakeError ? brakeSignal.reason : new BrakeError('Freno de emergencia activado')
       }

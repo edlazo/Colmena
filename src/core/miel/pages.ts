@@ -316,6 +316,10 @@ export function parseDeliveryForm(html: string): FormularioDeEntrega | null {
       .map((option) => ({ id: attr(option, 'value') ?? '', nombre: text(option) }))
       .filter((option) => /^\d+$/.test(option.id))
 
+  // La app manda la entrega a esta dirección: si MIeL la cambia, mejor no entregar a ciegas.
+  if (!/^(https?:\/\/[^/]+)?\/portafolio\/event\/nuevaEntrega\/comision\/\d+$/.test(attr(form, 'action') ?? '')) {
+    throw new UnexpectedPageError('el formulario de entrega se manda a otra dirección')
+  }
   const codPractica = attr(first('#codPractica', form), 'value') ?? ''
   if (!/^\d+$/.test(codPractica)) throw new UnexpectedPageError('el formulario de entrega no trae el número de la práctica')
   const docentes = options('#tutorDestinatario')
@@ -359,6 +363,11 @@ export function parseMielDate(value: string): string | null {
   const [, day, month, year, hour, minute, second] = match
   const date = `${year}-${month}-${day}`
   return hour === undefined ? date : `${date}T${hour}:${minute}:${second ?? '00'}`
+}
+
+/** ¿Es la página de ingreso? Así responde MIeL cuando la sesión venció. */
+export function isLoginPage(html: string): boolean {
+  return first('#formLogin', parseHtml(html)) !== null
 }
 
 function openPage(html: string, heading: string): Root {

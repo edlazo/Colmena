@@ -5,6 +5,7 @@ import {
   chromeRequestHeaders,
   chromeUserAgent
 } from '../src/main/chrome-headers'
+import { buildUpload } from '../src/core/miel/upload'
 
 const ORIGIN = 'https://miel.unlam.edu.ar'
 const ctx = { chromeVersion: '152.0.7977.149', origin: ORIGIN, currentPage: null }
@@ -72,6 +73,43 @@ describe('navegación', () => {
     )
 
     expect(headers).toMatchObject({ 'Sec-Fetch-Site': 'same-origin', Referer: `${ORIGIN}/` })
+  })
+})
+
+describe('formulario con archivo', () => {
+  const upload = buildUpload({}, { field: 'archivo', name: 'tp.pdf', data: new Uint8Array([1]) }, () => 0)
+  const practica = `${ORIGIN}/portafolio/entregas/comision/1001/id/90001`
+
+  it('sale como el envío de un formulario desde la página de la práctica', () => {
+    const headers = chromeRequestHeaders(
+      { method: 'POST', path: '/portafolio/event/nuevaEntrega/comision/1001', upload },
+      { ...ctx, currentPage: practica }
+    )
+
+    expect(Object.keys(headers)).toEqual([
+      'Cache-Control',
+      'sec-ch-ua',
+      'sec-ch-ua-mobile',
+      'sec-ch-ua-platform',
+      'Origin',
+      'Content-Type',
+      'Upgrade-Insecure-Requests',
+      'User-Agent',
+      'Accept',
+      'Sec-Fetch-Site',
+      'Sec-Fetch-Mode',
+      'Sec-Fetch-User',
+      'Sec-Fetch-Dest',
+      'Referer'
+    ])
+    expect(headers).toMatchObject({
+      'Cache-Control': 'max-age=0',
+      Origin: ORIGIN,
+      'Content-Type': 'multipart/form-data; boundary=----WebKitFormBoundaryAAAAAAAAAAAAAAAA',
+      'Sec-Fetch-Site': 'same-origin',
+      'Sec-Fetch-Mode': 'navigate',
+      Referer: practica
+    })
   })
 })
 

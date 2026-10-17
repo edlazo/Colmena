@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MielClient } from '../src/core/miel/client'
 import { MielError, type MielRequest, type MielResponse, type MielSession } from '../src/core/miel/session'
+import { buildUpload } from '../src/core/miel/upload'
 
 function clientAnswering(response: MielResponse): MielClient {
   const session: MielSession = {
@@ -61,5 +62,38 @@ describe('formulario de entrega', () => {
 
     expect(await new MielClient(session).deliveryForm('1001', '90001')).toMatchObject({ codPractica: '90001' })
     expect(asked).toEqual([{ method: 'GET', path: '/portafolio/entregas/comision/1001/id/90001', manual: true }])
+  })
+})
+
+describe('entrega', () => {
+  const upload = buildUpload({ codPractica: '90001' }, { field: 'archivo', name: 'tp.pdf', data: new Uint8Array([1]) })
+
+  function clientRecording(response: MielResponse) {
+    const asked: MielRequest[] = []
+    const session: MielSession = {
+      request: async (req) => (asked.push(req), response),
+      currentPage: () => '/',
+      hasCookies: async () => true,
+      persist: async () => {},
+      clear: async () => {}
+    }
+    return { asked, client: new MielClient(session) }
+  }
+
+  it('manda el formulario una sola vez, como pedido del usuario', async () => {
+    const { asked, client } = clientRecording({ status: 200, body: '<html><main><h1>Entrega de prácticas</h1></main></html>' })
+
+    await client.deliver('1001', upload)
+
+    expect(asked).toEqual([{ method: 'POST', path: '/portafolio/event/nuevaEntrega/comision/1001', upload, manual: true }])
+  })
+
+  it.each([
+    ['un error de MIeL', { status: 500, body: '' }, /respondió 500/],
+    ['la página de ingreso', { status: 200, body: '<html><form id="formLogin"></form></html>' }, /ingreso/]
+  ])('ante %s falla sin volver a mandarlo', async (_caso, response, message) => {
+    const { asked, client } = clientRecording(response)
+    await expect(client.deliver('1001', upload)).rejects.toThrow(message)
+    expect(asked).toHaveLength(1)
   })
 })

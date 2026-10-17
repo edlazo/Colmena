@@ -276,6 +276,11 @@ describe('formulario de entrega', () => {
     expect(parseDeliveryForm(fixture('practica').replace(/<form id="formNuevaEntrega"[\s\S]*?<\/form>/, ''))).toBeNull()
   })
 
+  it('si el formulario se manda a otra dirección, MIeL cambió: no se entrega a ciegas', () => {
+    const html = fixture('practica').replace('/portafolio/event/nuevaEntrega/comision/1001', '/portafolio/event/otraCosa/comision/1001')
+    expect(() => parseDeliveryForm(html)).toThrow(UnexpectedPageError)
+  })
+
   it('otra página, sin sesión o sin docentes, es un error', () => {
     expect(() => parseDeliveryForm(fixture('practicas'))).toThrow(UnexpectedPageError)
     expect(() => parseDeliveryForm(LOGIN)).toThrow(NotLoggedInError)

@@ -1,3 +1,5 @@
+import type { Upload } from './upload'
+
 export interface MielRequest {
   method: 'GET' | 'POST'
   /** Ruta dentro de MIeL, por ejemplo `/principal/interno/`. */
@@ -14,6 +16,12 @@ export interface MielRequest {
    * límites de la vuelta en curso, sí para los del día.
    */
   manual?: boolean
+  /**
+   * Un formulario con archivo, enviado como lo envía el navegador (una entrega). Una vez que
+   * sale, ni el freno ni salir de la app lo cortan: un archivo a medio subir no se sabe cómo
+   * queda en MIeL.
+   */
+  upload?: Upload
 }
 
 export interface MielResponse {

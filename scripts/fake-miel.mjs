@@ -6,6 +6,7 @@
 //   POST /__pruebas/correccion-nueva la primera práctica de 1001 figura entregada y corregida
 //   POST /__pruebas/mantenimiento    todo responde 503, para ver saltar el freno de emergencia
 //   POST /__pruebas/vencer-sesiones  la sesión vence, como de un día para el otro
+//   POST /__pruebas/entregas-mudas   prende o apaga: la próxima entrega se guarda pero MIeL no responde
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -40,6 +41,11 @@ const readMessages = new Set()
 /** Con `/__pruebas/correccion-nueva`, la práctica 90001 aparece entregada y corregida. */
 let corrected = false
 
+/** Entregas recibidas, por `comisión/práctica`, de la más vieja a la más nueva. */
+const deliveries = new Map()
+/** Con `/__pruebas/entregas-mudas`, una entrega se guarda pero nunca se responde: así se ve "No pude confirmar". */
+let muteDeliveries = false
+
 async function internalPage(name, comision, item) {
   let html = await readFile(new URL(`../fixtures/miel/${name}.html`, import.meta.url), 'utf8')
 
@@ -56,6 +62,11 @@ async function internalPage(name, comision, item) {
     // La página de prueba es la del mensaje 70002: se adapta al mensaje pedido.
     if (newMessages.includes(item)) readMessages.add(item)
     html = html.replace('value="70002"', `value="${item}"`)
+  }
+  if (name === 'practica') {
+    // La página de prueba es la de la práctica 90001: el formulario lleva el número pedido.
+    html = html.replace('id="codPractica" name="codPractica" value="90001"', `id="codPractica" name="codPractica" value="${item}"`)
+    html = withDeliveries(html, comision, item)
   }
   if (name === 'tema') {
     // Las publicaciones llevan el número del tema delante, para que no se repitan entre temas.
@@ -99,6 +110,56 @@ function withNewMessages(html) {
   return html.replace('<tr class="mensaje-leido">', `${rows.join('\n')}\n<tr class="mensaje-leido">`)
 }
 
+const escapeHtml = (value) =>
+  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+
+/** Las entregas recibidas arriba del historial de la práctica, numeradas después de las que ya tiene. */
+function withDeliveries(html, comision, practica) {
+  const received = deliveries.get(`${comision}/${practica}`) ?? []
+  if (received.length === 0) return html
+  const previous = (html.match(/º ENTREGA/g) ?? []).length
+  const blocks = received.map((d, i) => `<div class="w3-padding entrega">
+        <div class="w3-row w3-padding-4"><div class="w3-col"><strong>${previous + i + 1}º ENTREGA</strong></div></div>
+        <div class="w3-row w3-padding-4"><div class="w3-col m3">Fecha y hora:</div><div class="w3-col m9">${d.fecha}</div></div>
+        <div class="w3-row w3-padding-4"><div class="w3-col m3">Pr&aacute;ctica enviada:</div><div class="w3-col m9"><div>
+            <a href="https://miel.unlam.edu.ar/portafolio/event/descargarEntrega/comision/${comision}/id/${d.id}" class="link" target="_blank">${escapeHtml(d.archivo)}</a>
+        </div></div></div>${d.grupo ? `
+        <div class="w3-row w3-padding-4"><div class="w3-col m3">Entrega grupal:</div><div class="w3-col m9">S&Iacute; - <strong>${escapeHtml(d.grupo)}</strong><br />- ALUMNO, PRUEBA (10000009)</div></div>` : ''}
+        <div class="w3-row w3-padding-4"><div class="w3-col m3">Mensaje:</div><div class="w3-col m9">${escapeHtml(d.mensaje)}</div></div>
+    </div>`)
+  // El historial va de lo más nuevo a lo más viejo: la última entrega queda primera.
+  return html.replace('<div class="w3-padding correccion">', `${blocks.reverse().join('\n')}\n<div class="w3-padding correccion">`)
+}
+
+/** Lee un formulario `multipart/form-data`: los campos de texto y el nombre y el peso del archivo. */
+async function readMultipart(req) {
+  const boundary = /boundary=(.+)$/.exec(req.headers['content-type'] ?? '')?.[1]
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const body = Buffer.concat(chunks)
+  const fields = {}
+  let file = null
+  if (!boundary) return { fields, file }
+  const separator = Buffer.from(`--${boundary}`)
+  let start = body.indexOf(separator)
+  while (start !== -1) {
+    const next = body.indexOf(separator, start + separator.length)
+    if (next === -1) break
+    const part = body.subarray(start + separator.length + 2, next - 2)
+    const headerEnd = part.indexOf('\r\n\r\n')
+    const headers = part.subarray(0, headerEnd).toString('utf8')
+    const content = part.subarray(headerEnd + 4)
+    const name = /name="([^"]*)"/.exec(headers)?.[1]
+    const filename = /filename="([^"]*)"/.exec(headers)?.[1]
+    if (filename !== undefined) file = { name: filename, bytes: content.length }
+    else if (name) fields[name] = content.toString('utf8')
+    start = next
+  }
+  return { fields, file }
+}
+
+const GROUPS = { 7003: 'Grupo 03' }
+
 /** Sesiones con login hecho, por valor de la cookie PHPSESSID. */
 const logged = new Set()
 
@@ -138,6 +199,41 @@ async function handle(req, res) {
   if (req.method === 'POST' && pathname === '/__pruebas/correccion-nueva') {
     corrected = true
     return res.end('la práctica 90001 figura corregida')
+  }
+
+  if (req.method === 'POST' && pathname === '/__pruebas/entregas-mudas') {
+    muteDeliveries = !muteDeliveries
+    return res.end(muteDeliveries ? 'las entregas no responden' : 'las entregas responden')
+  }
+
+  // Como en MIeL, el formulario se manda con el navegador y vuelve a la página de la práctica.
+  const entrega = /^\/portafolio\/event\/nuevaEntrega\/comision\/(\d+)$/.exec(pathname)
+  if (req.method === 'POST' && entrega && logged.has(sid)) {
+    const comision = entrega[1]
+    const { fields, file } = await readMultipart(req)
+    if (!file || file.bytes === 0 || !/^\d+$/.test(fields.codPractica ?? '')) {
+      res.statusCode = 400
+      return res.end('Entrega incompleta')
+    }
+    const key = `${comision}/${fields.codPractica}`
+    const now = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    deliveries.set(key, [
+      ...(deliveries.get(key) ?? []),
+      {
+        id: String(96001 + [...deliveries.values()].flat().length),
+        fecha: `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+        archivo: file.name,
+        grupo: fields.grupal === 'on' ? (GROUPS[fields.grupo] ?? `Grupo ${fields.grupo}`) : null,
+        mensaje: fields.observaciones ?? ''
+      }
+    ])
+    console.log(`  entrega de ${file.name} (${file.bytes} bytes) para ${key}`)
+    // La entrega quedó guardada, pero la respuesta no llega nunca.
+    if (muteDeliveries) return
+    res.statusCode = 302
+    res.setHeader('Location', `/portafolio/entregas/comision/${comision}/id/${fields.codPractica}`)
+    return res.end()
   }
 
   if (req.method === 'POST' && pathname === '/__pruebas/mensaje-nuevo') {

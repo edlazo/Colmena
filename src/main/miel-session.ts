@@ -1,9 +1,13 @@
 import { app, net, session, type Cookie, type CookiesSetDetails, type Session } from 'electron'
 import { MielError, type MielRequest, type MielResponse, type MielSession } from '../core/miel/session'
+import { multipartBody } from '../core/miel/upload'
 import type { EncryptedFile } from './encrypted-file'
 import { chromeAcceptLanguages, chromeRequestHeaders, chromeUserAgent } from './chrome-headers'
 
 const REQUEST_TIMEOUT_MS = 30_000
+
+/** Una entrega se da por perdida si pasa esto sin que avance la subida ni llegue la respuesta. */
+const UPLOAD_IDLE_MS = 60_000
 
 /** Peticiones a MIeL con el motor de Chrome de Electron, igual que un navegador. */
 export class ElectronMielSession implements MielSession {
@@ -39,6 +43,7 @@ export class ElectronMielSession implements MielSession {
     } catch (err) {
       // Un pedido cortado a propósito no es un problema de conexión.
       if (signal?.aborted) throw signal.reason
+      if (err instanceof MielError) throw err
       throw new MielError('network', 'No se pudo conectar con MIeL')
     }
   }
@@ -61,7 +66,7 @@ export class ElectronMielSession implements MielSession {
         method: req.method,
         url,
         session: this.ses,
-        origin: req.ajax ? this.baseUrl : undefined,
+        origin: req.ajax || req.upload ? this.baseUrl : undefined,
         redirect: 'follow',
         useSessionCookies: true
       })
@@ -71,12 +76,26 @@ export class ElectronMielSession implements MielSession {
         request.abort()
         fail(signal?.reason)
       }
-      const timer = setTimeout(() => {
+      const timedOut = (): void => {
         request.abort()
-        fail(new Error('MIeL tardó demasiado en responder'))
-      }, REQUEST_TIMEOUT_MS)
+        // El de una entrega llega tal cual a la pantalla, como detalle de por qué no se sabe si llegó.
+        fail(req.upload ? new MielError('network', `MIeL no respondió en ${UPLOAD_IDLE_MS / 1000} segundos`) : new Error('MIeL tardó demasiado en responder'))
+      }
+      // Una entrega puede tardar varios minutos en subir: se corta solo si deja de avanzar.
+      let lastProgress = 0
+      let timer = setTimeout(timedOut, req.upload ? UPLOAD_IDLE_MS : REQUEST_TIMEOUT_MS)
+      const watch = req.upload
+        ? setInterval(() => {
+            const { current } = request.getUploadProgress()
+            if (current === lastProgress) return
+            lastProgress = current
+            clearTimeout(timer)
+            timer = setTimeout(timedOut, UPLOAD_IDLE_MS)
+          }, 1000)
+        : null
       const fail = (err: unknown): void => {
         clearTimeout(timer)
+        if (watch) clearInterval(watch)
         signal?.removeEventListener('abort', onAbort)
         reject(err)
       }
@@ -93,12 +112,14 @@ export class ElectronMielSession implements MielSession {
         response.on('aborted', () => fail(new Error('MIeL cortó la respuesta')))
         response.on('end', () => {
           clearTimeout(timer)
+          if (watch) clearInterval(watch)
           signal?.removeEventListener('abort', onAbort)
           resolve({ status: response.statusCode, url: finalUrl, body: Buffer.concat(chunks).toString('utf8') })
         })
       })
       request.on('error', fail)
-      request.end(req.form ? new URLSearchParams(req.form).toString() : undefined)
+      if (req.upload) request.end(Buffer.from(multipartBody(req.upload)))
+      else request.end(req.form ? new URLSearchParams(req.form).toString() : undefined)
     })
   }
 
