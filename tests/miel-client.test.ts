@@ -60,7 +60,7 @@ describe('formulario de entrega', () => {
       clear: async () => {}
     }
 
-    expect(await new MielClient(session).deliveryForm('1001', '90001')).toMatchObject({ codPractica: '90001' })
+    expect(await new MielClient(session).deliveryPage('1001', '90001')).toMatchObject({ form: { codPractica: '90001' }, entregas: 1 })
     expect(asked).toEqual([{ method: 'GET', path: '/portafolio/entregas/comision/1001/id/90001', manual: true }])
   })
 })
@@ -86,6 +86,18 @@ describe('entrega', () => {
     await client.deliver('1001', upload)
 
     expect(asked).toEqual([{ method: 'POST', path: '/portafolio/event/nuevaEntrega/comision/1001', upload, manual: true }])
+  })
+
+  it('la práctica y la lista que se releen para comprobarla salen como pedidos del usuario', async () => {
+    const page = (name: string) => readFileSync(join(process.cwd(), 'fixtures', 'miel', `${name}.html`), 'utf8')
+    const practica = clientRecording({ status: 200, body: page('practica') })
+    const practicas = clientRecording({ status: 200, body: page('practicas') })
+
+    await practica.client.practica('1001', '90001', undefined, true)
+    await practicas.client.practicas('1001', undefined, true)
+
+    expect(practica.asked[0]).toMatchObject({ method: 'GET', manual: true })
+    expect(practicas.asked[0]).toMatchObject({ method: 'GET', manual: true })
   })
 
   it.each([

@@ -131,6 +131,17 @@ function withDeliveries(html, comision, practica) {
   return html.replace('<div class="w3-padding correccion">', `${blocks.reverse().join('\n')}\n<div class="w3-padding correccion">`)
 }
 
+/** En la lista de prácticas, la columna "Entrega" de cada práctica entregada lleva la fecha de la última. */
+function withDeliveredList(html, comision) {
+  for (const [key, received] of deliveries) {
+    const [deliveredIn, practica] = key.split('/')
+    if (deliveredIn !== comision) continue
+    const row = new RegExp(`(/portafolio/entregas/comision/${comision}/id/${practica}"[^>]*>\\s*\\[ENTREGAR / VER\\]\\s*</a>\\s*</td>\\s*<td[^>]*>)[^<]*`)
+    html = html.replace(row, (_match, before) => `${before}${received[received.length - 1].fecha}`)
+  }
+  return html
+}
+
 /** Lee un formulario `multipart/form-data`: los campos de texto y el nombre y el peso del archivo. */
 async function readMultipart(req) {
   const boundary = /boundary=(.+)$/.exec(req.headers['content-type'] ?? '')?.[1]
@@ -265,7 +276,10 @@ async function handle(req, res) {
   res.setHeader('Content-Type', 'text/html; charset=UTF-8')
   for (const [pattern, name] of PAGES) {
     const match = pattern.exec(pathname)
-    if (req.method === 'GET' && match && logged.has(sid)) return res.end(await internalPage(name, match[1], match[2]))
+    if (req.method === 'GET' && match && logged.has(sid)) {
+      const html = await internalPage(name, match[1], match[2])
+      return res.end(name === 'practicas' ? withDeliveredList(html, match[1]) : html)
+    }
   }
   res.end(LOGIN_PAGE)
 }

@@ -279,9 +279,10 @@ if (!app.requestSingleInstanceLock()) {
           if (alsoInWindows(notice.tipo, focused)) notify(notice.titulo, notice.cuerpo, notice.resumen ? 'notificaciones' : 'panel')
         }
       })
+      const mielStore = new MielStore(database)
       const round = new SyncRound({
         pages: client,
-        store: new MielStore(database),
+        store: mielStore,
         ensureSession: async () => (await auth.resume()).status === 'signedIn'
       })
       const loop = new SyncLoop({
@@ -355,7 +356,17 @@ if (!app.requestSingleInstanceLock()) {
       registerRemindersIpc(new RemindersService(database, reminders, panel), ipc)
       registerMateriasIpc(materias, ipc)
       const simulation = new SimulationSetting(join(userData, 'simulacion.txt'))
-      entregas = new EntregasService(client, async () => (await auth.resume()).status === 'signedIn', { simulation: () => simulation.get() })
+      entregas = new EntregasService(client, async () => (await auth.resume()).status === 'signedIn', {
+        simulation: () => simulation.get(),
+        store: mielStore,
+        // Como al terminar una vuelta: el recordatorio pasa a entregado y las pantallas se actualizan.
+        onRegistered: async (entrega) => {
+          await reminders.refresh()
+          panel.changed()
+          materias.changed()
+          await notifier.registered(entrega)
+        }
+      })
       registerEntregasIpc(entregas, simulation, ipc)
       registerNotificationsIpc(notifications, notifier, ipc)
       registerThemeIpc(join(userData, 'tema.txt'), ipc)

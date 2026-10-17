@@ -4,19 +4,36 @@ import {
   MAX_BYTES,
   MAX_MENSAJE,
   type ComprobanteDeEntrega,
+  type EntregaEnMiel,
   type EnvioDeEntrega,
   type FormularioDeEntrega,
   type PedidoDeEntrega,
   type ResultadoDeEntrega
 } from '../../shared/entregas'
 import { localStamp } from '../local-time'
-import { readAgainIfExpired } from '../miel/pages'
+import { readAgainIfExpired, type EntregaHecha, type PasoHistorial, type Practica } from '../miel/pages'
 import { MielError } from '../miel/session'
 import { buildUpload, type Upload } from '../miel/upload'
 
 export interface EntregasPages {
-  deliveryForm(comisionId: string, practicaId: string): Promise<FormularioDeEntrega | null>
+  /** La página de la práctica: su formulario de entrega y cuántas entregas muestra su historial. */
+  deliveryPage(comisionId: string, practicaId: string): Promise<{ form: FormularioDeEntrega | null; entregas: number }>
   deliver(comisionId: string, upload: Upload): Promise<void>
+  /** Con `manual`, como pedidos del usuario: no cuentan para los límites de la vuelta en curso. */
+  practica(comisionId: string, practicaId: string, signal: undefined, manual: true): Promise<PasoHistorial[]>
+  practicas(comisionId: string, signal: undefined, manual: true): Promise<Practica[]>
+}
+
+/** Donde queda lo que se vuelve a leer de MIeL al comprobar una entrega: lo cumple `MielStore`. */
+export interface EntregasStore {
+  savePracticas(comisionId: string, practicas: Practica[]): Promise<number>
+  savePractica(comisionId: string, practicaId: string, historial: PasoHistorial[]): Promise<number>
+}
+
+/** Una entrega que ya figura en MIeL. */
+export interface EntregaRegistrada extends EntregaEnMiel {
+  comisionId: string
+  practicaId: string
 }
 
 /** Lo que se le mandaría a MIeL: los campos del formulario y el archivo, ya revisados. */
@@ -32,6 +49,9 @@ export interface EntregasOptions {
   /** Si está prendido el modo simulación. Sin decir nada, lo está: nada sale sin que se apague a propósito. */
   simulation?: () => boolean
   now?: () => Date
+  store?: EntregasStore
+  /** Después de guardar una entrega comprobada: recordatorios, pantallas y el aviso "Entrega registrada". */
+  onRegistered?: (entrega: EntregaRegistrada) => Promise<void>
 }
 
 /** Lo que pide entregar una práctica. Se hace en el momento, fuera de las vueltas de sincronización. */
@@ -42,12 +62,20 @@ export class EntregasService {
   private readonly readFile: NonNullable<EntregasOptions['readFile']>
   private readonly simulation: () => boolean
   private readonly now: () => Date
+  private readonly store: EntregasStore | null
+  private readonly onRegistered: (entrega: EntregaRegistrada) => Promise<void>
+  /** Cuántas entregas mostraba cada práctica al leer su formulario: una más después de enviar es la nueva. */
+  private readonly deliveredBefore = new Map<string, number>()
   /** El último formulario leído de cada práctica (`comisión/práctica`): contra él se revisa lo que pide la ventana. */
   private readonly forms = new Map<string, FormularioDeEntrega>()
   /** Cada confirmación ya pedida, con su resultado: pedirla de nuevo no la vuelve a mandar. */
   private readonly sends = new Map<string, Promise<ResultadoDeEntrega>>()
   /** La entrega que está saliendo, si hay una. */
   private sending: Promise<unknown> | null = null
+  /** El archivo subiendo a MIeL, si hay uno: es lo único que no se puede cortar. */
+  private uploading: Promise<unknown> | null = null
+  /** La app se está cerrando: ya no sale ninguna subida. */
+  private closing = false
 
   constructor(pages: EntregasPages, ensureSession: () => Promise<boolean>, options: EntregasOptions = {}) {
     this.pages = pages
@@ -56,14 +84,17 @@ export class EntregasService {
     this.readFile = options.readFile ?? readFile
     this.simulation = options.simulation ?? (() => true)
     this.now = options.now ?? (() => new Date())
+    this.store = options.store ?? null
+    this.onRegistered = options.onRegistered ?? (async () => {})
   }
 
   /** El formulario de entrega, o `null` si MIeL no lo muestra. Si la sesión venció, vuelve a entrar una sola vez. */
   async form(comisionId: string, practicaId: string): Promise<FormularioDeEntrega | null> {
-    const form = await readAgainIfExpired(() => this.pages.deliveryForm(comisionId, practicaId), this.ensureSession)
+    const { form, entregas } = await readAgainIfExpired(() => this.pages.deliveryPage(comisionId, practicaId), this.ensureSession)
     const key = `${comisionId}/${practicaId}`
     if (form) this.forms.set(key, form)
     else this.forms.delete(key)
+    this.deliveredBefore.set(key, entregas)
     return form
   }
 
@@ -110,9 +141,13 @@ export class EntregasService {
     return this.sending !== null
   }
 
-  /** Termina cuando no queda ninguna entrega saliendo. Al salir de la app se la espera: cortarla deja un archivo a medias. */
+  /**
+   * Al salir de la app: termina cuando no queda ningún archivo subiendo, porque cortarlo lo deja a
+   * medias. La comprobación posterior no se espera, y desde acá no sale ninguna subida más.
+   */
   async idle(): Promise<void> {
-    while (this.sending) await this.sending.catch(() => {})
+    this.closing = true
+    while (this.uploading) await this.uploading.catch(() => {})
   }
 
   /**
@@ -138,7 +173,7 @@ export class EntregasService {
   private async run(pedido: PedidoDeEntrega, ruta: string, envio: EnvioDeEntrega): Promise<ResultadoDeEntrega> {
     // Lo que se confirmó es lo que pasa: si el modo cambió en el medio, se vuelve a confirmar.
     if (envio.simulada !== this.simulation()) throw new Error('El modo simulación cambió mientras confirmabas. Volvé a confirmar la entrega.')
-    if (envio.simulada) return { estado: 'enviada', comprobante: await this.simulate(pedido, ruta) }
+    if (envio.simulada) return { estado: 'simulada', comprobante: await this.simulate(pedido, ruta) }
 
     const key = `${pedido.comisionId}/${pedido.practicaId}`
     if (!this.forms.has(key)) throw new Error('Primero hay que leer el formulario de entrega de esta práctica.')
@@ -151,13 +186,69 @@ export class EntregasService {
     if (data.length !== archivo.bytes) throw new Error('El archivo cambió desde que lo elegiste. Elegilo de nuevo.')
 
     const comprobante: ComprobanteDeEntrega = { fecha: localStamp(this.now()), archivo: archivo.nombre, bytes: archivo.bytes, simulada: false }
+    const before = this.deliveredBefore.get(key) ?? 0
+    let failed: string | null = null
+    if (this.closing) throw new Error('Colmena se está cerrando: no se envió nada.')
+    const upload = this.pages.deliver(pedido.comisionId, buildUpload(campos, { field: 'archivo', name: archivo.nombre, data }))
+    this.uploading = upload
     try {
-      await this.pages.deliver(pedido.comisionId, buildUpload(campos, { field: 'archivo', name: archivo.nombre, data }))
+      await upload
     } catch (err) {
       // El freno no la dejó salir: no se mandó nada. Una vez en camino, ya no la corta.
       if (err instanceof MielError && err.kind === 'braked') throw err
-      return { estado: 'sinConfirmar', comprobante, detalle: err instanceof Error ? err.message : String(err) }
+      failed = message(err)
+    } finally {
+      this.uploading = null
     }
-    return { estado: 'enviada', comprobante }
+
+    // La respuesta de MIeL no prueba nada: se vuelve a leer la práctica. Aunque la respuesta haya
+    // fallado, si MIeL ya contesta puede que la entrega figure igual.
+    try {
+      const enMiel = await this.check(pedido.comisionId, pedido.practicaId, before, archivo.nombre)
+      if (enMiel) return { estado: 'registrada', comprobante, enMiel }
+      return { estado: 'sinConfirmar', comprobante, detalle: failed ?? 'MIeL recibió el archivo, pero la entrega todavía no figura en la práctica' }
+    } catch (err) {
+      return { estado: 'sinConfirmar', comprobante, detalle: failed ?? `MIeL recibió el archivo, pero no se pudo comprobar que figure: ${message(err)}` }
+    }
   }
+
+  /**
+   * Comprueba en MIeL que la práctica muestre una entrega más que antes de enviar, con el mismo archivo. Si está, guarda
+   * la lista de prácticas y el historial, como una vuelta, y avisa. `null` si todavía no figura.
+   */
+  private async check(comisionId: string, practicaId: string, before: number, archivo: string): Promise<EntregaEnMiel | null> {
+    const historial = await readAgainIfExpired(() => this.pages.practica(comisionId, practicaId, undefined, true), this.ensureSession)
+    const entregas = historial.filter((paso): paso is EntregaHecha => paso.tipo === 'entrega')
+    // El historial va de la más nueva a la más vieja.
+    const nueva = entregas.length > before ? entregas[0] : undefined
+    if (!nueva) return null
+    // En una grupal, la de más puede ser de un compañero: tiene que ser el mismo archivo.
+    if (nueva.archivo !== null && !sameFile(nueva.archivo, archivo)) throw new Error(`la entrega nueva que figura es de otro archivo (${nueva.archivo})`)
+
+    const enMiel = { fecha: nueva.fecha, numero: nueva.numero }
+    try {
+      // La lista primero: el historial se guarda sobre una práctica que ya existe.
+      const practicas = await readAgainIfExpired(() => this.pages.practicas(comisionId, undefined, true), this.ensureSession)
+      await this.store?.savePracticas(comisionId, practicas)
+      await this.store?.savePractica(comisionId, practicaId, historial)
+      await this.onRegistered({ comisionId, practicaId, ...enMiel })
+    } catch {
+      // La entrega ya figura en MIeL. Lo que no se pudo guardar o avisar lo pone al día la próxima vuelta.
+    }
+    return enMiel
+  }
+}
+
+/**
+ * ¿Es el mismo archivo? Sin contar espacios, signos, tildes ni mayúsculas, por si MIeL lo guarda
+ * con otro nombre. shortcut: todavía no se vio cómo nombra MIeL un archivo con espacios o tildes; con
+ * la primera entrega real, ajustarlo a lo que muestre.
+ */
+export function sameFile(enMiel: string, elegido: string): boolean {
+  const key = (nombre: string) => nombre.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '')
+  return key(enMiel) === key(elegido)
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }

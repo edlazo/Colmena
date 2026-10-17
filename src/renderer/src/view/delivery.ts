@@ -1,5 +1,5 @@
 import type { BrakeState } from '../../../shared/brake'
-import { MAX_BYTES, type ComprobanteDeEntrega, type EnvioDeEntrega, type FormularioDeEntrega, type ResultadoDeEntrega } from '../../../shared/entregas'
+import { MAX_BYTES, type ComprobanteDeEntrega, type EntregaEnMiel, type EnvioDeEntrega, type FormularioDeEntrega, type ResultadoDeEntrega } from '../../../shared/entregas'
 import type { PasoDePractica, PracticaDeMateria } from '../../../shared/materias'
 import { grupo, modalidad } from './materias'
 import { parseLocal } from './time'
@@ -104,7 +104,8 @@ export type DeliveryStep =
   | { name: 'cancelada'; form: FormularioDeEntrega; motivo: string | null }
   /** Llegó a 0: ya no se puede deshacer. */
   | { name: 'enviando'; form: FormularioDeEntrega; envio: EnvioDeEntrega }
-  | { name: 'enviada'; form: FormularioDeEntrega; comprobante: ComprobanteDeEntrega }
+  /** `enMiel`: cómo figura en MIeL después de comprobarla; `null` en modo simulación. */
+  | { name: 'enviada'; form: FormularioDeEntrega; comprobante: ComprobanteDeEntrega; enMiel: EntregaEnMiel | null }
   /** Salió, pero no se sabe si llegó: no se ofrece volver a mandarla. */
   | { name: 'sinConfirmar'; form: FormularioDeEntrega; comprobante: ComprobanteDeEntrega; detalle: string }
   /** El proceso principal no la dejó salir: no se mandó nada. */
@@ -123,7 +124,7 @@ export type DeliveryEvent =
   | { type: 'deshacer'; motivo: string | null }
   /** Desde "Entrega cancelada" o "No se envió", de vuelta a la confirmación. */
   | { type: 'volver' }
-  | { type: 'enviada'; comprobante: ComprobanteDeEntrega }
+  | { type: 'enviada'; comprobante: ComprobanteDeEntrega; enMiel: EntregaEnMiel | null }
   | { type: 'sinConfirmar'; comprobante: ComprobanteDeEntrega; detalle: string }
   | { type: 'noEnviada'; error: string }
 
@@ -131,9 +132,8 @@ export const FIRST_STEP: DeliveryStep = { name: 'archivo', error: null }
 
 /** El evento que corresponde a lo que respondió el proceso principal al enviar. */
 export function resultEvent(resultado: ResultadoDeEntrega): DeliveryEvent {
-  return resultado.estado === 'enviada'
-    ? { type: 'enviada', comprobante: resultado.comprobante }
-    : { type: 'sinConfirmar', comprobante: resultado.comprobante, detalle: resultado.detalle }
+  if (resultado.estado === 'sinConfirmar') return { type: 'sinConfirmar', comprobante: resultado.comprobante, detalle: resultado.detalle }
+  return { type: 'enviada', comprobante: resultado.comprobante, enMiel: resultado.estado === 'registrada' ? resultado.enMiel : null }
 }
 
 /**
@@ -164,7 +164,7 @@ export function deliveryStep(step: DeliveryStep, event: DeliveryEvent): Delivery
     case 'volver':
       return step.name === 'cancelada' || step.name === 'noEnviada' ? { name: 'confirmar', form: step.form } : step
     case 'enviada':
-      return step.name === 'enviando' ? { name: 'enviada', form: step.form, comprobante: event.comprobante } : step
+      return step.name === 'enviando' ? { name: 'enviada', form: step.form, comprobante: event.comprobante, enMiel: event.enMiel } : step
     case 'sinConfirmar':
       return step.name === 'enviando' ? { name: 'sinConfirmar', form: step.form, comprobante: event.comprobante, detalle: event.detalle } : step
     case 'noEnviada':

@@ -63,7 +63,9 @@ describe('después de la cuenta', () => {
   const enviando = () => run(...toCountdown(), { type: 'tick', at: 11_000 })
 
   it('lo que responde el proceso principal se vuelve el paso siguiente', () => {
-    expect(resultEvent({ estado: 'enviada', comprobante: COMPROBANTE })).toEqual({ type: 'enviada', comprobante: COMPROBANTE })
+    expect(resultEvent({ estado: 'simulada', comprobante: COMPROBANTE })).toEqual({ type: 'enviada', comprobante: COMPROBANTE, enMiel: null })
+    const enMiel = { fecha: '2026-10-16T16:40:12', numero: 2 }
+    expect(resultEvent({ estado: 'registrada', comprobante: COMPROBANTE, enMiel })).toEqual({ type: 'enviada', comprobante: COMPROBANTE, enMiel })
     expect(resultEvent({ estado: 'sinConfirmar', comprobante: COMPROBANTE, detalle: 'MIeL no respondió en 60 segundos' })).toEqual({
       type: 'sinConfirmar',
       comprobante: COMPROBANTE,
@@ -72,15 +74,17 @@ describe('después de la cuenta', () => {
   })
 
   it('el comprobante llega solo mientras se envía', () => {
-    expect(deliveryStep(enviando(), { type: 'enviada', comprobante: COMPROBANTE })).toEqual({ name: 'enviada', form: FORM, comprobante: COMPROBANTE })
-    expect(run(...toCountdown(), { type: 'enviada', comprobante: COMPROBANTE })).toMatchObject({ name: 'cuenta' })
+    expect(deliveryStep(enviando(), { type: 'enviada', comprobante: COMPROBANTE, enMiel: null })).toEqual({ name: 'enviada', form: FORM, comprobante: COMPROBANTE, enMiel: null })
+    const enMiel = { fecha: '2026-10-16T16:40:12', numero: 2 }
+    expect(deliveryStep(enviando(), { type: 'enviada', comprobante: COMPROBANTE, enMiel })).toMatchObject({ name: 'enviada', enMiel })
+    expect(run(...toCountdown(), { type: 'enviada', comprobante: COMPROBANTE, enMiel: null })).toMatchObject({ name: 'cuenta' })
   })
 
   it('si salió y no se sabe si llegó, no ofrece volver a mandarla', () => {
     const incierta = deliveryStep(enviando(), { type: 'sinConfirmar', comprobante: COMPROBANTE, detalle: 'MIeL no respondió en 60 segundos' })
     expect(incierta).toEqual({ name: 'sinConfirmar', form: FORM, comprobante: COMPROBANTE, detalle: 'MIeL no respondió en 60 segundos' })
     expect(deliveryStep(incierta, { type: 'volver' })).toBe(incierta)
-    expect(deliveryStep(incierta, { type: 'enviada', comprobante: COMPROBANTE })).toBe(incierta)
+    expect(deliveryStep(incierta, { type: 'enviada', comprobante: COMPROBANTE, enMiel: null })).toBe(incierta)
   })
 
   it('si no la dejó salir, se vuelve a la confirmación', () => {

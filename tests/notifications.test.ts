@@ -161,6 +161,29 @@ it('el freno de emergencia se avisa y queda en el historial', async () => {
   expect(changes).toBe(1)
 })
 
+it('avisa una sola vez que una entrega quedó registrada en MIeL', async () => {
+  await sql(
+    `INSERT INTO practicas (comision_id, id, nombre, unidad, tipo, previo, visto_el, cambio_el)
+     VALUES ('1001', '90001', 'Guía de ejercicios N2', '', 'Obligatoria', 0, '2026-10-14T08:00:00Z', '2026-10-14T08:00:00Z')`
+  )
+  const entrega = { comisionId: '1001', practicaId: '90001', fecha: '2026-10-14T09:05:12', numero: 2 }
+
+  await notifier.registered(entrega)
+  await notifier.registered(entrega)
+  await notifier.registered({ ...entrega, practicaId: '99999', numero: null })
+
+  expect(shownList).toEqual([
+    {
+      tipo: 'registrada',
+      titulo: 'Entrega registrada',
+      cuerpo: 'Guía de ejercicios N2, como 2.ª entrega. Matemática Discreta.',
+      enlace: '/portafolio/entregas/comision/1001/id/90001',
+      resumen: false
+    },
+    { tipo: 'registrada', titulo: 'Entrega registrada', cuerpo: 'Matemática Discreta.', enlace: '/portafolio/entregas/comision/1001/id/99999', resumen: false }
+  ])
+})
+
 it('marcar todo como leído deja el contador en cero', async () => {
   await message('70002', at(14, 9))
   await notifier.afterRound()
