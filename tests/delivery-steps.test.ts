@@ -21,7 +21,7 @@ describe('pasos de la entrega', () => {
     expect(run({ type: 'continuar' }, { type: 'leido', form: FORM })).toEqual({ name: 'confirmar', form: FORM })
     expect(run(...toCountdown())).toEqual({ name: 'cuenta', form: FORM, startedAt: 1000 })
     expect(run(...toCountdown(), { type: 'tick', at: 10_999 })).toMatchObject({ name: 'cuenta' })
-    expect(run(...toCountdown(), { type: 'tick', at: 11_000 })).toEqual({ name: 'cero' })
+    expect(run(...toCountdown(), { type: 'tick', at: 11_000 })).toEqual({ name: 'enviando', form: FORM })
   })
 
   it('sin formulario, o si falla la lectura, vuelve al archivo con el motivo', () => {
@@ -44,8 +44,8 @@ describe('pasos de la entrega', () => {
     const cancelada = run(...toCountdown(), { type: 'deshacer', motivo: 'Saltó el freno.' })
     expect(cancelada).toEqual({ name: 'cancelada', form: FORM, motivo: 'Saltó el freno.' })
     expect(deliveryStep(cancelada, { type: 'volver' })).toEqual({ name: 'confirmar', form: FORM })
-    // Un aviso tardío (el freno, la ventana escondida) después de 0 no cambia nada.
-    expect(run(...toCountdown(), { type: 'tick', at: 20_000 }, { type: 'deshacer', motivo: null })).toEqual({ name: 'cero' })
+    // Un aviso tardío (el freno, la ventana escondida) después de 0 no cambia nada: ya no se puede deshacer.
+    expect(run(...toCountdown(), { type: 'tick', at: 20_000 }, { type: 'deshacer', motivo: null })).toEqual({ name: 'enviando', form: FORM })
     expect(run({ type: 'deshacer', motivo: null })).toEqual(FIRST_STEP)
   })
 
@@ -54,6 +54,22 @@ describe('pasos de la entrega', () => {
     expect(deliveryStep(cuenta, { type: 'confirmar', at: 5000 })).toBe(cuenta)
     expect(run({ type: 'continuar' }, { type: 'continuar' })).toEqual({ name: 'leyendo' })
     expect(run({ type: 'confirmar', at: 0 })).toEqual(FIRST_STEP)
+  })
+})
+
+describe('después de la cuenta', () => {
+  const COMPROBANTE = { fecha: '2026-10-16T16:40', archivo: 'caja.pdf', bytes: 2_516_582, simulada: true }
+  const enviando = () => run(...toCountdown(), { type: 'tick', at: 11_000 })
+
+  it('el comprobante llega solo mientras se envía', () => {
+    expect(deliveryStep(enviando(), { type: 'enviada', comprobante: COMPROBANTE })).toEqual({ name: 'enviada', form: FORM, comprobante: COMPROBANTE })
+    expect(run(...toCountdown(), { type: 'enviada', comprobante: COMPROBANTE })).toMatchObject({ name: 'cuenta' })
+  })
+
+  it('si no la dejó salir, se vuelve a la confirmación', () => {
+    const fallida = deliveryStep(enviando(), { type: 'noEnviada', error: 'El archivo está vacío.' })
+    expect(fallida).toEqual({ name: 'noEnviada', form: FORM, error: 'El archivo está vacío.' })
+    expect(deliveryStep(fallida, { type: 'volver' })).toEqual({ name: 'confirmar', form: FORM })
   })
 })
 
