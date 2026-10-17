@@ -38,6 +38,7 @@ import { registerRemindersIpc } from './reminders-ipc'
 import { registerMateriasIpc } from './materias-ipc'
 import { registerEntregasIpc } from './entregas-ipc'
 import { EntregasService } from '../core/entregas/entregas-service'
+import { EntregasPendientes } from '../core/entregas/pendientes'
 import { copyOldUserData } from './old-user-data'
 import { SimulationSetting } from './simulation'
 import { registerThemeIpc } from './theme'
@@ -280,10 +281,12 @@ if (!app.requestSingleInstanceLock()) {
         }
       })
       const mielStore = new MielStore(database)
+      const pendientes = new EntregasPendientes(database)
       const round = new SyncRound({
         pages: client,
         store: mielStore,
-        ensureSession: async () => (await auth.resume()).status === 'signedIn'
+        ensureSession: async () => (await auth.resume()).status === 'signedIn',
+        practicasDue: () => pendientes.comisiones()
       })
       const loop = new SyncLoop({
         schedule: new SyncSchedule(),
@@ -309,6 +312,12 @@ if (!app.requestSingleInstanceLock()) {
               auth.refreshNombre()
               materias.changed()
               await notifier.afterRound()
+              // Las entregas que no se pudieron confirmar y ya figuran en el historial guardado.
+              try {
+                for (const entrega of await pendientes.check()) await notifier.registered(entrega)
+              } catch (err) {
+                console.error('No se pudieron revisar las entregas sin confirmar', err)
+              }
             }
           }
         }
@@ -365,7 +374,8 @@ if (!app.requestSingleInstanceLock()) {
           panel.changed()
           materias.changed()
           await notifier.registered(entrega)
-        }
+        },
+        pendientes
       })
       registerEntregasIpc(entregas, simulation, ipc)
       registerNotificationsIpc(notifications, notifier, ipc)

@@ -14,6 +14,7 @@ import { localStamp } from '../local-time'
 import { readAgainIfExpired, type EntregaHecha, type PasoHistorial, type Practica } from '../miel/pages'
 import { MielError } from '../miel/session'
 import { buildUpload, type Upload } from '../miel/upload'
+import type { EntregaSinConfirmar } from './pendientes'
 
 export interface EntregasPages {
   /** La página de la práctica: su formulario de entrega y cuántas entregas muestra su historial. */
@@ -55,6 +56,11 @@ export interface EntregasOptions {
   store?: EntregasStore
   /** Después de guardar una entrega comprobada: recordatorios, pantallas y el aviso "Entrega registrada". */
   onRegistered?: (entrega: EntregaRegistrada) => Promise<void>
+  /**
+   * Donde se anota cada entrega antes de salir y se borra al confirmarla: si no se confirma, o la
+   * app se cierra antes, se sigue buscando después de cada vuelta. Lo cumple `EntregasPendientes`.
+   */
+  pendientes?: { add(entrega: EntregaSinConfirmar): Promise<void>; remove(entrega: EntregaSinConfirmar): Promise<void> }
 }
 
 /** Lo que pide entregar una práctica. Se hace en el momento, fuera de las vueltas de sincronización. */
@@ -67,6 +73,7 @@ export class EntregasService {
   private readonly now: () => Date
   private readonly store: EntregasStore | null
   private readonly onRegistered: (entrega: EntregaRegistrada) => Promise<void>
+  private readonly pendientes: NonNullable<EntregasOptions['pendientes']>
   /** Cuántas entregas mostraba cada práctica al leer su formulario: una más después de enviar es la nueva. */
   private readonly deliveredBefore = new Map<string, number>()
   /** El último formulario leído de cada práctica (`comisión/práctica`): contra él se revisa lo que pide la ventana. */
@@ -91,6 +98,7 @@ export class EntregasService {
     this.now = options.now ?? (() => new Date())
     this.store = options.store ?? null
     this.onRegistered = options.onRegistered ?? (async () => {})
+    this.pendientes = options.pendientes ?? { add: async () => {}, remove: async () => {} }
   }
 
   /** El formulario de entrega, o `null` si MIeL no lo muestra. Si la sesión venció, vuelve a entrar una sola vez. */
@@ -203,17 +211,29 @@ export class EntregasService {
     const data = await this.readFile(ruta)
     if (data.length !== archivo.bytes) throw new Error('El archivo cambió desde que lo elegiste. Elegilo de nuevo.')
 
-    const comprobante: ComprobanteDeEntrega = { fecha: localStamp(this.now()), archivo: archivo.nombre, bytes: archivo.bytes, simulada: false }
+    const sentAt = this.now()
+    const comprobante: ComprobanteDeEntrega = { fecha: localStamp(sentAt), archivo: archivo.nombre, bytes: archivo.bytes, simulada: false }
     const before = this.deliveredBefore.get(key) ?? 0
     let failed: string | null = null
-    if (this.closing) throw new Error('Colmena se está cerrando: no se envió nada.')
+    // Se anota antes de salir: si la app se cierra o se cae antes de comprobarla, se sigue buscando
+    // igual. Si no se puede anotar, no sale.
+    const pendiente = { comisionId: pedido.comisionId, practicaId: pedido.practicaId, archivo: archivo.nombre, entregasAntes: before, enviadaEl: sentAt.toISOString() }
+    await this.pendientes.add(pendiente)
+    const forget = () => this.pendientes.remove(pendiente).catch(() => {})
+    if (this.closing) {
+      await forget()
+      throw new Error('Colmena se está cerrando: no se envió nada.')
+    }
     const upload = this.pages.deliver(pedido.comisionId, buildUpload(campos, { field: 'archivo', name: archivo.nombre, data }))
     this.uploading = upload
     try {
       await upload
     } catch (err) {
       // El freno no la dejó salir: no se mandó nada. Una vez en camino, ya no la corta.
-      if (err instanceof MielError && err.kind === 'braked') throw err
+      if (err instanceof MielError && err.kind === 'braked') {
+        await forget()
+        throw err
+      }
       failed = message(err)
     } finally {
       this.uploading = null
@@ -221,13 +241,19 @@ export class EntregasService {
 
     // La respuesta de MIeL no prueba nada: se vuelve a leer la práctica. Aunque la respuesta haya
     // fallado, si MIeL ya contesta puede que la entrega figure igual.
+    let detalle: string
     try {
       const enMiel = await this.check(pedido.comisionId, pedido.practicaId, before, archivo.nombre)
-      if (enMiel) return { estado: 'registrada', comprobante, enMiel }
-      return { estado: 'sinConfirmar', comprobante, detalle: failed ?? 'MIeL recibió el archivo, pero la entrega todavía no figura en la práctica' }
+      if (enMiel) {
+        await forget()
+        return { estado: 'registrada', comprobante, enMiel }
+      }
+      detalle = failed ?? 'MIeL recibió el archivo, pero la entrega todavía no figura en la práctica'
     } catch (err) {
-      return { estado: 'sinConfirmar', comprobante, detalle: failed ?? `MIeL recibió el archivo, pero no se pudo comprobar que figure: ${message(err)}` }
+      detalle = failed ?? `MIeL recibió el archivo, pero no se pudo comprobar que figure: ${message(err)}`
     }
+    // Queda anotada: se sigue buscando después de cada vuelta.
+    return { estado: 'sinConfirmar', comprobante, detalle }
   }
 
   /**

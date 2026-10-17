@@ -152,12 +152,15 @@ describe('enviar la entrega', () => {
       file?: Uint8Array
       form?: () => FormularioDeEntrega | null
       after?: () => Promise<PasoHistorial[]>
+      anotar?: () => Promise<void>
     } = {}
   ) {
     const asked: string[] = []
     const uploads: Upload[] = []
     const saved: string[] = []
     const registered: unknown[] = []
+    /** Las entregas anotadas para seguir buscándolas, sin las que se borraron después. */
+    const unconfirmed: unknown[] = []
     const file = options.file ?? new Uint8Array([37, 80, 68, 70])
     const service = new EntregasService(
       {
@@ -180,10 +183,17 @@ describe('enviar la entrega', () => {
           savePracticas: async (c, list) => (saved.push(`practicas ${c} ${list.length}`), 1),
           savePractica: async (c, p, historial) => (saved.push(`practica ${c}/${p} ${historial.length}`), 1)
         },
-        onRegistered: async (entrega) => void registered.push(entrega)
+        onRegistered: async (entrega) => void registered.push(entrega),
+        pendientes: {
+          add: async (entrega) => {
+            await (options.anotar ?? (async () => {}))()
+            unconfirmed.push(entrega)
+          },
+          remove: async (entrega) => void unconfirmed.splice(unconfirmed.indexOf(entrega), 1)
+        }
       }
     )
-    return { service, asked, uploads, saved, registered }
+    return { service, asked, uploads, saved, registered, unconfirmed }
   }
 
   it('relee el formulario, manda el archivo una vez y comprueba en MIeL que figure', async () => {
@@ -329,6 +339,50 @@ describe('enviar la entrega', () => {
     expect(asked).not.toContain('practicas 1001')
     expect(saved).toEqual([])
     expect(registered).toEqual([])
+  })
+
+  it('una sin confirmar queda anotada para seguir buscándola; una registrada, no', async () => {
+    const muda = setup({ deliver: async () => Promise.reject(new MielError('network', 'MIeL no respondió en 60 segundos')), after: async () => [ANTERIOR] })
+    await muda.service.form('1001', '90001')
+    await muda.service.send(pedido, RUTA, real())
+    expect(muda.unconfirmed).toEqual([
+      { comisionId: '1001', practicaId: '90001', archivo: 'tp.pdf', entregasAntes: 1, enviadaEl: new Date(2026, 9, 17, 10, 5).toISOString() }
+    ])
+
+    const { service, unconfirmed } = setup()
+    await service.form('1001', '90001')
+    await service.send(pedido, RUTA, real())
+    expect(unconfirmed).toEqual([])
+  })
+
+  it('se anota antes de salir: si la app se cierra antes de comprobarla, se sigue buscando igual', async () => {
+    let finish!: () => void
+    const { service, asked, unconfirmed } = setup({ deliver: () => new Promise<void>((resolve) => (finish = resolve)) })
+    await service.form('1001', '90001')
+    const sent = service.send(pedido, RUTA, real())
+
+    await waitFor(() => asked.includes('deliver 1001'))
+    expect(unconfirmed).toHaveLength(1)
+    finish()
+    // Al confirmarla se borra.
+    expect(await sent).toMatchObject({ estado: 'registrada' })
+    expect(unconfirmed).toEqual([])
+  })
+
+  it('si no se puede anotar para seguir buscándola, no la manda', async () => {
+    const { service, asked } = setup({ anotar: async () => Promise.reject(new Error('base cerrada')) })
+    await service.form('1001', '90001')
+
+    await expect(service.send(pedido, RUTA, real())).rejects.toThrow('base cerrada')
+    expect(asked.filter((a) => a.startsWith('deliver'))).toEqual([])
+  })
+
+  it('si el freno no la deja salir, no queda anotada', async () => {
+    const { service, unconfirmed } = setup({ deliver: async () => Promise.reject(new MielError('braked', 'Freno de emergencia activado')) })
+    await service.form('1001', '90001')
+
+    await expect(service.send(pedido, RUTA, real())).rejects.toThrow(/Freno/)
+    expect(unconfirmed).toEqual([])
   })
 
   it('si no se puede comprobar, lo dice con el motivo', async () => {

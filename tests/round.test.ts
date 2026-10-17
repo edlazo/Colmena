@@ -170,6 +170,8 @@ let waits: number[]
 let sessionRecoveries: number
 let sessionRecovers: boolean
 let random: () => number
+/** Comisiones con entregas sin confirmar. */
+let practicasDue: string[]
 
 const count = (table: string, where = '1 = 1') =>
   Number(db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`)?.n)
@@ -187,7 +189,8 @@ function round(signal: AbortSignal = new AbortController().signal) {
     },
     wait: async (ms) => void waits.push(ms),
     random: () => random(),
-    now: () => now
+    now: () => now,
+    practicasDue: () => practicasDue
   })
   return instance.run(signal)
 }
@@ -209,6 +212,7 @@ beforeEach(async () => {
   sessionRecoveries = 0
   sessionRecovers = true
   random = () => 0.5
+  practicasDue = []
 })
 
 describe('primera vuelta', () => {
@@ -356,6 +360,14 @@ describe('prácticas y calendario', () => {
 
     expect(pages.opened).toEqual(['principal', 'practicas 1001', 'practicas 1002', 'calendario'])
     expect(summary).toEqual({ paginas: 4, novedades: 0, completa: true })
+  })
+
+  it('la de una comisión con una entrega sin confirmar se lee en la vuelta siguiente, sin esperar la revisión completa', async () => {
+    await afterFirstRound()
+    practicasDue = ['1002']
+
+    expect((await round()).completa).toBe(false)
+    expect(pages.opened).toEqual(['principal', 'practicas 1002'])
   })
 
   it('una práctica nueva, una corrección y un evento nuevo cuentan como novedad', async () => {
