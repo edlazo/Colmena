@@ -6,6 +6,7 @@ import { Icon } from './ui'
 import { useUpdates } from './useUpdates'
 import { accountName } from './view/account'
 import { canCheck, updateLine } from './view/updates'
+import { CalendarSection } from './CalendarSection'
 
 type SessionState = Extract<AuthState, { status: 'signedIn' | 'offline' }>
 
@@ -54,6 +55,7 @@ export function AccountView({ auth }: { auth: SessionState }) {
 
       <FollowedMaterias />
       <Simulation />
+      <CalendarSection />
       <Updates />
     </>
   )

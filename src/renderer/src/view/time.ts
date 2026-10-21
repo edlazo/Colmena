@@ -92,6 +92,15 @@ export function greeting(now: Date): string {
   return 'Buenas noches'
 }
 
+/** Momento (ISO) para una frase: "hoy a las 15:02", "ayer a las 23:58", "el lunes 19/10 a las 09:12". */
+export function momentAt(isoStamp: string, now: Date): string {
+  const date = new Date(isoStamp)
+  const days = daysBetween(date, now)
+  if (days === 0) return `hoy a las ${clock(date)}`
+  if (days === 1) return `ayer a las ${clock(date)}`
+  return `el ${WEEKDAYS_LONG[date.getDay()]} ${pad(date.getDate())}/${pad(date.getMonth() + 1)} a las ${clock(date)}`
+}
+
 /** Momento (ISO) relativo a hoy: "13:47", "ayer 23:58", "lun 12/10". */
 export function seenAt(isoStamp: string, now: Date): string {
   const date = new Date(isoStamp)
