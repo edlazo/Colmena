@@ -3,7 +3,7 @@ import type { MateriaDetalle, MateriaResumen, MensajeDeMateria, PracticaDeMateri
 import type { ReminderStatus } from '../../shared/panel'
 import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
-import { deliveriesEnabled, DeliveryDialog } from './DeliveryDialog'
+import { DeliveryDialog } from './DeliveryDialog'
 import { calendar, counting, deadline, docente, grupo, hasDelivery, inOrder, isStamp, personName, postedAt, practicaLine, practicaStatus, sentence, URGENCY_TONE, type Tone } from './view/materias'
 import { countdown, dayAndTime, hexCountdown, longDate, urgency } from './view/time'
 
@@ -332,13 +332,11 @@ function PracticaView({ materia, practica: p, onBack }: { materia: MateriaDetall
             {p.tipo && <StatusTag tone="neutral" icon="assignment" label={p.tipo} />}
           </div>
           <div className="actions">
-            {deliveriesEnabled && (
-              // Con una entrega hecha, una nueva suma una 2.ª entrega que no se borra: no va como acción principal.
-              <button type="button" className={hasDelivery(p) ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => setDelivering(true)}>
-                <Icon name="upload_file" />
-                Entregar
-              </button>
-            )}
+            {/* Con una entrega hecha, una nueva suma una 2.ª entrega que no se borra: no va como acción principal. */}
+            <button type="button" className={hasDelivery(p) ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => setDelivering(true)}>
+              <Icon name="upload_file" />
+              Entregar
+            </button>
             <button type="button" className="btn btn-ghost" onClick={() => open(p.enlace)}>
               <Icon name="open_in_new" />
               Ver en MIeL

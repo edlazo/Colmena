@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AuthState } from '../../shared/auth'
 import type { MateriaResumen } from '../../shared/materias'
-import { deliveriesEnabled } from './DeliveryDialog'
+import { useToast } from './Toasts'
 import { Icon } from './ui'
 import { useUpdates } from './useUpdates'
 import { accountName } from './view/account'
@@ -53,7 +53,7 @@ export function AccountView({ auth }: { auth: SessionState }) {
       </section>
 
       <FollowedMaterias />
-      {deliveriesEnabled && <Simulation />}
+      <Simulation />
       <Updates />
     </>
   )
@@ -63,6 +63,7 @@ export function AccountView({ auth }: { auth: SessionState }) {
 function Simulation() {
   const [on, setOn] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
+  const toast = useToast()
 
   useEffect(() => {
     let active = true
@@ -76,6 +77,8 @@ function Simulation() {
     setBusy(true)
     try {
       setOn(await window.app.entregas.setSimulation(!on))
+    } catch {
+      toast({ tone: 'error', text: 'No se pudo cambiar el modo simulación. Probá de nuevo.' })
     } finally {
       setBusy(false)
     }

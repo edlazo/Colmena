@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { MateriaDetalle, MateriaResumen, PracticaDeMateria } from '../../shared/materias'
 import type { DatosDeRecordatorio, Recordatorio } from '../../shared/reminders'
-import { deliveriesEnabled, DeliveryDialog } from './DeliveryDialog'
+import { DeliveryDialog } from './DeliveryDialog'
 import { useToast } from './Toasts'
 import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
@@ -176,7 +176,7 @@ function ReminderDetail({ reminder: r, now, onEdit, onClose }: { reminder: Recor
   const act = (action: () => Promise<unknown>, done: string) => void run(action, done)
   const toast = useToast()
   const [delivering, setDelivering] = useState<{ materia: MateriaDetalle; practica: PracticaDeMateria } | null>(null)
-  const deliver = deliveriesEnabled && canDeliver(r)
+  const deliver = canDeliver(r)
 
   // El diálogo necesita el historial de la práctica: si ya tiene entregas y de qué grupo.
   const startDelivery = async () => {

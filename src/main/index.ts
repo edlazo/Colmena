@@ -106,6 +106,9 @@ if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'ar.col
 /** El ícono de Colmena: el de la ventana, la barra de tareas y los avisos de Windows. */
 const APP_ICON = join(app.getAppPath(), 'resources', 'icono.png')
 
+/** Avisa a la ventana que la persona dejó de mirarla: una cuenta para deshacer se cancela. */
+const windowAway = (): void => mainWindow?.webContents.send(IpcChannel.entregasWindowAway)
+
 function showWindow(): void {
   if (!mainWindow) return createWindow()
   if (mainWindow.isMinimized()) mainWindow.restore()
@@ -168,10 +171,9 @@ function createWindow(): void {
     mainWindow?.hide()
     onHide?.()
   })
-  // La ventana tapada por otra no cuenta: solo esconderla o minimizarla corta una cuenta para deshacer.
-  const away = (): void => mainWindow?.webContents.send(IpcChannel.entregasWindowAway)
-  mainWindow.on('hide', away)
-  mainWindow.on('minimize', away)
+  // La ventana tapada por otra no cuenta: esconderla o minimizarla, sí (y bloquear o suspender la PC, más abajo).
+  mainWindow.on('hide', windowAway)
+  mainWindow.on('minimize', windowAway)
   mainWindow.on('closed', () => {
     mainWindow = null
   })
@@ -361,6 +363,10 @@ if (!app.requestSingleInstanceLock()) {
         void notifier.tick()
       }
       sync = loop
+
+      // Bloquear la PC o suspenderla también es dejar de mirar: una entrega no sale sin que la vean.
+      powerMonitor.on('lock-screen', windowAway)
+      powerMonitor.on('suspend', windowAway)
 
       const ipc = createIpc(() => mainWindow)
       registerIpc(auth, loop, brake, ipc)
