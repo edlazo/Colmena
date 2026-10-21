@@ -78,6 +78,11 @@ Ninguna entrega sale sin confirmación: en MIeL una entrega no se puede borrar n
 
 Se da por buena con una entrega real comprobada en MIeL por cada tipo: individual y grupal.
 
-## Etapa 4: extras
+## Etapa 4: Google Calendar
 
-PIN al abrir la app, Google Calendar y avisos al celular. Se definen al llegar.
+Las entregas que se acercan avisan en el celular aunque la PC esté apagada, por Google Calendar y sin servidor propio. Los avisos de novedades con la PC apagada quedan para más adelante, con una app de Android que solo avisa (ver la especificación).
+
+- [ ] Google Calendar: un calendario "Colmena" con un evento por entrega confirmada y alarmas a 3 días, 1 día y 3 horas. El evento se actualiza si cambia la fecha y se borra si la entrega ya figura. Las fechas por verificar no van. Se conecta y se desconecta desde Cuenta, con el permiso `calendar.app.created` y el proyecto de Google Cloud en producción (en pruebas la autorización vence a los 7 días)
+- [ ] PIN al abrir la app
+
+Se da por buena cuando, con la PC apagada, una entrega cargada avisa en el celular desde Calendar.
