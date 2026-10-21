@@ -37,6 +37,12 @@ import { registerPanelIpc } from './panel-ipc'
 import { registerRemindersIpc } from './reminders-ipc'
 import { registerMateriasIpc } from './materias-ipc'
 import { registerEntregasIpc } from './entregas-ipc'
+import { registerCalendarIpc } from './calendar-ipc'
+import { googleLogin } from './google-login'
+import { CalendarService } from '../core/calendar/calendar-service'
+import { CalendarSync } from '../core/calendar/calendar-sync'
+import { GoogleAuth, parseAccount } from '../core/calendar/google-auth'
+import { GoogleCalendarClient } from '../core/calendar/google-calendar'
 import { EntregasService } from '../core/entregas/entregas-service'
 import { EntregasPendientes } from '../core/entregas/pendientes'
 import { copyOldUserData } from './old-user-data'
@@ -265,9 +271,31 @@ if (!app.requestSingleInstanceLock()) {
       )
       const credentials = new FileCredentialStore(new EncryptedFile(join(userData, 'credenciales.bin')))
       const client = new MielClient(session)
-      const auth = new AuthService(client, session, credentials, new DatabaseAccountData(database))
+      // Antes de borrar los datos de la cuenta (cerrar sesión, o entrar con otro usuario), se
+      // desconecta Google y se borra su calendario: si no, el de la cuenta anterior sigue avisando.
+      const beforeWipe = () => calendar.disconnect().catch((err: unknown) => console.error('No se pudo desconectar Google Calendar', err))
+      const auth = new AuthService(client, session, credentials, new DatabaseAccountData(database, beforeWipe))
 
       const reminders = new ReminderStore(database)
+      // El cliente de Google sale de .env.local al armar la app; sin él, Google Calendar no aparece.
+      const { MAIN_VITE_GOOGLE_CLIENT_ID: googleId, MAIN_VITE_GOOGLE_CLIENT_SECRET: googleSecret } = import.meta.env
+      const googleClient = googleId && googleSecret ? { id: googleId, secret: googleSecret } : null
+      const googleFile = new EncryptedFile(join(userData, 'google.bin'))
+      const googleAuth = googleClient
+        ? new GoogleAuth(googleClient, {
+            load: async () => parseAccount(await googleFile.read()),
+            save: (account) => (account ? googleFile.write(JSON.stringify(account)) : googleFile.remove())
+          })
+        : null
+      const calendar = new CalendarService({
+        auth: googleAuth,
+        // El id del calendario va junto al permiso, en google.bin.
+        sync: new CalendarSync(database, new GoogleCalendarClient(() => googleAuth!.accessToken()), {
+          get: async () => (await googleAuth?.account())?.calendarId ?? null,
+          set: async (calendarId) => googleAuth?.update({ calendarId })
+        }),
+        login: (signal) => googleLogin(googleClient!, googleAuth!, (url) => shell.openExternal(url), signal)
+      })
       const panel = new PanelService(database, reminders)
       onHide = () => void panel.recordClose()
       // Al salir con la ventana escondida queda el momento en que se escondió: lo de después no se vio.
@@ -317,6 +345,8 @@ if (!app.requestSingleInstanceLock()) {
               auth.refreshNombre()
               materias.changed()
               await notifier.afterRound()
+              // No se espera: Google no tiene que demorar la vuelta, y un error queda en Cuenta.
+              void calendar.syncNow()
               // Las entregas que no se pudieron confirmar y ya figuran en el historial guardado.
               try {
                 for (const entrega of await pendientes.check()) await notifier.registered(entrega)
@@ -387,6 +417,8 @@ if (!app.requestSingleInstanceLock()) {
         pendientes
       })
       registerEntregasIpc(entregas, simulation, ipc)
+      registerCalendarIpc(calendar, ipc)
+      void calendar.start()
       registerNotificationsIpc(notifications, notifier, ipc)
       registerThemeIpc(join(userData, 'tema.txt'), ipc)
       // Solo la app instalada se actualiza: en desarrollo no hay versiones publicadas que buscar.

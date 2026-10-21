@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
+import type { CalendarState } from '../shared/calendar'
 import { IpcChannel, type AppApi } from '../shared/api'
 import type { AuthState } from '../shared/auth'
 import type { BrakeState } from '../shared/brake'
@@ -64,6 +65,19 @@ const api: AppApi = {
       const handler = (): void => listener()
       ipcRenderer.on(IpcChannel.materiasChanged, handler)
       return () => ipcRenderer.removeListener(IpcChannel.materiasChanged, handler)
+    }
+  },
+  calendar: {
+    getState: () => ipcRenderer.invoke(IpcChannel.calendarGetState),
+    connect: () => ipcRenderer.invoke(IpcChannel.calendarConnect),
+    cancel: () => ipcRenderer.invoke(IpcChannel.calendarCancel),
+    disconnect: () => ipcRenderer.invoke(IpcChannel.calendarDisconnect),
+    dismiss: () => ipcRenderer.invoke(IpcChannel.calendarDismiss),
+    openGoogle: () => ipcRenderer.invoke(IpcChannel.calendarOpenGoogle),
+    onChange: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: CalendarState): void => listener(state)
+      ipcRenderer.on(IpcChannel.calendarChanged, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.calendarChanged, handler)
     }
   },
   entregas: {

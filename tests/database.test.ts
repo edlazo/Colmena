@@ -189,6 +189,20 @@ describe('datos de la cuenta', () => {
     expect(db.setting('nota')).toBeNull()
   })
 
+  it('antes de borrar la base (otra cuenta, o cerrar sesión) se borra lo de afuera, como el calendario de Google', async () => {
+    const { open } = setup()
+    const db = await open()
+    const seen: (string | null)[] = []
+    const data = new DatabaseAccountData(db, async () => void seen.push(db.setting(SettingKey.owner)))
+    await data.claim('alumno')
+    await data.claim('alumno')
+    await data.claim('otra')
+    await data.wipe()
+
+    // Se avisa con la base todavía entera: la primera vez no tenía dueño; la misma cuenta no borra nada.
+    expect(seen).toEqual([null, 'alumno', 'otra'])
+  })
+
   it('la misma cuenta conserva sus datos, sin importar mayúsculas', async () => {
     const { db, data } = await account()
     await data.claim('alumno')
