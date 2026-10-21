@@ -76,7 +76,7 @@ Ninguna entrega sale sin confirmación: en MIeL una entrega no se puede borrar n
 - [x] Comprobación en MIeL: la entrega figura con fecha y hora, queda en el historial, el recordatorio pasa a entregado y sale el aviso "Entrega registrada"
 - [x] Una entrega que no se pudo confirmar se sigue buscando después de cada vuelta, hasta 3 días: si aparece, sale el aviso "Entrega registrada"
 
-Se da por buena con una entrega real comprobada en MIeL por cada tipo: individual y grupal.
+Se da por buena con una entrega real comprobada en MIeL por cada tipo: individual y grupal. Mientras tanto queda por verificar: desde la 0.2.3 "Entregar" está en la app instalada (la usan solo personas del equipo), con el modo simulación prendido de entrada.
 
 ## Etapa 4: Google Calendar
 

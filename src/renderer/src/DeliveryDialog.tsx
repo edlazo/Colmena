@@ -6,6 +6,7 @@ import { useBrakeState } from './useBrakeState'
 import { useNow } from './usePanel'
 import {
   brakeBlock,
+  countdownAnnouncement,
   deliveryNumber,
   deliveryOrdinal,
   deliveryStep,
@@ -24,9 +25,6 @@ import { personName, practicaFormato, sentence, URGENCY_TONE } from './view/mate
 import { countdown, longDate, shortDate, urgency } from './view/time'
 
 const STEPS = ['Archivo', 'Confirmar', 'Enviar']
-
-// shortcut: entregar llega solo a npm run dev y dev:fake; se abre a todos con el envío real, al final de la etapa 3.
-export const deliveriesEnabled = import.meta.env.DEV
 
 /** "Todos los docentes de la comisión" queda como está; un docente, como "Ana Docente". */
 const optionName = (o: OpcionDeEntrega) => (o.id === '0' ? o.nombre : personName(o.nombre))
@@ -745,7 +743,7 @@ function Countdown({
     if (stopped) dispatch({ type: 'deshacer', motivo: 'Saltó el freno de emergencia, así que se canceló.' })
   }, [stopped, dispatch])
 
-  useEffect(() => window.app.entregas.onWindowAway(() => dispatch({ type: 'deshacer', motivo: 'Escondiste la ventana, así que se canceló.' })), [dispatch])
+  useEffect(() => window.app.entregas.onWindowAway(() => dispatch({ type: 'deshacer', motivo: 'Escondiste la ventana o bloqueaste la PC, así que se canceló.' })), [dispatch])
 
   return (
     <div className="delivery-center">
@@ -755,7 +753,7 @@ function Countdown({
         <span className="delivery-count-sub">segundos</span>
       </div>
       <p className="sr-only" aria-live="polite">
-        {left === 1 ? 'Queda 1 segundo' : 'Quedan ' + left + ' segundos'}
+        {countdownAnnouncement(left)}
       </p>
       <div className="delivery-bar" role="progressbar" aria-label="Tiempo para deshacer" aria-valuemin={0} aria-valuemax={UNDO_SECONDS} aria-valuenow={left}>
         <div className="delivery-bar-fill" style={{ width: `${(left / UNDO_SECONDS) * 100}%` }} />

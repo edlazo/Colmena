@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brakeBlock, deliveryStep, FIRST_STEP, groupChoices, resultEvent, type DeliveryEvent, type DeliveryStep } from '../src/renderer/src/view/delivery'
+import { brakeBlock, countdownAnnouncement, deliveryStep, FIRST_STEP, groupChoices, resultEvent, type DeliveryEvent, type DeliveryStep } from '../src/renderer/src/view/delivery'
 import type { FormularioDeEntrega } from '../src/shared/entregas'
 
 const FORM: FormularioDeEntrega = { codPractica: '90001', docentes: [{ id: '0', nombre: 'Todos' }], grupal: false, grupos: [] }
@@ -15,6 +15,12 @@ const GRUPAL: FormularioDeEntrega = {
 const run = (...events: DeliveryEvent[]): DeliveryStep => events.reduce(deliveryStep, FIRST_STEP)
 const ENVIO = { token: '0c9b6f3e-2d7a-4b1c-9e8f-5a4d3c2b1a00', simulada: false }
 const toCountdown = (form = FORM): DeliveryEvent[] => [{ type: 'continuar' }, { type: 'leido', form }, { type: 'confirmar', at: 1000, envio: ENVIO }]
+
+describe('anuncio de la cuenta para deshacer', () => {
+  it('se lee al empezar y en los últimos 3 segundos, no cada segundo', () => {
+    expect([10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(countdownAnnouncement)).toEqual(['Quedan 10 segundos', '', '', '', '', '', '', 'Quedan 3 segundos', 'Quedan 2 segundos', 'Queda 1 segundo'])
+  })
+})
 
 describe('pasos de la entrega', () => {
   it('archivo → leyendo → confirmar → cuenta → 0', () => {
