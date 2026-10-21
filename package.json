@@ -61,10 +61,15 @@
       "icon": "resources/icono.png"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "license": "build/licencia.txt",
+      "installerLanguages": ["es_ES"],
+      "language": "3082",
       "createDesktopShortcut": true,
       "shortcutName": "Colmena",
+      "menuCategory": "Colmena",
       "include": "build/installer.nsh"
     },
     "publish": {

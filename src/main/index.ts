@@ -93,7 +93,10 @@ let onHide: (() => void) | null = null
 /** Se está saliendo de verdad (Salir, o Windows apagándose): la ventana ya no se esconde. */
 let quitting = false
 
-/** Al arrancar con Windows, la app abre junto al reloj, sin mostrar la ventana. */
+/**
+ * Al arrancar con Windows, la app abre junto al reloj, sin mostrar la ventana. La entrada de
+ * arranque la escribe el instalador si se marca "Iniciar Colmena con Windows" (build/installer.nsh).
+ */
 const START_HIDDEN_ARG = '--oculta'
 const startHidden = process.argv.includes(START_HIDDEN_ARG)
 
@@ -393,13 +396,6 @@ if (!app.requestSingleInstanceLock()) {
       updates.start()
       createWindow()
       tray = createTray({ brake, sync: loop, showWindow })
-      // Arranca sola con Windows, oculta. Solo la app instalada: en desarrollo se registraría el
-      // Electron del proyecto. Si ya está registrada no se toca: así se respeta si la persona la
-      // desactivó en el Administrador de tareas.
-      const atLogin = { args: [START_HIDDEN_ARG] }
-      if (app.isPackaged && !app.getLoginItemSettings(atLogin).openAtLogin) {
-        app.setLoginItemSettings({ ...atLogin, openAtLogin: true })
-      }
       const resumed = auth.resume()
       if (capturing) void resumed.then((state) => runCapture(state, session))
 
