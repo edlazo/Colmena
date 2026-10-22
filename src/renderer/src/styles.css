@@ -725,6 +725,47 @@ p {
   gap: 8px;
 }
 
+/* La cuenta de Google conectada, en Cuenta: su letra, el mail y cómo está. */
+.calendar-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.calendar-who-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.calendar-who-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.calendar-who-text strong,
+.calendar-who-text span {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.calendar-who-text span {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+
 @media (max-width: 760px) {
   .app {
     flex-direction: column;
