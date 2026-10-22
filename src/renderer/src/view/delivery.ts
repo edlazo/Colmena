@@ -70,16 +70,16 @@ export function deliveryNumber(p: PracticaDeMateria): string {
 /** Los segundos para deshacer después de confirmar. */
 export const UNDO_SECONDS = 10
 
-/**
- * Cuántos segundos quedan para deshacer, de `UNDO_SECONDS` a 0. Los tiempos van en
- * `performance.now()`: si Windows cambia la hora en el medio, la cuenta no salta.
- */
 /** Lo que lee el lector de pantalla durante la cuenta: al empezar y en los últimos 3 segundos, no cada segundo. */
 export function countdownAnnouncement(left: number): string {
   if (left < UNDO_SECONDS && left > 3) return ''
   return left === 1 ? 'Queda 1 segundo' : `Quedan ${left} segundos`
 }
 
+/**
+ * Cuántos segundos quedan para deshacer, de `UNDO_SECONDS` a 0. Los tiempos van en
+ * `performance.now()`: si Windows cambia la hora en el medio, la cuenta no salta.
+ */
 export const secondsLeft = (startedAt: number, now: number) => Math.max(0, Math.ceil((startedAt + UNDO_SECONDS * 1000 - now) / 1000))
 
 /**
