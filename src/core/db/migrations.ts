@@ -220,5 +220,14 @@ export const MIGRATIONS: readonly string[] = [
      entregas_antes INTEGER NOT NULL,
      enviada_el TEXT NOT NULL,
      PRIMARY KEY (comision_id, practica_id, enviada_el)
+   ) STRICT;`,
+
+  // 11: el evento de Google Calendar de cada recordatorio. Sin clave foránea a propósito: si el
+  // recordatorio se borra, su evento se tiene que borrar en Google. `firma` es lo último que se
+  // mandó, para no volver a mandar lo que ya está igual.
+  `CREATE TABLE calendario_eventos (
+     recordatorio_id INTEGER PRIMARY KEY,
+     evento_id TEXT NOT NULL,
+     firma TEXT NOT NULL
    ) STRICT;`
 ]
