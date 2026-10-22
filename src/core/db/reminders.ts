@@ -54,10 +54,27 @@ const POSTPONE_WINDOW_DAYS = 21
 export class ReminderStore {
   private readonly db: AppDatabase
   private readonly now: () => Date
+  private readonly listeners = new Set<() => void>()
 
   constructor(db: AppDatabase, now: () => Date = () => new Date()) {
     this.db = db
     this.now = now
+  }
+
+  /**
+   * Avisa cuando la persona carga o cambia un recordatorio, ya guardado (Google Calendar lo toma
+   * enseguida). Lo que cambia una vuelta no avisa: después de cada vuelta ya se sincroniza.
+   */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /** Guarda un cambio de la persona y avisa. */
+  private async change<T>(write: (db: Writer) => T): Promise<T> {
+    const result = await this.db.write(write)
+    for (const listener of this.listeners) listener()
+    return result
   }
 
   /**
@@ -91,7 +108,7 @@ export class ReminderStore {
 
   /** Recordatorio creado a mano: nace confirmado. Devuelve su número. */
   createManual(reminder: ManualReminder): Promise<number> {
-    return this.db.write((db) => {
+    return this.change((db) => {
       const now = localStamp(this.now())
       db.run(
         `INSERT INTO recordatorios (origen, estado, titulo, vence, comision_id, practica_id, formato, notas, creado_el, cambio_el)
@@ -104,7 +121,7 @@ export class ReminderStore {
 
   /** Editar un recordatorio por verificar también lo confirma; uno vencido con una fecha nueva por delante vuelve a estar confirmado. */
   edit(id: number, changes: ReminderChanges): Promise<void> {
-    return this.db.write((db) => {
+    return this.change((db) => {
       // Solo estos campos: los nombres van dentro del SQL y no pueden venir de afuera.
       for (const field of ['titulo', 'vence', 'formato', 'notas'] as const) {
         const value = changes[field]
@@ -135,7 +152,7 @@ export class ReminderStore {
 
   /** "Volver a activar" uno descartado o dado por entregado por error: queda confirmado, o vencido si la fecha ya pasó. */
   restore(id: number): Promise<void> {
-    return this.db.write((db) => {
+    return this.change((db) => {
       db.run(
         `UPDATE recordatorios SET estado = CASE WHEN vence < ?1 THEN 'vencido' ELSE 'confirmado' END, cambio_el = ?1
          WHERE id = ?2 AND estado IN ('descartado', 'entregado')`,
@@ -146,7 +163,7 @@ export class ReminderStore {
 
   /** Acepta la fecha nueva de una prórroga. Si estaba vencido, vuelve a quedar confirmado. */
   acceptProposal(id: number): Promise<void> {
-    return this.db.write((db) => {
+    return this.change((db) => {
       db.run(
         `UPDATE recordatorios
          SET vence = propuesta_vence, propuesta_vence = NULL, propuesta_frase = NULL, cambio_el = ?,
@@ -158,7 +175,7 @@ export class ReminderStore {
   }
 
   rejectProposal(id: number): Promise<void> {
-    return this.db.write((db) => {
+    return this.change((db) => {
       db.run('UPDATE recordatorios SET propuesta_vence = NULL, propuesta_frase = NULL, cambio_el = ? WHERE id = ?', [
         localStamp(this.now()),
         id
@@ -167,7 +184,7 @@ export class ReminderStore {
   }
 
   private move(id: number, from: ReminderState[], to: ReminderState): Promise<void> {
-    return this.db.write((db) => {
+    return this.change((db) => {
       db.run(`UPDATE recordatorios SET estado = ?, cambio_el = ? WHERE id = ? AND estado IN (${from.map(() => '?').join(', ')})`, [
         to,
         localStamp(this.now()),
