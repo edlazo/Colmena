@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error: script de Node sin tipos.
-import { prepareRelease, publishRelease } from '../scripts/publicar.mjs'
+import { missingGoogleEnv, prepareRelease, publishRelease } from '../scripts/publicar.mjs'
 
 type Release = { id: number; tag_name: string; draft: boolean }
 
@@ -53,5 +53,12 @@ describe('publicar', () => {
     const fetchFn = async () => ({ ok: false, status: 401, json: async () => ({}), text: async () => 'Bad credentials' })
 
     await expect(prepareRelease({ ...options, fetchFn })).rejects.toThrow('GitHub respondió 401 a GET /repos/edlazo/colmena-releases/releases?per_page=100: Bad credentials')
+  })
+})
+
+describe('las variables de Google al publicar', () => {
+  it('no deja publicar una versión sin el cliente de Google', () => {
+    expect(missingGoogleEnv({})).toEqual(['MAIN_VITE_GOOGLE_CLIENT_ID', 'MAIN_VITE_GOOGLE_CLIENT_SECRET'])
+    expect(missingGoogleEnv({ MAIN_VITE_GOOGLE_CLIENT_ID: 'id', MAIN_VITE_GOOGLE_CLIENT_SECRET: 'secreto' })).toEqual([])
   })
 })

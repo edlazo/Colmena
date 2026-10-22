@@ -1,5 +1,6 @@
 import type { AuthState } from './auth'
 import type { BrakeState } from './brake'
+import type { CalendarState } from './calendar'
 import type { EnvioDeEntrega, FormularioDeEntrega, PedidoDeEntrega, ResultadoDeEntrega } from './entregas'
 import type { MateriaDetalle, MateriaResumen } from './materias'
 import type { AppNotification, AppSection, Toast } from './notifications'
@@ -64,6 +65,20 @@ export interface AppApi {
     follow(id: string, seguida: boolean): Promise<MateriaResumen[]>
     /** Avisa que cambiaron los datos (terminó una vuelta): hay que volver a pedirlos. */
     onChange(listener: () => void): () => void
+  }
+  calendar: {
+    getState(): Promise<CalendarState>
+    /** Abre el navegador para autorizar a Colmena; termina cuando se autoriza, se cancela o se deja de esperar. */
+    connect(): Promise<void>
+    /** Deja de esperar la autorización. */
+    cancel(): Promise<void>
+    /** Borra el calendario "Colmena" de Google y el permiso. */
+    disconnect(): Promise<void>
+    /** "Ya lo borré": el calendario que quedó en Google se borró a mano. */
+    dismiss(): Promise<void>
+    /** Abre Google Calendar en el navegador, para borrar a mano el calendario que quedó. */
+    openGoogle(): Promise<void>
+    onChange(listener: (state: CalendarState) => void): () => void
   }
   entregas: {
     /** Lee de MIeL, en el momento, el formulario de entrega de la práctica; `null` si MIeL no lo muestra. */
@@ -146,6 +161,13 @@ export const IpcChannel = {
   materiasFollow: 'materias:follow',
   materiasChanged: 'materias:changed',
   entregasForm: 'entregas:form',
+  calendarGetState: 'calendar:getState',
+  calendarConnect: 'calendar:connect',
+  calendarCancel: 'calendar:cancel',
+  calendarDisconnect: 'calendar:disconnect',
+  calendarDismiss: 'calendar:dismiss',
+  calendarOpenGoogle: 'calendar:openGoogle',
+  calendarChanged: 'calendar:changed',
   entregasWindowAway: 'entregas:windowAway',
   entregasSend: 'entregas:send',
   entregasCountdown: 'entregas:countdown',

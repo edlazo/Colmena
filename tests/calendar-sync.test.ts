@@ -48,6 +48,11 @@ class FakeGoogle implements GoogleCalendarApi {
     this.calls.push(`borrar ${eventId}`)
   }
 
+  async deleteCalendar(calendarId: string): Promise<void> {
+    if (!this.calendars.delete(calendarId)) throw new GoogleError(404, 'no hay calendario')
+    this.calls.push('borrar calendario')
+  }
+
   private events(calendarId: string): Map<string, EventoDeCalendario> {
     const events = this.calendars.get(calendarId)
     if (!events) throw new GoogleError(404, 'no hay calendario')
@@ -234,6 +239,20 @@ describe('sincronizar con Google Calendar', () => {
     await sync.run()
 
     expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it('al desconectar, borra el calendario entero de Google y cuenta cero entregas', async () => {
+    await reminder(1, 'confirmado', 'TP 1', '2026-10-24T23:59')
+    await sync.run()
+    expect(sync.count()).toBe(1)
+
+    await sync.remove()
+    // Si ya lo habían borrado en Google, igual queda desconectado.
+    await sync.remove()
+
+    expect(google.calendars.size).toBe(0)
+    expect(calendarId).toBeNull()
+    expect(sync.count()).toBe(0)
   })
 
   it('al desconectar la cuenta, se olvida el calendario y sus eventos', async () => {

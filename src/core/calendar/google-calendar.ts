@@ -31,6 +31,8 @@ export interface GoogleCalendarApi {
   /** Reemplaza un evento que creó Colmena. */
   updateEvent(calendarId: string, eventId: string, evento: EventoDeCalendario): Promise<void>
   deleteEvent(calendarId: string, eventId: string): Promise<void>
+  /** Borra un calendario que creó Colmena, con todos sus eventos. */
+  deleteCalendar(calendarId: string): Promise<void>
 }
 
 type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{
@@ -64,6 +66,10 @@ export class GoogleCalendarClient implements GoogleCalendarApi {
 
   async deleteEvent(calendarId: string, eventId: string): Promise<void> {
     await this.call('DELETE', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`)
+  }
+
+  async deleteCalendar(calendarId: string): Promise<void> {
+    await this.call('DELETE', `/calendars/${encodeURIComponent(calendarId)}`)
   }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {

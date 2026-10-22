@@ -116,7 +116,19 @@ export class CalendarSync {
     }
   }
 
-  /** Al desconectar la cuenta de Google: lo que quedó en esa cuenta ya no es de esta app. */
+  /** Cuántas entregas hay cargadas en el calendario. */
+  count(): number {
+    return this.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM calendario_eventos')?.n ?? 0
+  }
+
+  /** Al desconectar: borra de Google el calendario "Colmena" entero, con sus avisos, y se olvida de él. */
+  async remove(): Promise<void> {
+    const calendarId = await this.calendarIds.get()
+    if (calendarId) await this.ignoringMissing(() => this.api.deleteCalendar(calendarId))
+    await this.forget()
+  }
+
+  /** Se olvida del calendario y sus eventos, sin tocar Google. */
   async forget(): Promise<void> {
     await this.db.write((db) => db.run('DELETE FROM calendario_eventos'))
     await this.calendarIds.set(null)

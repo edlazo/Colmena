@@ -37,7 +37,17 @@ export async function publishRelease({ fetchFn = fetch, token, owner, repo, rele
   return github(fetchFn, token, 'PATCH', `/repos/${owner}/${repo}/releases/${release.id}`, { draft: false })
 }
 
+/** Las variables del cliente de Google que faltan. Sin ellas, la versión sale sin Google Calendar y sin avisar. */
+export function missingGoogleEnv(env) {
+  return ['MAIN_VITE_GOOGLE_CLIENT_ID', 'MAIN_VITE_GOOGLE_CLIENT_SECRET'].filter((name) => !env[name])
+}
+
 async function main() {
+  // Las mismas que toma electron-vite al armar la app: .env.local y las del entorno.
+  const { loadEnv } = await import('vite')
+  const missing = missingGoogleEnv(loadEnv('production', fileURLToPath(new URL('..', import.meta.url)), 'MAIN_VITE_'))
+  if (missing.length > 0) throw new Error(`Falta ${missing.join(' y ')} en .env.local: la versión saldría sin Google Calendar.`)
+
   const token = process.env.GH_TOKEN
   if (!token) throw new Error('Falta GH_TOKEN: un token de GitHub que pueda escribir en el repositorio de releases.')
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
