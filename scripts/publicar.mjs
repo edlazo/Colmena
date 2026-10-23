@@ -57,7 +57,8 @@ async function main() {
   const release = await prepareRelease(options)
   console.log(`Release ${release.tag_name} lista para subir (${release.draft ? 'borrador' : 'ya publicada'}).`)
 
-  const built = spawnSync('npx', ['electron-builder', '--win', '--publish', 'always'], { stdio: 'inherit', shell: true })
+  // En un solo texto: con shell, Node avisa (DEP0190) si los argumentos van aparte.
+  const built = spawnSync('npx electron-builder --win --publish always', { stdio: 'inherit', shell: true })
   if (built.status !== 0) throw new Error('electron-builder falló: la release queda como borrador y se puede volver a correr.')
 
   const published = await publishRelease({ ...options, release })
