@@ -29,7 +29,7 @@ Cómo trabajan los agentes en Colmena, tanto el de n4hue como el de edlazo. Los 
 - Los commits y los PRs van solo a nombre de la persona para la que trabajás (n4hue o edlazo), sin `Co-Authored-By` ni pies del tipo "Generated with…".
 - Cada PR tiene un solo commit, de hasta 1000 líneas cambiadas contando `package-lock.json`. Si el cambio no entra, partilo en varios PRs apilados. Un arreglo a un PR abierto se suma a su único commit (y se sube con `--force-with-lease`), no como commit nuevo.
 - No reescribas la rama de la otra persona salvo que tu persona lo pida. Si lo hacés, con `--force-with-lease` y avisándole, porque tiene que actualizar su copia.
-- Cada commit y cada título de PR empieza con su tipo: `feat:`, `fix:`, `design:`, `docs:`, `refactor:`, `test:` o `chore:`. El resto va en español.
+- Cada commit y cada título de PR sigue el formato `tipo(alcance): descripción`. El tipo es `feat`, `fix`, `design`, `docs`, `refactor`, `test` o `chore`. El alcance es opcional y nombra la parte que toca (por ejemplo `calendario`, `entregas` o `instalador`). La descripción es breve, en español y en infinitivo: `feat(calendario): sumar los recordatorios al cargarlos`.
 - Al abrir un PR, pedile la revisión a la otra persona: a `edlazo` si trabajás para n4hue, y a `n4hue` si trabajás para edlazo.
 - El merge lo hace quien revisó el PR, o cualquiera de los dos. Un agente mergea solo si su persona se lo pide.
 
