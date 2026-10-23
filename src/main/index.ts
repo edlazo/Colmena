@@ -296,6 +296,8 @@ if (!app.requestSingleInstanceLock()) {
         }),
         login: (signal) => googleLogin(googleClient!, googleAuth!, (url) => shell.openExternal(url), signal)
       })
+      // Un recordatorio que la persona carga o cambia llega a Google Calendar enseguida, sin esperar la vuelta.
+      reminders.onChange(() => void calendar.syncNow())
       const panel = new PanelService(database, reminders)
       onHide = () => void panel.recordClose()
       // Al salir con la ventana escondida queda el momento en que se escondió: lo de después no se vio.

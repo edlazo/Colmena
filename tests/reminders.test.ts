@@ -267,6 +267,40 @@ describe('correcciones', () => {
   })
 })
 
+describe('avisos de cambio', () => {
+  it('cargar un recordatorio avisa, ya guardado, para que Google Calendar lo sume enseguida', async () => {
+    const seen: string[][] = []
+    store.onChange(() => seen.push(reminders().map((r) => r.titulo)))
+
+    await store.createManual({ titulo: 'TP 2', vence: '2026-10-10T23:59' })
+
+    expect(seen).toEqual([['TP 2']])
+  })
+
+  it('cada cambio de la persona también avisa; lo que cambia una vuelta no', async () => {
+    let avisos = 0
+    store.onChange(() => avisos++)
+    await message('70002', 'La entrega del TP 1 es el 17/10.')
+    await store.refresh()
+    expect(avisos).toBe(0)
+    const id = reminders()[0]!.id
+
+    await store.confirm(id)
+    await store.edit(id, { notas: 'En PDF' })
+    await forumPost('92', 'Hay prórroga: el TP 1 pasa del 17/10 al 24/10.')
+    await store.refresh()
+    await store.acceptProposal(id)
+    await forumPost('93', 'Nueva fecha: el TP 1 pasa del 24/10 al 31/10.')
+    await store.refresh()
+    await store.rejectProposal(id)
+    await store.discard(id)
+    await store.restore(id)
+    await store.markDelivered(id)
+
+    expect(avisos).toBe(7)
+  })
+})
+
 describe('estados', () => {
   it('uno confirmado vence si pasa la fecha sin entrega; uno por verificar no', async () => {
     const manual = await store.createManual({ titulo: 'Leer el apunte', vence: '2026-10-06T10:00' })
