@@ -1,10 +1,6 @@
 // Publica una versión de Colmena en el repositorio de releases (`npm run publicar`, con GH_TOKEN).
-//
-// electron-builder sube los archivos en paralelo y, por una carrera en su caché, cada subida
-// puede intentar crear la release: la primera la crea y la segunda falla con 422 ("Published
-// releases must have a valid tag"), así que faltan archivos. Por eso este script crea antes la
-// release como borrador (las apps no la ven), deja que electron-builder suba todo ahí y recién
-// al final la publica. Así una release nunca queda publicada a medias.
+// electron-builder sube en paralelo y a veces intenta crear la release dos veces, y quedan archivos
+// afuera. Por eso la release se crea antes como borrador y se publica recién al final.
 import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
