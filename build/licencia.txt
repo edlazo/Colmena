@@ -1,6 +1,6 @@
 ﻿ACUERDO DE LICENCIA DE USUARIO FINAL DE COLMENA
 
-Última actualización: 19/10/2026
+Última actualización: 24/10/2026
 
 Este acuerdo es entre vos y los autores de Colmena. Al instalar o usar Colmena aceptás sus términos. Si no estás de acuerdo, no la instales ni la uses.
 
@@ -10,7 +10,7 @@ Este acuerdo es entre vos y los autores de Colmena. Al instalar o usar Colmena a
 
 3. Licencia de uso. Los autores te otorgan una licencia gratuita, personal, no exclusiva, intransferible y revocable para instalar y usar Colmena en tus propias computadoras. Sin autorización escrita de los autores no podés vender, alquilar, sublicenciar, redistribuir, modificar, descompilar ni aplicar ingeniería inversa a la aplicación. Los autores conservan todos los derechos sobre el software que no se otorgan de forma expresa en este acuerdo.
 
-4. Tu cuenta y tus datos. Para funcionar, Colmena inicia sesión en MIeL con tus credenciales y guarda tus datos (sesión, mensajes, prácticas y recordatorios) encriptados en tu computadora. Colmena se comunica solo con MIeL y, para buscar actualizaciones, con GitHub; ninguno de esos pedidos incluye tus credenciales ni tus datos. Los autores no reciben ni almacenan tus credenciales ni tus datos. Sos responsable de la seguridad de tu computadora y del uso de tu cuenta.
+4. Tu cuenta y tus datos. Para funcionar, Colmena inicia sesión en MIeL con tus credenciales y guarda tus datos (sesión, mensajes, prácticas y recordatorios) encriptados en tu computadora. Colmena se comunica con MIeL; con GitHub, para buscar actualizaciones, y con Google, solo si conectás Google Calendar. Tus credenciales de MIeL viajan únicamente a MIeL. A Google Calendar van las entregas que confirmaste (título, fecha, materia y formato), y Colmena lee el mail de la cuenta de Google que conectaste, solo para mostrarlo en la app. Los autores no reciben ni almacenan tus credenciales ni tus datos. Sos responsable de la seguridad de tu computadora y del uso de tu cuenta.
 
 5. Entregas. Colmena te pide confirmar cada entrega antes de enviarla y te da unos segundos para deshacerla. Una vez enviada, en MIeL no se puede borrar ni reemplazar. Sos el único responsable de revisar el archivo, la materia y la práctica antes de confirmar, y de comprobar en MIeL que la entrega quedó registrada. Los autores no se hacen responsables de entregas fuera de término, incompletas, duplicadas o enviadas a la práctica equivocada.
 
