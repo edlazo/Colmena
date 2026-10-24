@@ -193,6 +193,11 @@
     DeleteRegValue HKCU "${COLMENA_RUN_KEY}" "${COLMENA_RUN_NAME}"
     DeleteRegValue HKCU "${COLMENA_APROBADO_KEY}" "${COLMENA_RUN_NAME}"
   ${endIf}
+
+  ; Una actualización reemplaza Colmena.exe y no toca el acceso directo del escritorio: si el
+  ; Explorador miró el ícono justo cuando faltaba el .exe, queda en blanco. Se le pide releerlos
+  ; (SHCNE_ASSOCCHANGED, con SHCNF_FLUSH para esperar a que lo haga).
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
 !macroend
 
 ; Al desinstalar, Colmena deja de arrancar con Windows. En una actualización la entrada queda:
