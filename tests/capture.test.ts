@@ -63,6 +63,7 @@ describe('captureSamples', () => {
       'GET /portafolio/practicas/comision/4321',
       'GET /mensajeria/entrada/comision/4321',
       'GET /forov2/temas/comision/4321',
+      'GET /contenido/archivos/comision/4321',
       'GET /calendario/calendario/'
     ])
     expect(report.comisiones).toEqual(['4321', '8765'])
@@ -78,13 +79,14 @@ describe('captureSamples', () => {
   it('espera entre 3 y 15 segundos antes de cada página', async () => {
     await capture()
 
-    expect(waits).toEqual([9000, 9000, 9000, 9000, 9000])
+    expect(waits).toEqual([9000, 9000, 9000, 9000, 9000, 9000])
   })
 
   it('guarda cada página y un resumen', async () => {
     await capture()
 
     expect((await readdir(dir)).sort()).toEqual([
+      'archivos.html',
       'calendario.html',
       'captura.json',
       'foro.html',
@@ -99,6 +101,7 @@ describe('captureSamples', () => {
       ['practicas', 200],
       ['mensajes', 200],
       ['foro', 200],
+      ['archivos', 200],
       ['calendario', 200]
     ])
     expect(saved.paginas[0]?.url).toBe('https://miel.unlam.edu.ar/principal/interno/')
@@ -151,6 +154,7 @@ describe('abrir una práctica, un mensaje y un tema', () => {
       '/mensajeria/verEntrada/comision/4321/pag/1/from/entrada/id/70002',
       '/forov2/temas/comision/4321',
       '/forov2/mensajes/comision/4321/tema/80003',
+      '/contenido/archivos/comision/4321',
       '/calendario/calendario/'
     ])
     expect(report.abiertos).toEqual({ practica: '90001', mensaje: { id: '70002', yaLeido: true }, tema: { id: '80003', yaLeido: true } })

@@ -7,7 +7,8 @@ import type { MielSession } from '../core/miel/session'
  * Captura de páginas reales de MIeL para escribir y probar la lectura.
  * Es una herramienta de desarrollo (`npm run capturar`): no corre en la app instalada.
  * Además de las listas abre una práctica, un mensaje y un tema del foro. Elige uno que ya esté leído si lo
- * hay, así no se marca nada nuevo como leído; si no hay, abre el más reciente.
+ * hay, así no se marca nada nuevo como leído; si no hay, abre el más reciente. Del material guarda la lista,
+ * que trae todas las carpetas y archivos, sin bajar ninguno.
  */
 
 export interface CaptureOptions {
@@ -107,6 +108,8 @@ export async function captureSamples(options: CaptureOptions): Promise<CaptureRe
         report.abiertos.tema = tema
         await capture('tema', `/forov2/mensajes/comision/${comision}/tema/${tema.id}`)
       }
+
+      await capture('archivos', `/contenido/archivos/comision/${comision}`)
     }
     await capture('calendario', '/calendario/calendario/')
     return report
