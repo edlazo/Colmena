@@ -8,6 +8,7 @@
 //   POST /__pruebas/vencer-sesiones  la sesión vence, como de un día para el otro
 //   POST /__pruebas/entregas-mudas   prende o apaga: la próxima entrega se guarda pero MIeL no responde
 //   POST /__pruebas/entregas-tardias prende o apaga: la próxima entrega figura en MIeL recién a los 2 minutos
+//   POST /__pruebas/material-roto    prende o apaga: los archivos del material responden 404
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -50,6 +51,38 @@ let muteDeliveries = false
 /** Con `/__pruebas/entregas-tardias`, una entrega figura recién a los 2 minutos: la comprobación no la encuentra. */
 let lateDeliveries = false
 const LATE_MS = 2 * 60_000
+/** Con `/__pruebas/material-roto`, los archivos del material no se pueden bajar. */
+let brokenMaterial = false
+
+/** Imagen de prueba de 1×1 píxel. */
+const TEST_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64'
+)
+
+/** Un PDF de una página con el nombre del archivo, que cualquier visor abre. */
+function testPdf(name) {
+  const text = `Material de prueba: ${name}`.normalize('NFD').replace(/[^\x20-\x7e]|[()\\]/g, '')
+  const stream = `BT /F1 16 Tf 72 720 Td (${text}) Tj ET`
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  ]
+  let pdf = '%PDF-1.4\n'
+  const offsets = objects.map((body, i) => {
+    const offset = pdf.length
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`
+    return offset
+  })
+  const xref = pdf.length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  pdf += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(pdf, 'latin1')
+}
 
 /** Las entregas de una práctica que ya figuran en MIeL. */
 function visibleDeliveries(key) {
@@ -282,6 +315,24 @@ async function handle(req, res) {
 
   if (req.method === 'GET' && pathname === '/principal/event/isLogged/') {
     return res.end(logged.has(sid) ? '1' : '0')
+  }
+
+  if (req.method === 'POST' && pathname === '/__pruebas/material-roto') {
+    brokenMaterial = !brokenMaterial
+    return res.end(brokenMaterial ? 'los archivos del material responden 404' : 'los archivos del material vuelven a bajar')
+  }
+
+  // Un archivo del material: un PDF de prueba, o una imagen si se pide un .png. Sin sesión, el ingreso.
+  const descarga = /^\/contenido\/event\/descargarElemento\/comision\/\d+\/a\/([^/]+)\/id\/\d+$/.exec(pathname)
+  if (req.method === 'GET' && descarga && logged.has(sid)) {
+    if (brokenMaterial) {
+      res.statusCode = 404
+      return res.end()
+    }
+    const name = decodeURIComponent(descarga[1] ?? '').replace(/^.*\\_/, '')
+    const png = /\.png$/i.test(name)
+    res.setHeader('Content-Type', png ? 'image/png' : 'application/pdf')
+    return res.end(png ? TEST_PNG : testPdf(name))
   }
 
   // Simula el vencimiento de la sesión de un día para el otro.
