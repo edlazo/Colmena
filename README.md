@@ -96,4 +96,4 @@ El material de las materias que se siguen queda en la PC, igual que en MIeL, y s
 - [x] Solapa Material en cada materia, con el estado de cada archivo y "sin ver". Los PDF y las imágenes se ven en un visor que ocupa todo el contenido; Word, PowerPoint, Excel y ZIP se abren con su programa de Windows, marcados como venidos de internet; cualquier otro tipo solo se muestra en su carpeta; los links y videos, en el navegador
 - [x] Sección Material: búsqueda en todas las materias, también en el texto de los PDF, filtros (tipo, obligatoria, fecha de subida y sin ver), progreso de la bajada y espacio que ocupa cada materia
 
-Se da por buena cuando la app tiene todo el material de las materias que se siguen, igual que en MIeL, y avisa cuando termina de bajar el de cada materia.
+Se da por buena cuando la app tiene todo el material de las materias que se siguen, igual que en MIeL, y avisa cuando termina de bajar el de cada materia. Dada por buena el 27/10/2026 con la 0.2.5.
