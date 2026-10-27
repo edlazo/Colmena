@@ -4,16 +4,19 @@ import type { ReminderStatus } from '../../shared/panel'
 import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
 import { DeliveryDialog } from './DeliveryDialog'
+import { MaterialTab } from './MaterialView'
 import { calendar, counting, deadline, docente, grupo, hasDelivery, inOrder, isStamp, personName, postedAt, practicaLine, practicaStatus, sentence, URGENCY_TONE, type Tone } from './view/materias'
 import { countdown, dayAndTime, hexCountdown, longDate, urgency } from './view/time'
 
-type Tab = 'practicas' | 'mensajes' | 'foros' | 'calendario'
+type Tab = 'practicas' | 'mensajes' | 'foros' | 'calendario' | 'material'
 
+// Material no lleva número: al terminar la primera bajada todo queda sin ver y parecería una novedad.
 const TABS: { id: Tab; label: string }[] = [
   { id: 'practicas', label: 'Prácticas' },
   { id: 'mensajes', label: 'Mensajes' },
   { id: 'foros', label: 'Foros' },
-  { id: 'calendario', label: 'Calendario' }
+  { id: 'calendario', label: 'Calendario' },
+  { id: 'material', label: 'Material' }
 ]
 
 const REMINDER_TAG: Record<ReminderStatus, { tone: Tone; icon: string; label: string }> = {
@@ -152,6 +155,7 @@ function MateriaPanel({ materia, onPractica }: { materia: MateriaDetalle; onPrac
         {tab === 'mensajes' && <MensajesTab mensajes={materia.mensajes} now={now} />}
         {tab === 'foros' && <ForosTab materia={materia} now={now} />}
         {tab === 'calendario' && <CalendarioTab materia={materia} now={now} />}
+        {tab === 'material' && <MaterialTab materiaId={materia.id} />}
       </div>
     </section>
   )

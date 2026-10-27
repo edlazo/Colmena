@@ -9,8 +9,9 @@
  * - `correccion`: se cargó una corrección (cambió el estado o la nota).
  * - `freno`: la sincronización se detuvo.
  * - `registrada`: una entrega hecha desde Colmena ya figura en MIeL.
+ * - `material`: terminó de bajarse el material de una materia ("Material cargado").
  */
-export type NotificationKind = 'recordatorio' | 'entrega' | 'prorroga' | 'practica' | 'docente' | 'correccion' | 'freno' | 'registrada'
+export type NotificationKind = 'recordatorio' | 'entrega' | 'prorroga' | 'practica' | 'docente' | 'correccion' | 'freno' | 'registrada' | 'material'
 
 export interface AppNotification {
   id: number

@@ -39,6 +39,8 @@ describe('entregar', () => {
     expect(fileSize(850 * 1024)).toBe('850 KB')
     expect(fileSize(2.4 * 1024 * 1024)).toBe('2,4 MB')
     expect(fileSize(52.3 * 1024 * 1024)).toBe('52,3 MB')
+    expect(fileSize(45 * 1024 * 1024)).toBe('45 MB')
+    expect(fileSize(1.3 * 1024 ** 3)).toBe('1,3 GB')
   })
 })
 

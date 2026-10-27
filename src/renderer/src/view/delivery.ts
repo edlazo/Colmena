@@ -20,11 +20,12 @@ export function fileProblem(bytes: number): string | null {
   return null
 }
 
-/** El peso de un archivo como se lee en pantalla: "0 bytes", "850 KB", "2,4 MB". */
+/** El peso de un archivo como se lee en pantalla: "0 bytes", "850 KB", "2,4 MB", "45 MB", "1,3 GB". */
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return bytes === 1 ? '1 byte' : `${bytes} bytes`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+  const [value, unit] = bytes < 1024 ** 3 ? [bytes / 1024 ** 2, 'MB'] : [bytes / 1024 ** 3, 'GB']
+  return `${value.toFixed(1).replace('.', ',').replace(/,0$/, '')} ${unit}`
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
