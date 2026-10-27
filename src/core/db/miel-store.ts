@@ -1,5 +1,6 @@
 import {
   isTeacher,
+  type CarpetaMaterial,
   type Comision,
   type Evento,
   type MensajeCompleto,
@@ -23,6 +24,7 @@ type ComisionRow = {
   mensajes_sin_leer: number | null
   foro_sin_leer: number | null
   practicas_leidas_el: string | null
+  material_leido_el: string | null
 }
 
 /** Guarda en la base de datos lo que se lee de MIeL. */
@@ -45,7 +47,8 @@ export class MielStore implements SyncStore {
       seguida: row.seguida === 1,
       mensajesSinLeer: row.mensajes_sin_leer,
       foroSinLeer: row.foro_sin_leer,
-      practicasLeidasEl: row.practicas_leidas_el
+      practicasLeidasEl: row.practicas_leidas_el,
+      materialLeidoEl: row.material_leido_el
     }))
   }
 
@@ -183,6 +186,47 @@ export class MielStore implements SyncStore {
       }
       db.run('UPDATE comisiones SET practicas_leidas_el = ? WHERE id = ?', [this.stamp(), comisionId])
       return news
+    })
+  }
+
+  /**
+   * Deja el material de una comisión igual al de MIeL: actualiza lo que ya estaba, agrega lo nuevo y
+   * borra lo que ya no aparece. No es novedad: el aviso es "Material cargado", al terminar de bajarlo.
+   */
+  saveMaterial(comisionId: string, carpetas: CarpetaMaterial[]): Promise<number> {
+    return this.db.write((db) => {
+      const at = this.stamp()
+      const kept = new Set<string>()
+      let orden = 0
+      for (const carpeta of carpetas) {
+        for (const seccion of carpeta.secciones) {
+          for (const e of seccion.elementos) {
+            // Si MIeL repite un archivo en otra sección, queda en la primera.
+            if (kept.has(e.id)) continue
+            kept.add(e.id)
+            db.run(
+              `INSERT INTO material (comision_id, id, carpeta, carpeta_descripcion, seccion, seccion_descripcion, orden, tipo, nombre,
+                 descripcion, lectura, subida, bytes, url, archivo, visto_el)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (comision_id, id) DO UPDATE SET carpeta = excluded.carpeta, carpeta_descripcion = excluded.carpeta_descripcion,
+                 seccion = excluded.seccion, seccion_descripcion = excluded.seccion_descripcion, orden = excluded.orden,
+                 tipo = excluded.tipo, nombre = excluded.nombre, descripcion = excluded.descripcion, lectura = excluded.lectura,
+                 subida = excluded.subida, bytes = excluded.bytes, url = excluded.url, archivo = excluded.archivo`,
+              [comisionId, e.id, carpeta.nombre, carpeta.descripcion, seccion.nombre, seccion.descripcion, orden++, e.tipo, e.nombre,
+               e.descripcion, e.lectura, e.subida, e.bytes, e.url, e.archivo, at]
+            )
+          }
+        }
+      }
+      // Igual que con las comisiones: una lista vacía puede ser un problema pasajero de MIeL.
+      if (kept.size > 0) {
+        const saved = db.all<{ id: string }>('SELECT id FROM material WHERE comision_id = ?', [comisionId])
+        for (const { id } of saved) {
+          if (!kept.has(id)) db.run('DELETE FROM material WHERE comision_id = ? AND id = ?', [comisionId, id])
+        }
+      }
+      db.run('UPDATE comisiones SET material_leido_el = ? WHERE id = ?', [at, comisionId])
+      return 0
     })
   }
 

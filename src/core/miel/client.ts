@@ -6,12 +6,14 @@ import {
   isLoginPage,
   parseInbox,
   parseMainPage,
+  parseMaterial,
   parseUserName,
   parseMessage,
   parsePractica,
   parsePracticas,
   parseTopic,
   type BandejaDeEntrada,
+  type CarpetaMaterial,
   type Comision,
   type PaginaPrincipal,
   type Evento,
@@ -38,6 +40,7 @@ const Paths = {
   practica: (comisionId: string, practicaId: string) => `/portafolio/entregas/comision/${comisionId}/id/${practicaId}`,
   nuevaEntrega: (comisionId: string) => `/portafolio/event/nuevaEntrega/comision/${comisionId}`,
   calendar: '/calendario/calendario/',
+  material: (comisionId: string) => `/contenido/archivos/comision/${comisionId}`,
   message: (comisionId: string, mensajeId: string) =>
     `/mensajeria/verEntrada/comision/${comisionId}/pag/1/from/entrada/id/${mensajeId}`,
   topic: (comisionId: string, temaId: string) => `/forov2/mensajes/comision/${comisionId}/tema/${temaId}`
@@ -154,6 +157,11 @@ export class MielClient implements MielPages {
 
   async calendar(signal?: AbortSignal): Promise<Evento[]> {
     return parseCalendar(await this.open(Paths.calendar, signal))
+  }
+
+  /** Lista del material de una comisión. Leerla no baja ni marca nada. */
+  async material(comisionId: string, signal?: AbortSignal): Promise<CarpetaMaterial[]> {
+    return parseMaterial(await this.open(Paths.material(comisionId), signal))
   }
 
   /** Navega a una página de MIeL y devuelve su HTML. `manual`: la pidió el usuario, no la sincronización. */

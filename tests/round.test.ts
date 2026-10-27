@@ -11,7 +11,9 @@ import {
   NotLoggedInError,
   UnexpectedPageError,
   type BandejaDeEntrada,
+  type CarpetaMaterial,
   type Comision,
+  type ElementoMaterial,
   type Evento,
   type MensajeCompleto,
   type MensajeResumen,
@@ -80,6 +82,26 @@ const evento = (nombre: string, comisionId: string | null): Evento => ({
   horario: ''
 })
 
+const elemento = (id: string, cambios: Partial<ElementoMaterial> = {}): ElementoMaterial => ({
+  id,
+  tipo: 'archivo',
+  nombre: `Archivo ${id}`,
+  descripcion: null,
+  lectura: 'Obligatoria',
+  subida: '2026-08-10',
+  bytes: 1024,
+  url: `/contenido/event/descargarElemento/comision/1001/a/a${id}.pdf/id/${id}`,
+  archivo: `a${id}.pdf`,
+  ...cambios
+})
+
+/** Una carpeta con sus secciones: `[nombre de la sección, elementos]`. */
+const carpeta = (nombre: string, secciones: [string, ElementoMaterial[]][]): CarpetaMaterial => ({
+  nombre,
+  descripcion: null,
+  secciones: secciones.map(([seccion, elementos]) => ({ nombre: seccion, descripcion: null, elementos }))
+})
+
 /** MIeL de mentira: devuelve lo que se le cargue y anota qué páginas se pidieron. */
 class FakePages implements MielPages {
   opened: string[] = []
@@ -129,6 +151,13 @@ class FakePages implements MielPages {
   async calendar(): Promise<Evento[]> {
     this.open('calendario')
     return this.eventos
+  }
+
+  materialOf: Record<string, CarpetaMaterial[]> = { '1001': [carpeta('Unidad 1', [['Clase 1', [elemento('60001')]]])] }
+
+  async material(id: string): Promise<CarpetaMaterial[]> {
+    this.open(`material ${id}`)
+    return this.materialOf[id] ?? []
   }
 
   /** Texto de cada mensaje abierto; si no se cargó, uno genérico de una docente. */
@@ -229,6 +258,8 @@ describe('primera vuelta', () => {
       'calendario',
       'foro 1001',
       'foro 1002',
+      'material 1001',
+      'material 1002',
       'mensaje 70001',
       'mensajes 1001',
       'mensajes 1002',
@@ -238,7 +269,7 @@ describe('primera vuelta', () => {
       'tema 80001'
     ])
     expect(pages.opened[0]).toBe('principal')
-    expect(summary).toEqual({ paginas: 10, novedades: 0, completa: true })
+    expect(summary).toEqual({ paginas: 12, novedades: 0, completa: true })
   })
 
   it('no sigue las comisiones que no son de la carrera', async () => {
@@ -260,7 +291,7 @@ describe('primera vuelta', () => {
   it('espera entre 3 y 15 segundos antes de cada página, menos la principal', async () => {
     await round()
 
-    expect(waits).toEqual(Array(9).fill(9000))
+    expect(waits).toEqual(Array(11).fill(9000))
   })
 })
 
@@ -428,7 +459,7 @@ describe('cambios de comisiones', () => {
 
     const summary = await round()
 
-    expect(pages.opened).toEqual(['principal', 'mensajes 1003', 'mensaje 70011', 'mensaje 70010', 'foro 1003', 'practicas 1003'])
+    expect(pages.opened).toEqual(['principal', 'mensajes 1003', 'mensaje 70011', 'mensaje 70010', 'foro 1003', 'practicas 1003', 'material 1003'])
     expect(summary.novedades).toBe(0)
     expect(count('mensajes', `comision_id = '1003' AND previo = 1`)).toBe(2)
   })
@@ -443,6 +474,7 @@ describe('cambios de comisiones', () => {
     expect(count('mensajes')).toBe(0)
     expect(count('foro_temas')).toBe(0)
     expect(count('practicas', `comision_id = '1001'`)).toBe(0)
+    expect(count('material')).toBe(0)
     expect(count('eventos')).toBe(0)
   })
 
@@ -454,6 +486,65 @@ describe('cambios de comisiones', () => {
 
     expect(count('comisiones')).toBe(3)
     expect(count('mensajes')).toBe(1)
+  })
+})
+
+describe('material', () => {
+  const DAY = 24 * HOUR
+  const guardado = () => db.all('SELECT id, carpeta, seccion, orden, tipo, nombre, subida FROM material WHERE comision_id = ? ORDER BY orden', ['1001'])
+
+  it('lee la lista de cada materia seguida la primera vez y después una vez por día', async () => {
+    await afterFirstRound()
+    await round()
+    expect(pages.opened.filter((p) => p.startsWith('material'))).toEqual([])
+
+    now = new Date(now.getTime() + DAY)
+    await round()
+    expect(pages.opened.filter((p) => p.startsWith('material')).sort()).toEqual(['material 1001', 'material 1002'])
+  })
+
+  it('guarda cada elemento con su carpeta y su sección, en el orden de MIeL, y no lo cuenta como novedad', async () => {
+    pages.materialOf['1001'] = [
+      carpeta('Unidad 1', [['Clase 1', [elemento('1'), elemento('2', { tipo: 'link', url: 'https://example.com/a', bytes: null, archivo: null })]]]),
+      carpeta('Unidad 2', [['Guías', [elemento('3')]]])
+    ]
+
+    expect((await round()).novedades).toBe(0)
+    expect(guardado()).toEqual([
+      { id: '1', carpeta: 'Unidad 1', seccion: 'Clase 1', orden: 0, tipo: 'archivo', nombre: 'Archivo 1', subida: '2026-08-10' },
+      { id: '2', carpeta: 'Unidad 1', seccion: 'Clase 1', orden: 1, tipo: 'link', nombre: 'Archivo 2', subida: '2026-08-10' },
+      { id: '3', carpeta: 'Unidad 2', seccion: 'Guías', orden: 2, tipo: 'archivo', nombre: 'Archivo 3', subida: '2026-08-10' }
+    ])
+  })
+
+  it('al leerla de nuevo actualiza lo que cambió y borra lo que ya no está en MIeL', async () => {
+    pages.materialOf['1001'] = [carpeta('Unidad 1', [['Clase 1', [elemento('1'), elemento('2')]]])]
+    await afterFirstRound()
+    const visto = db.get('SELECT visto_el FROM material WHERE id = ?', ['1'])
+
+    pages.materialOf['1001'] = [carpeta('Unidad 2', [['Clase 4', [elemento('1', { nombre: 'Clase 1 corregida', subida: '2026-09-01' })]]])]
+    now = new Date(now.getTime() + DAY)
+    await round()
+
+    expect(guardado()).toEqual([
+      { id: '1', carpeta: 'Unidad 2', seccion: 'Clase 4', orden: 0, tipo: 'archivo', nombre: 'Clase 1 corregida', subida: '2026-09-01' }
+    ])
+    expect(db.get('SELECT visto_el FROM material WHERE id = ?', ['1'])).toEqual(visto)
+  })
+
+  it('un elemento repetido queda en su primera sección, y una lista vacía no borra nada', async () => {
+    pages.materialOf['1001'] = [carpeta('Unidad 1', [['Clase 1', [elemento('1')]], ['Repaso', [elemento('1'), elemento('2')]]])]
+    await afterFirstRound()
+    expect(guardado()).toEqual([
+      { id: '1', carpeta: 'Unidad 1', seccion: 'Clase 1', orden: 0, tipo: 'archivo', nombre: 'Archivo 1', subida: '2026-08-10' },
+      { id: '2', carpeta: 'Unidad 1', seccion: 'Repaso', orden: 1, tipo: 'archivo', nombre: 'Archivo 2', subida: '2026-08-10' }
+    ])
+
+    pages.materialOf['1001'] = []
+    now = new Date(now.getTime() + DAY)
+    await round()
+
+    expect(count('material', `comision_id = '1001'`)).toBe(2)
   })
 })
 
@@ -494,7 +585,7 @@ describe('fallos y cortes', () => {
     expect((error as IncompleteRoundError).fallidas).toEqual([
       'foro de Materia 1001 (No se pudo leer la página de MIeL: la página cambió)'
     ])
-    expect((error as IncompleteRoundError).summary).toEqual({ paginas: 9, novedades: 0, completa: true })
+    expect((error as IncompleteRoundError).summary).toEqual({ paginas: 11, novedades: 0, completa: true })
     expect(pages.opened).toContain('calendario')
     expect(count('mensajes')).toBe(1)
     expect(count('eventos')).toBe(1)

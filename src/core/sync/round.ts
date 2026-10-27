@@ -1,6 +1,8 @@
+import { localStamp } from '../local-time'
 import {
   readAgainIfExpired,
   type BandejaDeEntrada,
+  type CarpetaMaterial,
   type Comision,
   type Evento,
   type PaginaPrincipal,
@@ -21,7 +23,8 @@ import { MielError } from '../miel/session'
  * 4. Entre una página y la siguiente espera de 3 a 15 segundos.
  * 5. Recorre las materias en un orden distinto cada vez.
  *
- * Las prácticas y el calendario no tienen contador: se revisan unas pocas veces por día.
+ * Las prácticas y el calendario no tienen contador: se revisan unas pocas veces por día. La lista
+ * del material, una vez por día.
  */
 
 /** Páginas de MIeL que lee una vuelta. Lo cumple `MielClient`. Con la señal cortada, el pedido se cancela. */
@@ -33,6 +36,7 @@ export interface MielPages {
   /** Historial de entregas y correcciones de una práctica. */
   practica(comisionId: string, practicaId: string, signal?: AbortSignal): Promise<PasoHistorial[]>
   calendar(signal?: AbortSignal): Promise<Evento[]>
+  material(comisionId: string, signal?: AbortSignal): Promise<CarpetaMaterial[]>
   /** Abre un mensaje: en MIeL queda marcado como leído. */
   message(comisionId: string, mensajeId: string, signal?: AbortSignal): Promise<MensajeCompleto>
   /** Abre un tema del foro: en MIeL queda marcado como leído. */
@@ -51,6 +55,7 @@ export interface StoredComision {
   mensajesSinLeer: number | null
   foroSinLeer: number | null
   practicasLeidasEl: string | null
+  materialLeidoEl: string | null
 }
 
 /** Dónde se guarda lo leído. Lo cumple `MielStore`. Cada `save` devuelve cuántas novedades encontró. */
@@ -61,6 +66,7 @@ export interface SyncStore {
   saveInbox(comisionId: string, mensajes: BandejaDeEntrada['mensajes'], sinLeer: number): Promise<number>
   saveTopics(comisionId: string, temas: TemaForo[], sinLeer: number): Promise<number>
   savePracticas(comisionId: string, practicas: Practica[]): Promise<number>
+  saveMaterial(comisionId: string, carpetas: CarpetaMaterial[]): Promise<number>
   saveEvents(eventos: Evento[]): Promise<number>
   lastFullCheckAt(): Date | null
   recordFullCheck(at: Date): Promise<void>
@@ -195,6 +201,7 @@ export class SyncRound {
     const lastFull = this.store.lastFullCheckAt()
     const full = lastFull === null || this.now().getTime() - lastFull.getTime() >= FULL_CHECK_EVERY
     const practicasDue = new Set(this.practicasDue())
+    const today = localStamp(this.now()).slice(0, 10)
 
     const step = <T>(label: string, read: () => Promise<T>, save: (page: T) => Promise<number>): Step => ({
       label,
@@ -321,6 +328,15 @@ export class SyncRound {
         })
       } else {
         steps.push(...practicaOpens(comision))
+      }
+      if (comision.materialLeidoEl === null || localStamp(new Date(comision.materialLeidoEl)).slice(0, 10) !== today) {
+        steps.push(
+          step(
+            `material de ${comision.nombre}`,
+            () => this.pages.material(comision.id, signal),
+            (carpetas) => this.store.saveMaterial(comision.id, carpetas)
+          )
+        )
       }
     }
     if (full) {
