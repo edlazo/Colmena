@@ -85,3 +85,15 @@ Las entregas que se acercan avisan en el celular aunque la PC esté apagada, por
 - [x] Google Calendar: un calendario "Colmena" con un evento por entrega confirmada y alarmas a 3 días, 1 día y 3 horas. El evento se actualiza si cambia la fecha y se borra si la entrega ya figura. Las fechas por verificar no van. Se conecta y se desconecta desde Cuenta, con el permiso `calendar.app.created` más `openid email` (para mostrar qué cuenta se conectó) y el proyecto de Google Cloud en producción (en pruebas la autorización vence a los 7 días)
 
 Se da por buena cuando, con la PC apagada, una entrega cargada avisa en el celular desde Calendar. Dada por buena el 24/10/2026 con la 0.2.4.
+
+## Etapa 5: material
+
+El material de las materias que se siguen queda en la PC, igual que en MIeL, y se puede abrir y buscar sin entrar a MIeL.
+
+- [x] Lista del material de cada materia seguida (carpetas, secciones, archivos, links y videos), leída una vez por día en la vuelta
+- [x] Bajada a la carpeta `material` de los datos de la app. La primera de cada materia va de una vez, aparte de las vueltas y con su propio tope en el freno (500 por día); después, lo nuevo y lo que cambió se baja dentro de la vuelta, sin pasar el límite de la vuelta ni del día. Hasta 3 intentos por archivo, y "Bajar ahora" lo intenta igual. Se borra lo que desaparece de MIeL; cerrar sesión borra todo
+- [x] Aviso "Material cargado" cuando termina la primera bajada de cada materia
+- [x] Solapa Material en cada materia, con el estado de cada archivo y "sin ver". Los PDF y las imágenes se ven en un visor que ocupa todo el contenido; Word, PowerPoint, Excel y ZIP se abren con su programa de Windows, marcados como venidos de internet; cualquier otro tipo solo se muestra en su carpeta; los links y videos, en el navegador
+- [x] Sección Material: búsqueda en todas las materias, también en el texto de los PDF, filtros (tipo, obligatoria, fecha de subida y sin ver), progreso de la bajada y espacio que ocupa cada materia
+
+Se da por buena cuando la app tiene todo el material de las materias que se siguen, igual que en MIeL, y avisa cuando termina de bajar el de cada materia.
