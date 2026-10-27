@@ -152,6 +152,16 @@ describe('límites', () => {
     await expect(brake.admit(page('/otra'))).rejects.toThrow('Una vuelta pasó las 40 peticiones.')
   })
 
+  it('dice cuántas peticiones le quedan a la vuelta en curso', async () => {
+    const brake = await open()
+    expect(brake.roundRoom()).toBe(BRAKE_LIMITS.perRound)
+
+    brake.beginRound()
+    await admitMany(brake, 37)
+    await brake.admit({ ...page('/otra'), manual: true })
+    expect(brake.roundRoom()).toBe(3)
+  })
+
   it(`más de ${BRAKE_LIMITS.perRound} peticiones en una vuelta frenan hasta el día siguiente`, async () => {
     const brake = await open()
     brake.beginRound()

@@ -344,6 +344,7 @@ if (!app.requestSingleInstanceLock()) {
         files: materialFiles,
         roundRunning: () => loop.getState().status === 'running',
         requestsToday: () => brake.requestsToday(),
+        roundRoom: () => brake.roundRoom(),
         onChange: () => material.changed()
       })
       const loop = new SyncLoop({

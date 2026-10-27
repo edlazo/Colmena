@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { KEY_BYTES } from '../src/core/db/cipher'
 import { AppDatabase, type BlobStorage } from '../src/core/db/database'
 import { MielStore } from '../src/core/db/miel-store'
@@ -47,6 +47,9 @@ let failing: Set<string>
 let waits: number[]
 let roundRunning: boolean
 let requestsToday: number
+let roundRoom: number
+/** Mientras está puesta, la próxima bajada espera a que se cumpla. */
+let hold: Promise<void> | null
 /** Lo que se veía como "bajando" cada vez que cambió algo. */
 let seen: string[]
 let sync: MaterialSync
@@ -61,10 +64,15 @@ beforeEach(async () => {
   waits = []
   roundRunning = false
   requestsToday = 0
+  roundRoom = 40
+  hold = null
   seen = []
   const client = {
     download: async (path: string, _signal?: AbortSignal, mode: object = {}) => {
       asked.push({ path, mode })
+      const held = hold
+      hold = null
+      await held
       if (failing.has(path)) throw new MielError('unexpected', 'MIeL respondió 404 al bajar el archivo')
       return new Uint8Array([1])
     }
@@ -75,6 +83,7 @@ beforeEach(async () => {
     files,
     roundRunning: () => roundRunning,
     requestsToday: () => requestsToday,
+    roundRoom: () => roundRoom,
     onChange: () => seen.push(sync.current()?.id ?? '-'),
     wait: async (ms, s) => {
       waits.push(ms)
@@ -134,6 +143,7 @@ describe('primera bajada', () => {
       files,
       roundRunning: () => false,
       requestsToday: () => 0,
+      roundRoom: () => 40,
       wait: async (_ms, s) => s.throwIfAborted(),
       random: () => 0.5
     })
@@ -172,6 +182,16 @@ describe('lo nuevo, dentro de la vuelta', () => {
     expect(asked).toHaveLength(2)
   })
 
+  it('no pasa lo que le queda a la vuelta en curso', async () => {
+    roundRoom = 2
+    await sync.downloadNew(signal)
+    expect(asked).toHaveLength(2)
+
+    roundRoom = 0
+    await sync.downloadNew(signal)
+    expect(asked).toHaveLength(2)
+  })
+
   it('un archivo que falla no frena los demás', async () => {
     failing.add(pathOf('4'))
 
@@ -193,6 +213,20 @@ describe('"Bajar ahora" y cerrar sesión', () => {
     await sync.downloadNow('1001', '1')
 
     expect(asked).toEqual([{ path: pathOf('2'), mode: { manual: true } }])
+  })
+
+  it('"Bajar ahora" sobre el archivo que se está bajando espera su turno y no lo baja otra vez', async () => {
+    let release = () => {}
+    hold = new Promise((resolve) => (release = resolve))
+    const first = firstDownload()
+    await vi.waitFor(() => expect(sync.current()).toEqual({ comisionId: '1001', id: '1' }))
+
+    const now = sync.downloadNow('1001', '1')
+    release()
+    await Promise.all([first, now])
+
+    expect(asked.map((a) => a.path)).toEqual(['1', '2', '3'].map(pathOf))
+    expect(seen).toEqual(['1', '-', '2', '-', '3', '-', '-'])
   })
 
   it('cerrar sesión corta la bajada y borra todo el material de la PC', async () => {

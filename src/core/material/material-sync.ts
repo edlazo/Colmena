@@ -21,6 +21,8 @@ export interface MaterialSyncOptions {
   roundRunning: () => boolean
   /** Peticiones que ya salieron hoy, para el presupuesto de lo nuevo. */
   requestsToday: () => number
+  /** Peticiones que le quedan a la vuelta en curso: pasarse activa el freno hasta el día siguiente. */
+  roundRoom: () => number
   /** Se llama cada vez que cambia el estado de un archivo. */
   onChange?: () => void
   wait?: (ms: number, signal: AbortSignal) => Promise<void>
@@ -37,18 +39,22 @@ export class MaterialSync {
   private readonly files: MaterialFiles
   private readonly roundRunning: () => boolean
   private readonly requestsToday: () => number
+  private readonly roundRoom: () => number
   private readonly onChange: () => void
   private readonly wait: (ms: number, signal: AbortSignal) => Promise<void>
   private readonly random: () => number
   private abort = new AbortController()
   private first: Promise<void> | null = null
   private downloading: { comisionId: string; id: string } | null = null
+  /** Las bajadas van de a una: dos a la vez pisarían el mismo archivo y lo que muestra `current()`. */
+  private queue: Promise<void> = Promise.resolve()
 
   constructor(options: MaterialSyncOptions) {
     this.downloader = options.downloader
     this.files = options.files
     this.roundRunning = options.roundRunning
     this.requestsToday = options.requestsToday
+    this.roundRoom = options.roundRoom
     this.onChange = options.onChange ?? (() => {})
     this.wait = options.wait ?? abortableWait
     this.random = options.random ?? Math.random
@@ -64,7 +70,7 @@ export class MaterialSync {
    * No lanza: un archivo que no se pudo bajar se reintenta en otra vuelta.
    */
   async downloadNew(signal: AbortSignal): Promise<void> {
-    const room = Math.min(MAX_NEW_PER_ROUND, DAY_BUDGET - this.requestsToday())
+    const room = Math.min(MAX_NEW_PER_ROUND, DAY_BUDGET - this.requestsToday(), this.roundRoom())
     for (const file of this.downloader.pending(false, room)) {
       try {
         await this.wait(this.pause(), signal)
@@ -129,15 +135,21 @@ export class MaterialSync {
     return this.downloader.pending(true, 1)[0] ?? null
   }
 
-  private async fetch(file: PendingFile, signal: AbortSignal, manual = false): Promise<void> {
-    this.downloading = { comisionId: file.comisionId, id: file.id }
-    this.onChange()
-    try {
-      await this.downloader.download(file, signal, manual)
-    } finally {
-      this.downloading = null
+  private fetch(file: PendingFile, signal: AbortSignal, manual = false): Promise<void> {
+    const run = this.queue.then(async () => {
+      // Mientras esperaba su turno, otra bajada pudo haberlo traído.
+      if (!this.downloader.one(file.comisionId, file.id)) return
+      this.downloading = { comisionId: file.comisionId, id: file.id }
       this.onChange()
-    }
+      try {
+        await this.downloader.download(file, signal, manual)
+      } finally {
+        this.downloading = null
+        this.onChange()
+      }
+    })
+    this.queue = run.catch(() => {})
+    return run
   }
 
   private pause(): number {

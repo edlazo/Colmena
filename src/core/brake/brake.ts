@@ -122,6 +122,11 @@ export class Brake {
     return this.data.day === localDay(this.now()) ? this.data.dayCount : 0
   }
 
+  /** Peticiones que le quedan a la vuelta en curso antes de su límite. */
+  roundRoom(): number {
+    return BRAKE_LIMITS.perRound - (this.round?.count ?? 0)
+  }
+
   /** Señal que se corta cuando el freno salta. Las peticiones en curso la escuchan. */
   get signal(): AbortSignal {
     return this.cut.signal
