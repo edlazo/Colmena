@@ -15,6 +15,7 @@ class MemoryStorage implements BlobStorage {
 }
 
 class MemoryFiles implements MaterialFiles {
+  path = (comisionId: string, name?: string) => (name === undefined ? `/material/${comisionId}` : `/material/${comisionId}/${name}`)
   saved = new Map<string, Set<string>>()
   write = async (comisionId: string, name: string) => void this.saved.set(comisionId, (this.saved.get(comisionId) ?? new Set()).add(name))
   list = async () => new Map([...this.saved].map(([c, names]) => [c, [...names]]))

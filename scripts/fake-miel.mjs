@@ -322,6 +322,11 @@ async function handle(req, res) {
     return res.end(brokenMaterial ? 'los archivos del material responden 404' : 'los archivos del material vuelven a bajar')
   }
 
+  // El aviso que manda la página al abrir un link o un video del material.
+  if (req.method === 'GET' && pathname.startsWith('/contenido/event/marcarElementoDescargadoAjax/comision/') && logged.has(sid)) {
+    return res.end('1')
+  }
+
   // Un archivo del material: un PDF de prueba, o una imagen si se pide un .png. Sin sesión, el ingreso.
   const descarga = /^\/contenido\/event\/descargarElemento\/comision\/\d+\/a\/([^/]+)\/id\/\d+$/.exec(pathname)
   if (req.method === 'GET' && descarga && logged.has(sid)) {

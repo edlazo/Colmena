@@ -265,5 +265,8 @@ export const MIGRATIONS: readonly string[] = [
   `ALTER TABLE material ADD COLUMN bajado_de TEXT;
    ALTER TABLE material ADD COLUMN intentos INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE material ADD COLUMN fallo TEXT;
-   ALTER TABLE comisiones ADD COLUMN material_bajado_el TEXT;`
+   ALTER TABLE comisiones ADD COLUMN material_bajado_el TEXT;`,
+
+  // 14: `abierto_el` es la primera vez que se abrió el elemento desde Colmena; NULL = sin ver.
+  `ALTER TABLE material ADD COLUMN abierto_el TEXT;`
 ]

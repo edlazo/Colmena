@@ -1,39 +1,45 @@
+import { net, protocol } from 'electron'
+import { pathToFileURL } from 'node:url'
 import type { MaterialService } from '../core/material/material-service'
 import type { MaterialSync } from '../core/material/material-sync'
+import { MATERIAL_SCHEME, type MaterialOpener } from '../core/material/opener'
 import { IpcChannel } from '../shared/api'
 import { FORMATOS_DE_MATERIAL, type BusquedaDeMaterial } from '../shared/material'
 import { isMielId, type Ipc } from './ipc'
 
-/** Abrir llega con el visor; mientras tanto la ventana muestra este motivo. */
-const NOT_YET = 'Todavía no se puede abrir el material desde Colmena.'
-
-export function registerMaterialIpc(material: MaterialService, sync: MaterialSync, ipc: Ipc): void {
+export function registerMaterialIpc(material: MaterialService, sync: MaterialSync, opener: MaterialOpener, ipc: Ipc): void {
   const id = (value: unknown): string => {
     if (!isMielId(value)) throw new Error('Material inválido')
     return value
-  }
-  const notYet = (comisionId: unknown, elementoId?: unknown): never => {
-    id(comisionId)
-    if (elementoId !== undefined) id(elementoId)
-    throw new Error(NOT_YET)
   }
 
   ipc.handle(IpcChannel.materialGet, (comisionId) => material.get(id(comisionId)))
   ipc.handle(IpcChannel.materialSearch, (busqueda) => material.search(readBusqueda(busqueda)))
   ipc.handle(IpcChannel.materialProgress, () => material.progress())
-  ipc.handle(IpcChannel.materialOpen, (comisionId, elementoId) => {
-    id(comisionId)
-    id(elementoId)
-    return { en: 'error', motivo: NOT_YET }
-  })
-  ipc.handle(IpcChannel.materialOpenOutside, notYet)
-  ipc.handle(IpcChannel.materialShowInFolder, notYet)
-  ipc.handle(IpcChannel.materialShowFolder, (comisionId) => notYet(comisionId))
+  ipc.handle(IpcChannel.materialOpen, (comisionId, elementoId) => opener.open(id(comisionId), id(elementoId)))
+  ipc.handle(IpcChannel.materialOpenOutside, (comisionId, elementoId) => opener.openOutside(id(comisionId), id(elementoId)))
+  ipc.handle(IpcChannel.materialShowInFolder, (comisionId, elementoId) => opener.showInFolder(id(comisionId), id(elementoId)))
+  ipc.handle(IpcChannel.materialShowFolder, (comisionId) => opener.showFolder(id(comisionId)))
   ipc.handle(IpcChannel.materialDownloadNow, (comisionId, elementoId) => sync.downloadNow(id(comisionId), id(elementoId)))
 
   material.onChange(() => ipc.send(IpcChannel.materialChanged))
 }
 
+/** El protocolo del visor tiene que declararse antes de que la app esté lista. */
+export function declareMaterialScheme(): void {
+  protocol.registerSchemesAsPrivileged([{ scheme: MATERIAL_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
+}
+
+/** Sirve al visor los PDF y las imágenes ya bajados, pedidos por comisión y número. Nada más. */
+export function registerMaterialProtocol(opener: MaterialOpener): void {
+  protocol.handle(MATERIAL_SCHEME, (req) => {
+    const url = new URL(req.url)
+    const [, comisionId, elementoId, ...rest] = url.pathname.split('/')
+    const path =
+      url.host === 'archivo' && rest.length === 0 && isMielId(comisionId) && isMielId(elementoId) ? opener.viewerPath(comisionId, elementoId) : null
+    return path ? net.fetch(pathToFileURL(path).href) : new Response(null, { status: 404 })
+  })
+}
 
 /** Valida los filtros que llegan de la ventana. Lanza un error si algo no tiene la forma esperada. */
 export function readBusqueda(value: unknown): BusquedaDeMaterial {

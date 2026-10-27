@@ -14,6 +14,7 @@ import { MielClient } from '../core/miel/client'
 import { MaterialDownloader } from '../core/material/downloader'
 import { MaterialService } from '../core/material/material-service'
 import { MaterialSync } from '../core/material/material-sync'
+import { MaterialOpener } from '../core/material/opener'
 import { MateriasService } from '../core/materias/materias-service'
 import { NotificationPlanner } from '../core/notifications/planner'
 import { Notifier } from '../core/notifications/notifier'
@@ -39,7 +40,7 @@ import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
 import { registerRemindersIpc } from './reminders-ipc'
 import { DiskMaterialFiles } from './material-files'
-import { registerMaterialIpc } from './material-ipc'
+import { declareMaterialScheme, registerMaterialIpc, registerMaterialProtocol } from './material-ipc'
 import { registerMateriasIpc } from './materias-ipc'
 import { registerEntregasIpc } from './entregas-ipc'
 import { registerCalendarIpc } from './calendar-ipc'
@@ -238,6 +239,8 @@ async function runCapture(state: AuthState, session: MielSession): Promise<void>
     dialog.showErrorBox('Captura de muestras', err instanceof Error ? err.message : String(err))
   }
 }
+
+declareMaterialScheme()
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -439,7 +442,16 @@ if (!app.requestSingleInstanceLock()) {
       registerPanelIpc(panel, miel.url, ipc)
       registerRemindersIpc(new RemindersService(database, reminders, panel), ipc)
       registerMateriasIpc(materias, ipc)
-      registerMaterialIpc(material, materialSync, ipc)
+      const materialOpener = new MaterialOpener({
+        db: database,
+        files: materialFiles,
+        desktop: shell,
+        downloadNow: (comisionId, id) => materialSync.downloadNow(comisionId, id),
+        markOpened: (comisionId, id) => client.markOpened(comisionId, id),
+        onChange: () => material.changed()
+      })
+      registerMaterialIpc(material, materialSync, materialOpener, ipc)
+      registerMaterialProtocol(materialOpener)
       const simulation = new SimulationSetting(join(userData, 'simulacion.txt'))
       entregas = new EntregasService(client, async () => (await auth.resume()).status === 'signedIn', {
         simulation: () => simulation.get(),

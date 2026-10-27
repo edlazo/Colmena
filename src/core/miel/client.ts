@@ -180,6 +180,20 @@ export class MielClient implements MielPages {
     return bytes
   }
 
+  /**
+   * El aviso que manda la página de MIeL al abrir un link o un video: así queda marcado como visto,
+   * igual que desde el navegador. Lo pide el usuario, no la sincronización.
+   */
+  async markOpened(comisionId: string, id: string): Promise<void> {
+    const res = await this.session.request({
+      method: 'GET',
+      path: `/contenido/event/marcarElementoDescargadoAjax/comision/${comisionId}?id=${id}`,
+      ajax: 'any',
+      manual: true
+    })
+    if (res.status !== 200) throw new MielError('unexpected', `MIeL respondió ${res.status} al marcar el material como visto`)
+  }
+
   /** Navega a una página de MIeL y devuelve su HTML. `manual`: la pidió el usuario, no la sincronización. */
   private async open(path: string, signal?: AbortSignal, manual = false): Promise<string> {
     const res = await this.session.request(manual ? { method: 'GET', path, manual } : { method: 'GET', path }, signal)

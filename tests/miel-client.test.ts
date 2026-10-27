@@ -86,6 +86,25 @@ describe('descarga de material', () => {
   })
 })
 
+describe('aviso de material abierto', () => {
+  it('manda el mismo pedido que la página de MIeL, como pedido del usuario', async () => {
+    const asked: MielRequest[] = []
+    const session: MielSession = {
+      request: async (req) => (asked.push(req), { status: 200, body: '' }),
+      currentPage: () => '/',
+      hasCookies: async () => true,
+      persist: async () => {},
+      clear: async () => {}
+    }
+
+    await new MielClient(session).markOpened('1001', '70003')
+
+    expect(asked).toEqual([
+      { method: 'GET', path: '/contenido/event/marcarElementoDescargadoAjax/comision/1001?id=70003', ajax: 'any', manual: true }
+    ])
+  })
+})
+
 describe('formulario de entrega', () => {
   it('lo pide como pedido del usuario, para que no cuente en la vuelta en curso', async () => {
     const asked: MielRequest[] = []

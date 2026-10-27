@@ -18,6 +18,8 @@ export class DiskMaterialFiles implements MaterialFiles {
     await mkdir(this.dir(comisionId), { recursive: true })
     // Se escribe aparte y se renombra al final: un corte a la mitad no deja un archivo roto con su nombre.
     await writeFile(path + PARTIAL, bytes)
+    // Marca de internet: sin ella, Office abriría un documento con macros sin la Vista protegida.
+    if (process.platform === 'win32') await writeFile(path + PARTIAL + ':Zone.Identifier', '[ZoneTransfer]\r\nZoneId=3\r\n')
     await rename(path + PARTIAL, path)
   }
 
@@ -33,6 +35,10 @@ export class DiskMaterialFiles implements MaterialFiles {
 
   async remove(comisionId: string, name?: string): Promise<void> {
     await rm(name === undefined ? this.dir(comisionId) : this.file(comisionId, name), { recursive: true, force: true })
+  }
+
+  path(comisionId: string, name?: string): string {
+    return name === undefined ? this.dir(comisionId) : this.file(comisionId, name)
   }
 
   private dir(comisionId: string): string {

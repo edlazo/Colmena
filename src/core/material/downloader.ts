@@ -10,6 +10,8 @@ export interface MaterialFiles {
   list(): Promise<Map<string, string[]>>
   /** Borra un archivo, o sin `name` la carpeta entera de la comisión. */
   remove(comisionId: string, name?: string): Promise<void>
+  /** Dónde está un archivo en la PC, o sin `name` la carpeta de la comisión. */
+  path(comisionId: string, name?: string): string
 }
 
 /** Lo cumple `MielClient`. */

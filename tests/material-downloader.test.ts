@@ -19,6 +19,7 @@ class MemoryStorage implements BlobStorage {
 }
 
 class MemoryFiles implements MaterialFiles {
+  path = (comisionId: string, name?: string) => (name === undefined ? `/material/${comisionId}` : `/material/${comisionId}/${name}`)
   saved = new Map<string, Map<string, Uint8Array>>()
   write = async (comisionId: string, name: string, bytes: Uint8Array) => {
     const dir = this.saved.get(comisionId) ?? new Map()
@@ -266,6 +267,13 @@ describe('DiskMaterialFiles', () => {
     await disk.remove('1001', '1-a.pdf')
     await disk.remove('1002')
     expect(await disk.list()).toEqual(new Map([['1001', []]]))
+  })
+
+  it.runIf(process.platform === 'win32')('en Windows, lo guardado queda marcado como venido de internet', async () => {
+    await new DiskMaterialFiles(root).write('1001', '1-a.doc', new TextEncoder().encode('uno'))
+
+    expect(await readFile(join(root, '1001', '1-a.doc:Zone.Identifier'), 'utf8')).toBe('[ZoneTransfer]\r\nZoneId=3\r\n')
+    expect(await readdir(join(root, '1001'))).toEqual(['1-a.doc'])
   })
 
   it('sin carpeta todavía, no hay nada', async () => {

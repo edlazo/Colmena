@@ -32,6 +32,7 @@ type MaterialRow = {
   version: string
   intentos: number
   fallo: string | null
+  abierto_el: string | null
 }
 
 /** El archivo que se está bajando en este momento, si hay uno. */
@@ -129,7 +130,7 @@ export class MaterialService {
     return this.db.all<MaterialRow>(
       `SELECT m.comision_id, c.nombre AS materia, m.id, m.carpeta, m.carpeta_descripcion, m.seccion, m.seccion_descripcion,
          m.tipo, m.nombre, m.descripcion, m.lectura, m.subida, m.bytes, m.archivo, m.bajado_de,
-         m.subida || '|' || COALESCE(m.bytes, '') AS version, m.intentos, m.fallo
+         m.subida || '|' || COALESCE(m.bytes, '') AS version, m.intentos, m.fallo, m.abierto_el
        FROM material m JOIN comisiones c ON c.id = m.comision_id
        WHERE ${where}
        ORDER BY c.orden, m.orden`,
@@ -156,8 +157,7 @@ export class MaterialService {
       bytes: row.bytes,
       estado,
       motivo: estado === 'no-se-pudo' ? row.fallo : null,
-      // Hasta que se pueda abrir desde Colmena, todo queda sin ver.
-      sinVer: true
+      sinVer: row.abierto_el === null
     }
   }
 }
