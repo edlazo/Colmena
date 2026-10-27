@@ -256,5 +256,17 @@ export const MIGRATIONS: readonly string[] = [
      archivo TEXT,
      visto_el TEXT NOT NULL,
      PRIMARY KEY (comision_id, id)
-   ) STRICT;`
+   ) STRICT;`,
+
+  // 13: la bajada del material. `bajado_de` es la fecha de subida y el tamaño ("subida|bytes") del
+  // archivo que está en la PC; NULL = no se bajó. Si MIeL muestra otros, se vuelve a bajar.
+  // `intentos` y `fallo` son los intentos fallidos desde la última bajada y el motivo del último.
+  // `material_bajado_el` es cuándo terminó la primera bajada de la materia; NULL = todavía no.
+  `ALTER TABLE material ADD COLUMN bajado_de TEXT;
+   ALTER TABLE material ADD COLUMN intentos INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE material ADD COLUMN fallo TEXT;
+   ALTER TABLE comisiones ADD COLUMN material_bajado_el TEXT;`,
+
+  // 14: `abierto_el` es la primera vez que se abrió el elemento desde Colmena; NULL = sin ver.
+  `ALTER TABLE material ADD COLUMN abierto_el TEXT;`
 ]

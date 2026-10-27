@@ -4,6 +4,7 @@ import {
   parseDeliveryPage,
   parseForumTopics,
   isLoginPage,
+  NotLoggedInError,
   parseInbox,
   parseMainPage,
   parseMaterial,
@@ -164,6 +165,35 @@ export class MielClient implements MielPages {
     return parseMaterial(await this.open(Paths.material(comisionId), signal))
   }
 
+  /**
+   * Baja un archivo del material. Con la sesión vencida, MIeL manda la página de ingreso en vez del
+   * archivo: eso se avisa como sesión vencida, no se guarda como si fuera el archivo.
+   */
+  async download(path: string, signal?: AbortSignal, mode: { firstDownload?: boolean; manual?: boolean } = {}): Promise<Uint8Array> {
+    if (!path.startsWith('/contenido/event/descargarElemento/') || path.includes('..')) {
+      throw new MielError('unexpected', 'La dirección del archivo no es de MIeL')
+    }
+    const res = await this.session.request({ method: 'GET', path, download: true, ...mode }, signal)
+    if (res.status !== 200) throw new MielError('unexpected', `MIeL respondió ${res.status} al bajar el archivo`)
+    const bytes = res.bytes ?? new Uint8Array()
+    if (isHtml(bytes) && isLoginPage(new TextDecoder().decode(bytes))) throw new NotLoggedInError()
+    return bytes
+  }
+
+  /**
+   * El aviso que manda la página de MIeL al abrir un link o un video: así queda marcado como visto,
+   * igual que desde el navegador. Lo pide el usuario, no la sincronización.
+   */
+  async markOpened(comisionId: string, id: string): Promise<void> {
+    const res = await this.session.request({
+      method: 'GET',
+      path: `/contenido/event/marcarElementoDescargadoAjax/comision/${comisionId}?id=${id}`,
+      ajax: 'any',
+      manual: true
+    })
+    if (res.status !== 200) throw new MielError('unexpected', `MIeL respondió ${res.status} al marcar el material como visto`)
+  }
+
   /** Navega a una página de MIeL y devuelve su HTML. `manual`: la pidió el usuario, no la sincronización. */
   private async open(path: string, signal?: AbortSignal, manual = false): Promise<string> {
     const res = await this.session.request(manual ? { method: 'GET', path, manual } : { method: 'GET', path }, signal)
@@ -186,6 +216,12 @@ export class MielClient implements MielPages {
       throw new MielError('unexpected', `La portada de MIeL respondió ${res.status}`)
     }
   }
+}
+
+/** ¿Empieza como una página web? Un PDF o una imagen nunca empiezan con `<`. */
+function isHtml(bytes: Uint8Array): boolean {
+  const start = new TextDecoder().decode(bytes.subarray(0, 512)).trimStart()
+  return start.startsWith('<')
 }
 
 function parseEstado(body: string): number | null {

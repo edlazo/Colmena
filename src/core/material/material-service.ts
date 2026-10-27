@@ -2,6 +2,7 @@ import type {
   BusquedaDeMaterial,
   CarpetaDeMaterial,
   ElementoDeMaterial,
+  EstadoDeArchivo,
   FormatoDeMaterial,
   MaterialDeMateria,
   ProgresoDeMaterial,
@@ -26,15 +27,26 @@ type MaterialRow = {
   subida: string
   bytes: number | null
   archivo: string | null
+  /** La versión que está en la PC y la que muestra MIeL ("subida|bytes"). */
+  bajado_de: string | null
+  version: string
+  intentos: number
+  fallo: string | null
+  abierto_el: string | null
 }
+
+/** El archivo que se está bajando en este momento, si hay uno. */
+type Downloading = () => { comisionId: string; id: string } | null
 
 /** La pestaña y la sección Material. Avisa cuando cambian los datos, para que la interfaz los vuelva a pedir. */
 export class MaterialService {
   private readonly db: AppDatabase
+  private readonly downloading: Downloading
   private readonly listeners = new Set<Listener>()
 
-  constructor(db: AppDatabase) {
+  constructor(db: AppDatabase, downloading: Downloading = () => null) {
     this.db = db
+    this.downloading = downloading
   }
 
   /** `null` si la comisión ya no está en MIeL. */
@@ -57,7 +69,7 @@ export class MaterialService {
         seccion = { nombre: row.seccion, descripcion: row.seccion_descripcion, elementos: [] }
         carpeta.secciones.push(seccion)
       }
-      seccion.elementos.push(element(row))
+      seccion.elementos.push(this.element(row))
     }
     return { comisionId, leidoEl: comision.material_leido_el, carpetas }
   }
@@ -66,7 +78,7 @@ export class MaterialService {
   search(busqueda: BusquedaDeMaterial): ResultadoDeMaterial[] {
     const words = plain(busqueda.texto).split(/\s+/).filter(Boolean)
     return this.rows('c.seguida = 1', [])
-      .map((row) => ({ row, e: element(row) }))
+      .map((row) => ({ row, e: this.element(row) }))
       .filter(({ row, e }) => {
         const haystack = plain([row.nombre, row.descripcion ?? '', row.carpeta, row.seccion].join(' '))
         return (
@@ -85,7 +97,7 @@ export class MaterialService {
   progress(): ProgresoDeMaterial {
     const progreso: ProgresoDeMaterial = { bajados: 0, total: 0, porMateria: [], faltan: [] }
     for (const row of this.rows("c.seguida = 1 AND m.tipo = 'archivo'", [])) {
-      const e = element(row)
+      const e = this.element(row)
       let materia = progreso.porMateria.at(-1)
       if (materia?.comisionId !== row.comision_id) {
         materia = { comisionId: row.comision_id, materia: row.materia, bajados: 0, total: 0, bytesEnLaPc: 0 }
@@ -117,29 +129,36 @@ export class MaterialService {
   private rows(where: string, params: string[]): MaterialRow[] {
     return this.db.all<MaterialRow>(
       `SELECT m.comision_id, c.nombre AS materia, m.id, m.carpeta, m.carpeta_descripcion, m.seccion, m.seccion_descripcion,
-         m.tipo, m.nombre, m.descripcion, m.lectura, m.subida, m.bytes, m.archivo
+         m.tipo, m.nombre, m.descripcion, m.lectura, m.subida, m.bytes, m.archivo, m.bajado_de,
+         m.subida || '|' || COALESCE(m.bytes, '') AS version, m.intentos, m.fallo, m.abierto_el
        FROM material m JOIN comisiones c ON c.id = m.comision_id
        WHERE ${where}
        ORDER BY c.orden, m.orden`,
       params
     )
   }
-}
 
-function element(row: MaterialRow): ElementoDeMaterial {
-  const archivo = row.tipo === 'archivo'
-  return {
-    id: row.id,
-    formato: formatOf(row.tipo, row.archivo),
-    nombre: row.nombre,
-    descripcion: row.descripcion,
-    lectura: row.lectura,
-    subida: row.subida,
-    bytes: row.bytes,
-    // Todavía no se baja nada: todo archivo está por bajar y sin ver.
-    estado: archivo ? 'por-bajar' : null,
-    motivo: null,
-    sinVer: true
+  private element(row: MaterialRow): ElementoDeMaterial {
+    const current = this.downloading()
+    let estado: EstadoDeArchivo | null = null
+    if (row.tipo === 'archivo') {
+      if (current?.comisionId === row.comision_id && current.id === row.id) estado = 'bajando'
+      else if (row.bajado_de === row.version) estado = 'bajado'
+      else if (row.intentos > 0) estado = 'no-se-pudo'
+      else estado = 'por-bajar'
+    }
+    return {
+      id: row.id,
+      formato: formatOf(row.tipo, row.archivo),
+      nombre: row.nombre,
+      descripcion: row.descripcion,
+      lectura: row.lectura,
+      subida: row.subida,
+      bytes: row.bytes,
+      estado,
+      motivo: estado === 'no-se-pudo' ? row.fallo : null,
+      sinVer: row.abierto_el === null
+    }
   }
 }
 
