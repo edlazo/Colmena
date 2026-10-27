@@ -67,6 +67,21 @@ const api: AppApi = {
       return () => ipcRenderer.removeListener(IpcChannel.materiasChanged, handler)
     }
   },
+  material: {
+    get: (comisionId) => ipcRenderer.invoke(IpcChannel.materialGet, comisionId),
+    search: (busqueda) => ipcRenderer.invoke(IpcChannel.materialSearch, busqueda),
+    progress: () => ipcRenderer.invoke(IpcChannel.materialProgress),
+    open: (comisionId, id) => ipcRenderer.invoke(IpcChannel.materialOpen, comisionId, id),
+    openOutside: (comisionId, id) => ipcRenderer.invoke(IpcChannel.materialOpenOutside, comisionId, id),
+    showInFolder: (comisionId, id) => ipcRenderer.invoke(IpcChannel.materialShowInFolder, comisionId, id),
+    showFolder: (comisionId) => ipcRenderer.invoke(IpcChannel.materialShowFolder, comisionId),
+    downloadNow: (comisionId, id) => ipcRenderer.invoke(IpcChannel.materialDownloadNow, comisionId, id),
+    onChange: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on(IpcChannel.materialChanged, handler)
+      return () => ipcRenderer.removeListener(IpcChannel.materialChanged, handler)
+    }
+  },
   calendar: {
     getState: () => ipcRenderer.invoke(IpcChannel.calendarGetState),
     connect: () => ipcRenderer.invoke(IpcChannel.calendarConnect),
