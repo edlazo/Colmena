@@ -27,6 +27,8 @@ export interface MielRequest {
    * `bytes` y la página abierta sigue siendo la misma.
    */
   download?: boolean
+  /** Una descarga de la primera bajada del material de una materia: el freno la cuenta aparte. */
+  firstDownload?: boolean
 }
 
 export interface MielResponse {

@@ -22,6 +22,7 @@ export class FileBrakeStore implements BrakeStore {
         state: data.state,
         day: String(data.day ?? ''),
         dayCount: Number(data.dayCount) || 0,
+        firstDownloads: Number(data.firstDownloads) || 0,
         logins: data.logins.filter((at): at is string => typeof at === 'string'),
         errors: Number(data.errors) || 0
       }

@@ -12,9 +12,13 @@ import { MielError, type MielRequest } from '../miel/session'
  * | Más de 2 inicios de sesión en una hora              | Se detiene                       |
  * | La misma página más de 3 veces en una vuelta        | Se detiene                       |
  * | Más de 40 peticiones en una vuelta o 300 en un día  | Se detiene hasta el día siguiente |
+ * | Más de 500 descargas de la primera bajada en un día | Se detiene hasta el día siguiente |
  * | 3 errores seguidos (de red o 5xx)                   | Espera 5 minutos, después 15     |
  * | 5 errores seguidos, o MIeL responde 429 o 503       | Se detiene                       |
  * | El usuario toca "Detener todo"                      | Se detiene                       |
+ *
+ * La primera bajada del material de cada materia pasa una sola vez por cuatrimestre: lleva su
+ * propia cuenta y no suma a la del día ni a la de la vuelta. Lo demás la frena igual.
  */
 
 /** Valores iniciales: se ajustan con el uso real. */
@@ -23,6 +27,7 @@ export const BRAKE_LIMITS = {
   samePagePerRound: 3,
   perRound: 40,
   perDay: 300,
+  firstDownloadsPerDay: 500,
   /** Errores seguidos a partir de los cuales se espera antes de seguir. */
   coolAfterErrors: 3,
   /** Espera según cuántos errores seguidos hubo: 3, 4, 5... */
@@ -46,6 +51,8 @@ export interface BrakeData {
   /** Día local (`aaaa-mm-dd`) al que corresponde `dayCount`. */
   day: string
   dayCount: number
+  /** Descargas de la primera bajada del material en `day`. */
+  firstDownloads: number
   /** Inicios de sesión de la última hora. */
   logins: string[]
   errors: number
@@ -94,7 +101,7 @@ export class Brake {
 
   static async open(store: BrakeStore, options: BrakeOptions = {}): Promise<Brake> {
     const saved = await store.load()
-    const brake = new Brake(store, saved ?? { state: { status: 'running' }, day: '', dayCount: 0, logins: [], errors: 0 }, options)
+    const brake = new Brake(store, saved ?? { state: { status: 'running' }, day: '', dayCount: 0, firstDownloads: 0, logins: [], errors: 0 }, options)
     brake.refresh()
     brake.scheduleExpiry()
     return brake
@@ -129,6 +136,13 @@ export class Brake {
     const round = req.manual ? null : this.round
     this.rollDay(now)
 
+    if (req.firstDownload) {
+      if (this.data.firstDownloads >= BRAKE_LIMITS.firstDownloadsPerDay) {
+        return this.refuse(`Se llegó a ${BRAKE_LIMITS.firstDownloadsPerDay} descargas de material en el día.`, startOfNextDay(now))
+      }
+      this.data.firstDownloads++
+      return this.save()
+    }
     if (this.data.dayCount >= BRAKE_LIMITS.perDay) {
       return this.refuse(`Se llegó a ${BRAKE_LIMITS.perDay} peticiones en el día.`, startOfNextDay(now))
     }
@@ -261,6 +275,7 @@ export class Brake {
     if (this.data.day === day) return
     this.data.day = day
     this.data.dayCount = 0
+    this.data.firstDownloads = 0
   }
 
   private save(): Promise<void> {
