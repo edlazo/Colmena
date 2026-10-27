@@ -2262,6 +2262,52 @@ mark {
 
 .mat-viewer {
   overflow: hidden;
+  view-transition-name: mat-visor;
+}
+
+/* Con un PDF o una imagen abiertos, el visor ocupa todo el contenido; "Volver" deja todo como estaba. */
+.content-inner:has(.mat-viewer) {
+  max-width: none;
+}
+
+.materias:has(.mat-viewer) > .subj-list,
+.materia:has(.mat-viewer) > header,
+.materia:has(.mat-viewer) > .tabs {
+  display: none;
+}
+
+.tabpanel.panel:has(.mat-viewer) {
+  background: none;
+  border: 0;
+}
+
+/* Al abrir, el renglón del archivo se estira hasta ser el visor; al volver, se encoge a su lugar. */
+::view-transition-group(mat-visor) {
+  overflow: clip;
+  border-radius: var(--radius-panel);
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+::view-transition-old(mat-visor),
+::view-transition-new(mat-visor) {
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+
+/* El resto de la pantalla cambia de una: un fundido dejaría imágenes corridas por la barra de desplazamiento. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 .mat-viewer-bar {
