@@ -1,5 +1,5 @@
 import type { AppDatabase } from '../db/database'
-import { readAgainIfExpired } from '../miel/pages'
+import { NotLoggedInError, readAgainIfExpired } from '../miel/pages'
 import { MielError } from '../miel/session'
 
 /** Los archivos del material en la PC: una carpeta por comisión. Lo cumple `DiskMaterialFiles`. */
@@ -95,8 +95,9 @@ export class MaterialDownloader {
   }
 
   /**
-   * Baja un archivo y anota cómo salió. Devuelve si quedó bajado. Un corte o el freno no cuentan
-   * como intento fallido: se lanzan, para que quien baja deje de pedir.
+   * Baja un archivo y anota cómo salió. Devuelve si quedó bajado. Un corte, el freno, la falta de
+   * conexión o una sesión que no se pudo recuperar no son culpa del archivo: no cuentan como intento
+   * fallido y se lanzan, para que quien baja deje de pedir.
    */
   async download(file: PendingFile, signal: AbortSignal, manual = false): Promise<boolean> {
     try {
@@ -113,7 +114,7 @@ export class MaterialDownloader {
       )
       return true
     } catch (err) {
-      if (signal.aborted || (err instanceof MielError && err.kind === 'braked')) throw err
+      if (signal.aborted || err instanceof NotLoggedInError || (err instanceof MielError && err.kind !== 'unexpected')) throw err
       const motivo = err instanceof Error ? err.message : String(err)
       await this.db.write((db) =>
         db.run('UPDATE material SET intentos = intentos + 1, fallo = ? WHERE comision_id = ? AND id = ?', [motivo, file.comisionId, file.id])

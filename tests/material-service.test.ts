@@ -171,6 +171,35 @@ describe('progreso', () => {
       '1002/6 por-bajar'
     ])
   })
+
+  it('muestra lo bajado, lo que se está bajando y lo que no se pudo bajar, con su motivo', async () => {
+    const sql = (statement: string) => db.write((tx) => tx.run(statement))
+    await sql("UPDATE material SET bajado_de = subida || '|' || bytes WHERE id IN ('1', '6')")
+    await sql("UPDATE material SET intentos = 1, fallo = 'MIeL respondió 404 al bajar el archivo' WHERE id = '3'")
+    // Una versión vieja en la PC: MIeL muestra otra fecha, así que falta bajarla de nuevo.
+    await sql("UPDATE material SET bajado_de = '2020-01-01|2048' WHERE id = '4'")
+    let bajando: { comisionId: string; id: string } | null = { comisionId: '1001', id: '4' }
+    material = new MaterialService(db, () => bajando)
+
+    const estados = () =>
+      material.get('1001')?.carpetas.flatMap((c) => c.secciones.flatMap((s) => s.elementos.map((e) => [e.id, e.estado, e.motivo])))
+    expect(estados()).toEqual([
+      ['1', 'bajado', null],
+      ['2', null, null],
+      ['3', 'no-se-pudo', 'MIeL respondió 404 al bajar el archivo'],
+      ['4', 'bajando', null],
+      ['5', null, null]
+    ])
+
+    bajando = null
+    const progreso = material.progress()
+    expect(progreso.bajados).toBe(2)
+    expect(progreso.porMateria).toEqual([
+      { comisionId: '1001', materia: 'Álgebra', bajados: 1, total: 3, bytesEnLaPc: 2048 },
+      { comisionId: '1002', materia: 'Física', bajados: 1, total: 1, bytesEnLaPc: 2048 }
+    ])
+    expect(progreso.faltan.map((f) => `${f.id} ${f.estado}`)).toEqual(['3 no-se-pudo', '4 por-bajar'])
+  })
 })
 
 describe('readBusqueda', () => {

@@ -398,7 +398,8 @@ function shuffle<T>(items: T[], random: () => number): T[] {
   return result
 }
 
-function abortableWait(ms: number, signal: AbortSignal): Promise<void> {
+/** Espera `ms`; si la señal se corta, termina enseguida con su motivo. */
+export function abortableWait(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason)
     const timer = setTimeout(() => {
