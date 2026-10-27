@@ -6,6 +6,7 @@ import {
   parseForumTopics,
   parseInbox,
   parseMainPage,
+  parseMaterial,
   parseDeliveryForm,
   parseMessage,
   parsePractica,
@@ -113,6 +114,27 @@ describe.skipIf(!existsSync(join(dir, 'interno.html')))('páginas reales captura
     for (const e of parseCalendar(read('calendario'))) {
       expect(e.fecha).toMatch(DATE)
       expect(e.nombre).not.toBe('')
+    }
+  })
+
+  it.skipIf(!existsSync(join(dir, 'archivos.html')))('material', () => {
+    const carpetas = parseMaterial(read('archivos'))
+    const elementos = carpetas.flatMap((c) => c.secciones.flatMap((s) => s.elementos))
+
+    expect(carpetas.length).toBeGreaterThan(0)
+    for (const c of carpetas) expect(c.nombre).not.toBe('')
+    expect(elementos.some((e) => e.tipo === 'archivo')).toBe(true)
+    for (const e of elementos) {
+      expect(e.id).toMatch(/^\d+$/)
+      expect(e.nombre).not.toBe('')
+      expect(e.lectura).not.toBe('')
+      expect(e.subida).toMatch(DATE)
+      if (e.tipo === 'archivo') {
+        expect(e.archivo).toMatch(/\.\w+$/)
+        expect(e.bytes).toBeGreaterThan(0)
+      } else {
+        expect(e.url).toMatch(/^https?:\/\//)
+      }
     }
   })
 })
