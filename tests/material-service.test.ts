@@ -130,27 +130,61 @@ describe('material de una materia', () => {
 })
 
 describe('búsqueda', () => {
-  const ids = (busqueda: Parameters<MaterialService['search']>[0]) => material.search(busqueda).map((r) => r.id)
+  const ids = async (busqueda: Parameters<MaterialService['search']>[0]) => (await material.search(busqueda)).map((r) => r.id)
 
-  it('busca en nombre, descripción, carpeta y sección, sin acentos ni mayúsculas, solo en las materias seguidas', () => {
-    expect(ids({ texto: 'VECTORES' })).toEqual(['1', '2', '3'])
-    expect(ids({ texto: 'escalar' })).toEqual(['1'])
-    expect(ids({ texto: 'guias' })).toEqual(['3'])
-    expect(ids({ texto: 'teoria vectores' })).toEqual(['1'])
-    expect(ids({ texto: '' })).toEqual(['1', '2', '3', '4', '5', '6'])
+  it('busca en nombre, descripción, carpeta y sección, sin acentos ni mayúsculas, solo en las materias seguidas', async () => {
+    expect(await ids({ texto: 'VECTORES' })).toEqual(['1', '2', '3'])
+    expect(await ids({ texto: 'escalar' })).toEqual(['1'])
+    expect(await ids({ texto: 'guias' })).toEqual(['3'])
+    expect(await ids({ texto: 'teoria vectores' })).toEqual(['1'])
+    expect(await ids({ texto: '' })).toEqual(['1', '2', '3', '4', '5', '6'])
   })
 
-  it('cada resultado dice su materia, su carpeta y su sección', () => {
-    expect(material.search({ texto: 'programa' })).toEqual([
+  it('cada resultado dice su materia, su carpeta y su sección', async () => {
+    expect(await material.search({ texto: 'programa' })).toEqual([
       expect.objectContaining({ id: '6', comisionId: '1002', materia: 'Física', carpeta: 'Programa', seccion: 'Programa' })
     ])
   })
 
-  it('filtra por formato, lectura, fecha de subida y sin ver', () => {
-    expect(ids({ texto: '', formatos: ['pdf', 'video'] })).toEqual(['1', '5', '6'])
-    expect(ids({ texto: '', obligatoria: false })).toEqual(['2', '3', '5'])
-    expect(ids({ texto: '', desde: '2026-09-01', hasta: '2026-09-01' })).toEqual(['2', '5'])
-    expect(ids({ texto: '', sinVer: false })).toEqual([])
+  it('filtra por formato, lectura, fecha de subida y sin ver', async () => {
+    expect(await ids({ texto: '', formatos: ['pdf', 'video'] })).toEqual(['1', '5', '6'])
+    expect(await ids({ texto: '', obligatoria: false })).toEqual(['2', '3', '5'])
+    expect(await ids({ texto: '', desde: '2026-09-01', hasta: '2026-09-01' })).toEqual(['2', '5'])
+    expect(await ids({ texto: '', sinVer: false })).toEqual([])
+  })
+
+  it('en los PDF bajados busca también en su texto, que lee del disco una vez por versión', async () => {
+    const reads: string[] = []
+    // Hay texto de una guía de Word y de un PDF sin bajar: no cuentan.
+    const onDisk: Record<string, string> = {
+      '1-vectores.pdf.txt': 'El teorema de PITÁGORAS',
+      '3-guia-1.docx.txt': 'pitagoras',
+      '6-programa.pdf.txt': 'pitagoras'
+    }
+    material = new MaterialService(db, () => null, async (comisionId, name) => (reads.push(`${comisionId}/${name}`), onDisk[name] ?? null))
+    await db.write((tx) => tx.run("UPDATE material SET bajado_de = subida || '|' || bytes WHERE id IN ('1', '3')"))
+
+    expect(await ids({ texto: 'pitagoras' })).toEqual(['1'])
+    expect(await ids({ texto: 'teorema vectores' })).toEqual(['1'])
+    expect(await ids({ texto: '' })).toHaveLength(6)
+    expect(reads).toEqual(['1001/1-vectores.pdf.txt'])
+
+    // Una versión nueva del PDF trae su propio texto.
+    onDisk['1-vectores.pdf.txt'] = 'Producto cruz'
+    await db.write((tx) => tx.run("UPDATE material SET subida = '2026-10-01', bajado_de = '2026-10-01|2048' WHERE id = '1'"))
+    expect(await ids({ texto: 'pitagoras' })).toEqual([])
+    expect(await ids({ texto: 'cruz' })).toEqual(['1'])
+    expect(reads).toHaveLength(2)
+  })
+
+  it('un PDF cuyo texto todavía no se sacó aparece en cuanto está', async () => {
+    const onDisk: Record<string, string> = {}
+    material = new MaterialService(db, () => null, async (_comisionId, name) => onDisk[name] ?? null)
+    await db.write((tx) => tx.run("UPDATE material SET bajado_de = subida || '|' || bytes WHERE id = '1'"))
+
+    expect(await ids({ texto: 'pitagoras' })).toEqual([])
+    onDisk['1-vectores.pdf.txt'] = 'Pitágoras'
+    expect(await ids({ texto: 'pitagoras' })).toEqual(['1'])
   })
 })
 

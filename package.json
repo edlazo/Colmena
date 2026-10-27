@@ -26,7 +26,8 @@
     "electron-updater": "6.8.9",
     "parse5": "^8.0.1",
     "parse5-htmlparser2-tree-adapter": "^8.0.1",
-    "sql.js": "^1.14.2"
+    "sql.js": "^1.14.2",
+    "unpdf": "1.8.1"
   },
   "devDependencies": {
     "@fontsource-variable/material-symbols-rounded": "^5.3.9",

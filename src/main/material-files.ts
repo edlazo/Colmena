@@ -1,4 +1,4 @@
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { MaterialFiles } from '../core/material/downloader'
 import { isMielId } from './ipc'
@@ -31,6 +31,11 @@ export class DiskMaterialFiles implements MaterialFiles {
       result.set(dir.name, await readdir(join(this.root, dir.name)))
     }
     return result
+  }
+
+  /** `null` si el archivo no está. */
+  async readText(comisionId: string, name: string): Promise<string | null> {
+    return readFile(this.file(comisionId, name), 'utf8').catch(() => null)
   }
 
   async remove(comisionId: string, name?: string): Promise<void> {

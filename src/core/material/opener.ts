@@ -1,6 +1,7 @@
 import type { AperturaDeMaterial, FormatoDeMaterial } from '../../shared/material'
 import type { AppDatabase } from '../db/database'
-import { fileName, type MaterialFiles } from './downloader'
+import type { MaterialFiles } from './downloader'
+import { fileName } from './names'
 import { formatOf } from './material-service'
 
 /** Protocolo con el que el visor pide un PDF o una imagen: `colmena-material://archivo/<comisión>/<número>`. */

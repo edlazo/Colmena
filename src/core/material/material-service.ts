@@ -9,6 +9,7 @@ import type {
   ResultadoDeMaterial
 } from '../../shared/material'
 import type { AppDatabase } from '../db/database'
+import { fileName, textName } from './names'
 
 type Listener = () => void
 
@@ -38,15 +39,22 @@ type MaterialRow = {
 /** El archivo que se está bajando en este momento, si hay uno. */
 type Downloading = () => { comisionId: string; id: string } | null
 
+/** Lee el texto de un PDF de la carpeta de los textos; `null` si no está. Lo cumple `DiskMaterialFiles`. */
+type ReadText = (comisionId: string, name: string) => Promise<string | null>
+
 /** La pestaña y la sección Material. Avisa cuando cambian los datos, para que la interfaz los vuelva a pedir. */
 export class MaterialService {
   private readonly db: AppDatabase
   private readonly downloading: Downloading
+  private readonly readText: ReadText
   private readonly listeners = new Set<Listener>()
+  /** El texto de los PDF bajados, ya listo para buscar, por versión. Se lee del disco la primera vez. */
+  private readonly texts = new Map<string, string>()
 
-  constructor(db: AppDatabase, downloading: Downloading = () => null) {
+  constructor(db: AppDatabase, downloading: Downloading = () => null, readText: ReadText = async () => null) {
     this.db = db
     this.downloading = downloading
+    this.readText = readText
   }
 
   /** `null` si la comisión ya no está en MIeL. */
@@ -74,13 +82,18 @@ export class MaterialService {
     return { comisionId, leidoEl: comision.material_leido_el, carpetas }
   }
 
-  /** Busca en el material de las materias que se siguen, en el orden de las materias y de MIeL. */
-  search(busqueda: BusquedaDeMaterial): ResultadoDeMaterial[] {
+  /**
+   * Busca en el material de las materias que se siguen, en el orden de las materias y de MIeL.
+   * En los PDF bajados busca también en su texto.
+   */
+  async search(busqueda: BusquedaDeMaterial): Promise<ResultadoDeMaterial[]> {
     const words = plain(busqueda.texto).split(/\s+/).filter(Boolean)
-    return this.rows('c.seguida = 1', [])
+    const rows = this.rows('c.seguida = 1', [])
+    const texts = words.length > 0 ? await this.pdfTexts(rows) : new Map<MaterialRow, string>()
+    return rows
       .map((row) => ({ row, e: this.element(row) }))
       .filter(({ row, e }) => {
-        const haystack = plain([row.nombre, row.descripcion ?? '', row.carpeta, row.seccion].join(' '))
+        const haystack = `${plain([row.nombre, row.descripcion ?? '', row.carpeta, row.seccion].join(' '))} ${texts.get(row) ?? ''}`
         return (
           words.every((word) => haystack.includes(word)) &&
           (busqueda.formatos === undefined || busqueda.formatos.includes(e.formato)) &&
@@ -124,6 +137,24 @@ export class MaterialService {
   /** Se llama cuando cambian los datos por afuera, por ejemplo al terminar una vuelta. */
   changed(): void {
     for (const listener of this.listeners) listener()
+  }
+
+  private async pdfTexts(rows: MaterialRow[]): Promise<Map<MaterialRow, string>> {
+    const key = (row: MaterialRow) => `${row.comision_id}/${row.id}/${row.version}`
+    const pdfs = rows.filter((row) => row.bajado_de === row.version && formatOf(row.tipo, row.archivo) === 'pdf')
+    // Lo que ya no se busca (otra versión, se borró o se dejó de seguir) se suelta.
+    const current = new Set(pdfs.map(key))
+    for (const k of this.texts.keys()) if (!current.has(k)) this.texts.delete(k)
+    await Promise.all(
+      pdfs
+        .filter((row) => !this.texts.has(key(row)))
+        .map(async (row) => {
+          const text = await this.readText(row.comision_id, textName(fileName(row.id, row.archivo)))
+          // Sin texto todavía (se está sacando): no se guarda, para encontrarlo cuando esté.
+          if (text !== null) this.texts.set(key(row), plain(text))
+        })
+    )
+    return new Map(pdfs.map((row) => [row, this.texts.get(key(row)) ?? '']))
   }
 
   private rows(where: string, params: string[]): MaterialRow[] {

@@ -1,6 +1,8 @@
 import type { AppDatabase } from '../db/database'
 import { NotLoggedInError, readAgainIfExpired } from '../miel/pages'
 import { MielError } from '../miel/session'
+import { formatOf } from './material-service'
+import { fileName, textName } from './names'
 
 /** Los archivos del material en la PC: una carpeta por comisión. Lo cumple `DiskMaterialFiles`. */
 export interface MaterialFiles {
@@ -41,6 +43,11 @@ export interface MaterialDownloaderOptions {
   files: MaterialFiles
   /** Intenta recuperar la sesión de MIeL. Devuelve si quedó iniciada. */
   ensureSession: () => Promise<boolean>
+  /**
+   * Dónde se guarda el texto de los PDF, para la búsqueda, y cómo se saca de un archivo bajado. Va
+   * en su propia carpeta, no al lado del material. Sin esto, no se guarda el texto.
+   */
+  texts?: { files: MaterialFiles; extract: (path: string) => Promise<string> }
   now?: () => Date
 }
 
@@ -54,6 +61,7 @@ export class MaterialDownloader {
   private readonly client: MaterialClient
   private readonly files: MaterialFiles
   private readonly ensureSession: () => Promise<boolean>
+  private readonly texts: MaterialDownloaderOptions['texts']
   private readonly now: () => Date
 
   constructor(options: MaterialDownloaderOptions) {
@@ -61,6 +69,7 @@ export class MaterialDownloader {
     this.client = options.client
     this.files = options.files
     this.ensureSession = options.ensureSession
+    this.texts = options.texts
     this.now = options.now ?? (() => new Date())
   }
 
@@ -106,7 +115,10 @@ export class MaterialDownloader {
       const mode = file.first ? { firstDownload: true } : manual ? { manual: true } : {}
       const bytes = await readAgainIfExpired(() => this.client.download(file.url, signal, mode), this.ensureSession, signal)
       signal.throwIfAborted()
-      await this.files.write(file.comisionId, fileName(file.id, file.archivo), bytes)
+      const name = fileName(file.id, file.archivo)
+      await this.files.write(file.comisionId, name, bytes)
+      // El texto va antes de marcarlo bajado: así un PDF bajado siempre tiene el texto de su versión.
+      if (formatOf('archivo', file.archivo) === 'pdf') await this.saveText(file.comisionId, name)
       await this.db.write((db) =>
         db.run('UPDATE material SET bajado_de = ?, intentos = 0, fallo = NULL WHERE comision_id = ? AND id = ?', [
           file.version,
@@ -123,6 +135,50 @@ export class MaterialDownloader {
       )
       return false
     }
+  }
+
+  /**
+   * Guarda el texto de un PDF bajado. Uno roto o protegido queda con el texto vacío: no aparece al
+   * buscar por su contenido, y no se vuelve a intentar. Si el texto no se puede guardar, la bajada vale igual.
+   */
+  private async saveText(comisionId: string, name: string): Promise<void> {
+    if (!this.texts) return
+    let text = ''
+    try {
+      text = await this.texts.extract(this.files.path(comisionId, name))
+    } catch (err) {
+      console.warn('No se pudo leer el texto del PDF', name, err)
+    }
+    try {
+      await this.texts.files.write(comisionId, textName(name), new TextEncoder().encode(text))
+    } catch (err) {
+      console.warn('No se pudo guardar el texto del PDF', name, err)
+      // Que no quede el texto de una versión anterior; se vuelve a sacar después de otra vuelta.
+      await this.texts.files.remove(comisionId, textName(name)).catch(() => {})
+    }
+  }
+
+  /**
+   * Saca el texto de los PDF bajados que no lo tienen: los que se bajaron antes de que la búsqueda
+   * mirara adentro de los PDF, o los que no se pudieron guardar. No tiene que correr mientras se baja algo.
+   */
+  async fillTexts(signal: AbortSignal): Promise<void> {
+    if (!this.texts) return
+    const saved = await this.texts.files.list()
+    for (const row of this.db.all<{ comision_id: string; id: string; archivo: string | null }>(
+      `SELECT m.comision_id, m.id, m.archivo FROM material m WHERE m.tipo = 'archivo' AND m.bajado_de = ${VERSION}`
+    )) {
+      const name = fileName(row.id, row.archivo)
+      if (formatOf('archivo', row.archivo) !== 'pdf' || saved.get(row.comision_id)?.includes(textName(name))) continue
+      signal.throwIfAborted()
+      await this.saveText(row.comision_id, name)
+    }
+  }
+
+  /** Al cerrar sesión: borra los textos de los PDF. */
+  async wipeTexts(): Promise<void> {
+    if (!this.texts) return
+    for (const comisionId of (await this.texts.files.list()).keys()) await this.texts.files.remove(comisionId)
   }
 
   /**
@@ -161,26 +217,20 @@ export class MaterialDownloader {
     }
     const comisiones = new Set(this.db.all<{ id: string }>('SELECT id FROM comisiones').map((row) => row.id))
 
-    for (const [comisionId, names] of await this.files.list()) {
-      if (!comisiones.has(comisionId)) {
-        await this.files.remove(comisionId)
-        continue
-      }
-      for (const name of names) {
-        if (!expected.get(comisionId)?.has(name)) await this.files.remove(comisionId, name)
+    const prune = async (store: MaterialFiles, keep: (name: string) => string) => {
+      for (const [comisionId, names] of await store.list()) {
+        if (!comisiones.has(comisionId)) {
+          await store.remove(comisionId)
+          continue
+        }
+        const wanted = new Set([...(expected.get(comisionId) ?? [])].map(keep))
+        for (const name of names) {
+          if (!wanted.has(name)) await store.remove(comisionId, name)
+        }
       }
     }
+    await prune(this.files, (name) => name)
+    // Los textos siguen a sus archivos.
+    if (this.texts) await prune(this.texts.files, textName)
   }
-}
-
-/**
- * Nombre en la PC: el número de MIeL, único en la comisión, y el nombre del archivo sin lo que
- * Windows no acepta. Se recorta por el principio para no perder la extensión.
- */
-export function fileName(id: string, archivo: string | null): string {
-  const clean = (archivo ?? '')
-    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
-    .replace(/[. ]+$/, '')
-    .slice(-120)
-  return `${id}-${clean || 'archivo'}`
 }

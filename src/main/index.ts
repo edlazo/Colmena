@@ -40,6 +40,7 @@ import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
 import { registerRemindersIpc } from './reminders-ipc'
 import { DiskMaterialFiles } from './material-files'
+import { pdfTextInWorker } from './pdf-text-in-worker'
 import { declareMaterialScheme, registerMaterialIpc, registerMaterialProtocol } from './material-ipc'
 import { registerMateriasIpc } from './materias-ipc'
 import { registerEntregasIpc } from './entregas-ipc'
@@ -315,7 +316,11 @@ if (!app.requestSingleInstanceLock()) {
       // Al salir con la ventana escondida queda el momento en que se escondió: lo de después no se vio.
       closeHooks.push(() => (mainWindow?.isVisible() ? panel.recordClose() : Promise.resolve()))
       const materias = new MateriasService(database)
-      const material = new MaterialService(database, () => materialSync.current())
+      const material = new MaterialService(
+        database,
+        () => materialSync.current(),
+        (comisionId, name) => materialTexts.readText(comisionId, name)
+      )
       const notifications = new NotificationStore(database)
       const notifier = new Notifier({
         db: database,
@@ -338,12 +343,15 @@ if (!app.requestSingleInstanceLock()) {
         practicasDue: () => pendientes.comisiones()
       })
       const materialFiles = new DiskMaterialFiles(join(userData, 'material'))
+      // El texto de los PDF, para la búsqueda: aparte, para no mezclarlo con el material.
+      const materialTexts = new DiskMaterialFiles(join(userData, 'material-texto'))
       const materialSync = new MaterialSync({
         downloader: new MaterialDownloader({
           db: database,
           client,
           files: materialFiles,
-          ensureSession: async () => (await auth.resume()).status === 'signedIn'
+          ensureSession: async () => (await auth.resume()).status === 'signedIn',
+          texts: { files: materialTexts, extract: pdfTextInWorker }
         }),
         files: materialFiles,
         roundRunning: () => loop.getState().status === 'running',

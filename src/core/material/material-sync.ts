@@ -115,6 +115,7 @@ export class MaterialSync {
   async wipe(): Promise<void> {
     await this.stop()
     for (const comisionId of (await this.files.list()).keys()) await this.files.remove(comisionId)
+    await this.downloader.wipeTexts()
   }
 
   private async runFirst(signal: AbortSignal): Promise<void> {
@@ -129,6 +130,7 @@ export class MaterialSync {
       }
       await this.finishFirst()
       await this.downloader.cleanup()
+      await this.downloader.fillTexts(signal)
     } catch (err) {
       // Un corte o el freno dejan la bajada a medias: sigue después de la próxima vuelta.
       if (!signal.aborted && !(err instanceof MielError && err.kind === 'braked')) console.error('No se pudo bajar el material', err)
