@@ -1,7 +1,7 @@
 import type { AppNotification } from '../../shared/notifications'
 import type { AppDatabase } from '../db/database'
 import type { NotificationPlanner } from './planner'
-import type { AddedNotification, NotificationStore } from './store'
+import type { AddedNotification, NotificationDraft, NotificationStore } from './store'
 
 /** Lo que se le muestra a la persona: un aviso de Windows (y, con la ventana al frente, uno en la app). */
 export interface Shown {
@@ -111,6 +111,37 @@ export class Notifier {
     })
   }
 
+  /**
+   * "Material cargado": terminó la primera bajada del material de una materia. No es "nuevo": casi
+   * todo estaba desde el primer día. Una materia sin archivos no avisa.
+   */
+  materialLoaded(comisionIds: string[]): Promise<void> {
+    return this.exclusive(async () => {
+      const drafts: NotificationDraft[] = []
+      for (const id of comisionIds) {
+        const row = this.db.get<{ materia: string; bajado_el: string | null; total: number; bajados: number }>(
+          `SELECT c.nombre AS materia, c.material_bajado_el AS bajado_el, COUNT(m.id) AS total,
+             COALESCE(SUM(CASE WHEN m.bajado_de = m.subida || '|' || COALESCE(m.bytes, '') THEN 1 ELSE 0 END), 0) AS bajados
+           FROM comisiones c LEFT JOIN material m ON m.comision_id = c.id AND m.tipo = 'archivo'
+           WHERE c.id = ?
+           GROUP BY c.id`,
+          [id]
+        )
+        if (!row || row.total === 0) continue
+        drafts.push({
+          clave: `material:${id}:${row.bajado_el}`,
+          tipo: 'material',
+          titulo: 'Material cargado',
+          cuerpo: materialBody(row.materia, row.bajados, row.total),
+          enlace: null
+        })
+      }
+      const added = await this.store.add(drafts)
+      for (const n of added) this.show(shown(n))
+      this.changed(added.length)
+    })
+  }
+
   private async since(): Promise<string> {
     const saved = this.db.setting(SINCE_KEY)
     if (saved) return saved
@@ -133,6 +164,14 @@ export class Notifier {
 
 function shown(n: { tipo: AppNotification['tipo']; titulo: string; cuerpo: string; enlace: string | null }): Shown {
   return { tipo: n.tipo, titulo: n.titulo, cuerpo: n.cuerpo, enlace: n.enlace, resumen: false }
+}
+
+/** "Álgebra: 12 archivos.", o cuántos faltan si alguno no se pudo bajar. */
+export function materialBody(materia: string, bajados: number, total: number): string {
+  const archivos = (n: number) => (n === 1 ? '1 archivo' : `${n} archivos`)
+  if (bajados === total) return `${materia}: ${archivos(total)}.`
+  const faltan = total - bajados
+  return `${materia}: ${bajados} de ${archivos(total)}. ${faltan === 1 ? 'Uno no se pudo bajar' : `${faltan} no se pudieron bajar`}: se reintenta solo.`
 }
 
 /** "5 novedades en 3 materias", o en una sola materia, nombrándola. */

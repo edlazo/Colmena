@@ -25,6 +25,8 @@ export interface MaterialSyncOptions {
   roundRoom: () => number
   /** Se llama cada vez que cambia el estado de un archivo. */
   onChange?: () => void
+  /** Se llama con las materias que terminan su primera bajada, para avisar "Material cargado". */
+  onLoaded?: (comisionIds: string[]) => void
   wait?: (ms: number, signal: AbortSignal) => Promise<void>
   random?: () => number
 }
@@ -41,6 +43,7 @@ export class MaterialSync {
   private readonly requestsToday: () => number
   private readonly roundRoom: () => number
   private readonly onChange: () => void
+  private readonly onLoaded: (comisionIds: string[]) => void
   private readonly wait: (ms: number, signal: AbortSignal) => Promise<void>
   private readonly random: () => number
   private abort = new AbortController()
@@ -56,6 +59,7 @@ export class MaterialSync {
     this.requestsToday = options.requestsToday
     this.roundRoom = options.roundRoom
     this.onChange = options.onChange ?? (() => {})
+    this.onLoaded = options.onLoaded ?? (() => {})
     this.wait = options.wait ?? abortableWait
     this.random = options.random ?? Math.random
   }
@@ -120,8 +124,10 @@ export class MaterialSync {
         while (this.roundRunning()) await this.wait(ROUND_POLL_MS, signal)
         await this.wait(this.pause(), signal)
         await this.fetch(file, signal)
+        // Cada materia se da por cargada apenas termina su último archivo, no al final de todas.
+        await this.finishFirst()
       }
-      await this.downloader.finishFirst()
+      await this.finishFirst()
       await this.downloader.cleanup()
     } catch (err) {
       // Un corte o el freno dejan la bajada a medias: sigue después de la próxima vuelta.
@@ -129,6 +135,11 @@ export class MaterialSync {
     } finally {
       this.onChange()
     }
+  }
+
+  private async finishFirst(): Promise<void> {
+    const done = await this.downloader.finishFirst()
+    if (done.length > 0) this.onLoaded(done)
   }
 
   private next(): PendingFile | null {

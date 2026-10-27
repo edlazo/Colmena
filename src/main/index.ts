@@ -322,7 +322,8 @@ if (!app.requestSingleInstanceLock()) {
           // Con la ventana al frente, un aviso en la app; las novedades no se repiten en Windows.
           const focused = windowFocused()
           if (focused) mainWindow?.webContents.send(IpcChannel.notificationsToast, notice)
-          if (alsoInWindows(notice.tipo, focused)) notify(notice.titulo, notice.cuerpo, notice.resumen ? 'notificaciones' : 'panel')
+          const section = notice.resumen ? 'notificaciones' : notice.tipo === 'material' ? 'material' : 'panel'
+          if (alsoInWindows(notice.tipo, focused)) notify(notice.titulo, notice.cuerpo, section)
         }
       })
       const mielStore = new MielStore(database)
@@ -345,7 +346,8 @@ if (!app.requestSingleInstanceLock()) {
         roundRunning: () => loop.getState().status === 'running',
         requestsToday: () => brake.requestsToday(),
         roundRoom: () => brake.roundRoom(),
-        onChange: () => material.changed()
+        onChange: () => material.changed(),
+        onLoaded: (comisionIds) => void notifier.materialLoaded(comisionIds)
       })
       const loop = new SyncLoop({
         schedule: new SyncSchedule(),

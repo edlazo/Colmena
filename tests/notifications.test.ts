@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { KEY_BYTES } from '../src/core/db/cipher'
 import { AppDatabase, type BlobStorage, type Params } from '../src/core/db/database'
-import { MAX_SEPARATE, Notifier, type Shown } from '../src/core/notifications/notifier'
+import { MAX_SEPARATE, materialBody, Notifier, type Shown } from '../src/core/notifications/notifier'
 import { NotificationPlanner } from '../src/core/notifications/planner'
 import { NotificationStore } from '../src/core/notifications/store'
 
@@ -193,4 +193,46 @@ it('marcar todo como leído deja el contador en cero', async () => {
 
   expect(store.unreadCount()).toBe(0)
   expect(store.list()[0]?.leida).toBe(true)
+})
+
+describe('material cargado', () => {
+  /** Un archivo del material; `bajado` deja en la PC la misma versión que muestra MIeL. */
+  const file = (comision: string, id: string, bajado: boolean, tipo = 'archivo') =>
+    sql(
+      `INSERT INTO material (comision_id, id, carpeta, seccion, orden, tipo, nombre, lectura, subida, bytes, url, visto_el, bajado_de)
+       VALUES (?, ?, 'Unidad 1', 'Clase 1', 0, ?, 'Apunte', 'Obligatoria', '2026-08-10', 1024, '/x', '2026-10-14T08:00:00Z', ?)`,
+      [comision, id, tipo, bajado ? '2026-08-10|1024' : null]
+    )
+
+  beforeEach(async () => {
+    await sql("UPDATE comisiones SET material_bajado_el = '2026-10-14T09:00:00.000Z'")
+  })
+
+  it('avisa una sola vez por materia, con cuántos archivos tiene, sin contar links ni videos', async () => {
+    await file('1001', '1', true)
+    await file('1001', '2', true)
+    await file('1001', '3', false, 'link')
+
+    await notifier.materialLoaded(['1001'])
+    await notifier.materialLoaded(['1001'])
+
+    expect(shownList).toEqual([
+      { tipo: 'material', titulo: 'Material cargado', cuerpo: 'Matemática Discreta: 2 archivos.', enlace: null, resumen: false }
+    ])
+    expect(store.list()[0]).toMatchObject({ tipo: 'material', titulo: 'Material cargado' })
+  })
+
+  it('dice cuántos no se pudieron bajar, y una materia sin archivos no avisa', async () => {
+    await file('1001', '1', true)
+    await file('1001', '2', false)
+
+    await notifier.materialLoaded(['1001', '1002'])
+
+    expect(shownList.map((n) => n.cuerpo)).toEqual(['Matemática Discreta: 1 de 2 archivos. Uno no se pudo bajar: se reintenta solo.'])
+  })
+
+  it('arma el texto en singular y en plural', () => {
+    expect(materialBody('Física', 1, 1)).toBe('Física: 1 archivo.')
+    expect(materialBody('Física', 3, 5)).toBe('Física: 3 de 5 archivos. 2 no se pudieron bajar: se reintenta solo.')
+  })
 })

@@ -113,6 +113,24 @@ describe('primera bajada', () => {
     expect(db.all('SELECT id FROM comisiones WHERE material_bajado_el IS NOT NULL ORDER BY id')).toEqual([{ id: '1001' }, { id: '1002' }])
   })
 
+  it('cada materia avisa que está cargada apenas termina su último archivo', async () => {
+    const loaded: string[] = []
+    sync = new MaterialSync({
+      downloader: new MaterialDownloader({ db, client: { download: async (path) => (asked.push({ path, mode: {} }), new Uint8Array([1])) }, files, ensureSession: async () => true }),
+      files,
+      roundRunning: () => false,
+      requestsToday: () => 0,
+      roundRoom: () => 40,
+      onLoaded: (ids) => loaded.push(`${ids.join(',')} después de ${asked.length} archivos`),
+      wait: async () => {},
+      random: () => 0.5
+    })
+
+    await sync.afterRound()
+
+    expect(loaded).toEqual(['1001 después de 2 archivos', '1002 después de 3 archivos'])
+  })
+
   it('si hay una vuelta corriendo, la espera antes de seguir', async () => {
     roundRunning = true
 
