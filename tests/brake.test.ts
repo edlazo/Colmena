@@ -178,6 +178,46 @@ describe('límites', () => {
   })
 })
 
+describe('primera bajada del material', () => {
+  const descarga = (id: number): MielRequest => ({
+    method: 'GET',
+    path: `/contenido/event/descargarElemento/comision/1001/a/a.pdf/id/${id}`,
+    download: true,
+    firstDownload: true
+  })
+
+  it('lleva su propia cuenta: no suma a la del día ni a la de la vuelta', async () => {
+    const brake = await open()
+    brake.beginRound()
+    for (let i = 0; i < 60; i++) await brake.admit(descarga(i))
+    await admitMany(brake, 40)
+    await brake.endRound()
+
+    expect(brake.getState()).toEqual({ status: 'running' })
+    expect(store.data).toMatchObject({ dayCount: 40, firstDownloads: 60 })
+  })
+
+  it(`más de ${BRAKE_LIMITS.firstDownloadsPerDay} descargas en un día frenan todo hasta el día siguiente, y ahí vuelve a cero`, async () => {
+    const brake = await open()
+    for (let i = 0; i < 500; i++) await brake.admit(descarga(i))
+
+    await expect(brake.admit(descarga(500))).rejects.toThrow('Se llegó a 500 descargas de material en el día.')
+    expect(brake.getState()).toMatchObject({ status: 'stopped', until: new Date(2026, 9, 15).toISOString() })
+    await expect(brake.admit(page('/principal/interno/'))).rejects.toThrow(BrakeError)
+
+    await vi.advanceTimersByTimeAsync(14 * 60 * MINUTE)
+    await brake.admit(descarga(501))
+    expect(store.data).toMatchObject({ day: '2026-10-15', firstDownloads: 1 })
+  })
+
+  it('con el freno activado no sale', async () => {
+    const brake = await open()
+    await brake.trip('Lo detuviste con "Detener todo".')
+
+    await expect(brake.admit(descarga(1))).rejects.toThrow(BrakeError)
+  })
+})
+
 describe('errores', () => {
   it('3 errores seguidos hacen esperar 5 minutos; el cuarto, 15; el quinto frena', async () => {
     const brake = await open()
