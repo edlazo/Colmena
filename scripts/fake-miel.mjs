@@ -29,7 +29,8 @@ const PAGES = [
   [/^\/forov2\/mensajes\/comision\/(\d+)\/tema\/(\d+)$/, 'tema'],
   [/^\/portafolio\/practicas\/comision\/(\d+)$/, 'practicas'],
   [/^\/portafolio\/entregas\/comision\/(\d+)\/id\/(\d+)$/, 'practica'],
-  [/^\/calendario\/calendario\/$/, 'calendario']
+  [/^\/calendario\/calendario\/$/, 'calendario'],
+  [/^\/contenido\/archivos\/comision\/(\d+)$/, 'archivos']
 ]
 
 /** Lo que se ve sin sesión iniciada: la página con el formulario de ingreso. */

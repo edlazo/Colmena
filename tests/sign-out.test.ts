@@ -74,6 +74,7 @@ describe('cerrar sesión con una vuelta en curso', () => {
       practicas: async () => [],
       practica: async () => [],
       calendar: (signal) => hanging<Evento[]>(signal).then(() => [evento]),
+      material: async () => [],
       message: async () => {
         throw new Error('no se usa en este test')
       },

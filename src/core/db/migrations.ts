@@ -229,5 +229,32 @@ export const MIGRATIONS: readonly string[] = [
      recordatorio_id INTEGER PRIMARY KEY,
      evento_id TEXT NOT NULL,
      firma TEXT NOT NULL
+   ) STRICT;`,
+
+  // 12: el material de cada comisión, de su página de archivos: un renglón por archivo, link o video,
+  // con su carpeta y su sección. `orden` es su lugar en la página, para mostrarlo como MIeL.
+  // `material_leido_el` es la última vez que se leyó la lista; NULL = nunca.
+  `ALTER TABLE comisiones ADD COLUMN material_leido_el TEXT;
+
+   CREATE TABLE material (
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     id TEXT NOT NULL,
+     carpeta TEXT NOT NULL,
+     carpeta_descripcion TEXT,
+     seccion TEXT NOT NULL,
+     seccion_descripcion TEXT,
+     orden INTEGER NOT NULL,
+     -- archivo, link o video.
+     tipo TEXT NOT NULL,
+     nombre TEXT NOT NULL,
+     descripcion TEXT,
+     lectura TEXT NOT NULL,
+     subida TEXT NOT NULL,
+     bytes INTEGER,
+     -- Ruta de descarga en MIeL si es un archivo; la dirección completa si es un link o un video.
+     url TEXT NOT NULL,
+     archivo TEXT,
+     visto_el TEXT NOT NULL,
+     PRIMARY KEY (comision_id, id)
    ) STRICT;`
 ]
