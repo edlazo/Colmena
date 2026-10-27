@@ -8,6 +8,7 @@ import {
   parseForumTopics,
   parseInbox,
   parseMainPage,
+  parseMaterial,
   isTeacher,
   parseMessage,
   parseMielDate,
@@ -324,7 +325,7 @@ describe('calendario', () => {
 })
 
 describe('páginas inesperadas', () => {
-  const parsers = { parseMainPage, parseInbox, parseForumTopics, parsePracticas, parseCalendar }
+  const parsers = { parseMainPage, parseInbox, parseForumTopics, parsePracticas, parseCalendar, parseMaterial }
 
   it.each(Object.entries(parsers))('%s avisa que la sesión venció si llega la página de ingreso', (_name, parser) => {
     expect(() => parser(LOGIN)).toThrow(NotLoggedInError)
@@ -344,6 +345,99 @@ describe('páginas inesperadas', () => {
     const html = fixture('interno').replace('data-id="1002"', 'data-id=""')
 
     expect(() => parseMainPage(html)).toThrow(UnexpectedPageError)
+  })
+})
+
+describe('material', () => {
+  it('lee carpetas, secciones, archivos, links y videos en el orden de MIeL', () => {
+    expect(parseMaterial(fixture('archivos'))).toEqual([
+      {
+        nombre: '2001-Álgebra y Geometría',
+        descripcion: null,
+        secciones: [
+          {
+            nombre: 'Programa',
+            descripcion: null,
+            elementos: [
+              {
+                id: '70001',
+                tipo: 'archivo',
+                nombre: 'Programa de la materia',
+                descripcion: 'Contenidos y forma de evaluación.',
+                lectura: 'Obligatoria',
+                subida: '2026-08-10',
+                bytes: 1289 * 1024,
+                url: '/contenido/event/descargarElemento/comision/1001/a/2001%5C_programa-2026.pdf/id/70001',
+                archivo: 'programa-2026.pdf'
+              }
+            ]
+          },
+          {
+            nombre: 'Clase 1',
+            descripcion: 'Vectores',
+            elementos: [
+              {
+                id: '70002',
+                tipo: 'archivo',
+                nombre: 'Esquema de vectores',
+                descripcion: null,
+                lectura: 'Complementaria',
+                subida: '2026-08-12',
+                bytes: 96 * 1024,
+                url: '/contenido/event/descargarElemento/comision/1001/a/2001%5C_esquema-vectores.png/id/70002',
+                archivo: 'esquema-vectores.png'
+              },
+              {
+                id: '70003',
+                tipo: 'link',
+                nombre: 'Simulador de vectores',
+                descripcion: null,
+                lectura: 'Obligatoria',
+                subida: '2026-08-12',
+                bytes: null,
+                url: 'https://example.com/simulador-vectores',
+                archivo: null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        nombre: 'Unidad 2: Matrices',
+        descripcion: 'Matrices y determinantes.',
+        secciones: [
+          {
+            nombre: 'Clase grabada',
+            descripcion: null,
+            elementos: [
+              {
+                id: '70004',
+                tipo: 'video',
+                nombre: 'Clase de matrices',
+                descripcion: 'Clase en vivo.',
+                lectura: 'Complementaria',
+                subida: '2026-09-01',
+                bytes: null,
+                url: 'https://www.youtube.com/watch?v=prueba00001',
+                archivo: null
+              }
+            ]
+          }
+        ]
+      }
+    ])
+  })
+
+  it('una comisión sin material no tiene carpetas', () => {
+    expect(parseMaterial('<main><h1>Archivos</h1><div class="w3-accordion"></div></main>')).toEqual([])
+  })
+
+  it('avisa si un archivo no tiene enlace de descarga o número', () => {
+    const sinEnlace = fixture('archivos').replace('/contenido/event/descargarElemento/comision/1001/a/2001%5C_programa-2026.pdf/id/70001', '/otra/cosa')
+    const sinNumero = fixture('archivos').replace('data-id-archivo = "70003"', 'data-id-archivo = ""')
+
+    expect(() => parseMaterial(sinEnlace)).toThrow(UnexpectedPageError)
+    expect(() => parseMaterial(sinNumero)).toThrow(UnexpectedPageError)
   })
 })
 

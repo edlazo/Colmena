@@ -131,6 +131,37 @@ export interface PublicacionForo {
   texto: string
 }
 
+/** Una carpeta del material de una comisión (MIeL las arma por tema), con sus secciones en orden. */
+export interface CarpetaMaterial {
+  nombre: string
+  descripcion: string | null
+  secciones: SeccionMaterial[]
+}
+
+/** Un grupo dentro de una carpeta: una clase, las guías, la bibliografía. */
+export interface SeccionMaterial {
+  nombre: string
+  descripcion: string | null
+  elementos: ElementoMaterial[]
+}
+
+export interface ElementoMaterial {
+  id: string
+  /** Los archivos se bajan; de los links y los videos se guarda solo la dirección. */
+  tipo: 'archivo' | 'link' | 'video'
+  nombre: string
+  descripcion: string | null
+  /** `Obligatoria`, `Complementaria` o el texto que muestre MIeL. */
+  lectura: string
+  subida: string
+  /** Aproximado: MIeL lo redondea a KB. `null` en links y videos. */
+  bytes: number | null
+  /** Ruta de descarga en MIeL si es un archivo; la dirección completa si es un link o un video. */
+  url: string
+  /** Nombre del archivo con su extensión, por ejemplo `guia-1.pdf`. `null` en links y videos. */
+  archivo: string | null
+}
+
 /** La página pide iniciar sesión: la sesión venció. */
 export class NotLoggedInError extends Error {
   constructor() {
@@ -485,4 +516,90 @@ export function parseTopic(html: string): PublicacionForo[] {
  */
 export function isTeacher(rol: string): boolean {
   return rol.trim() !== '' && !/alumn/i.test(rol)
+}
+
+/** El material de una comisión: todas sus carpetas, secciones y archivos vienen en una sola página. */
+export function parseMaterial(html: string): CarpetaMaterial[] {
+  const doc = openPage(html, 'Archivos')
+  const carpetas: CarpetaMaterial[] = []
+  // Cada carpeta es un botón para desplegarla seguido de su contenido.
+  for (const block of all('.w3-accordion > div', doc)) {
+    const clases = (attr(block, 'class') ?? '').split(/\s+/)
+    if (clases.includes('desplegarModulo')) {
+      carpetas.push({ ...nameAndDescription(block), secciones: [] })
+    } else if (clases.includes('w3-accordion-content')) {
+      const carpeta = carpetas.at(-1)
+      if (!carpeta) throw new UnexpectedPageError('hay material fuera de una carpeta')
+      carpeta.secciones.push(...materialSections(block))
+    }
+  }
+  return carpetas
+}
+
+/** Cada sección es un renglón de encabezado seguido de los renglones de sus archivos. */
+function materialSections(content: Element): SeccionMaterial[] {
+  const secciones: SeccionMaterial[] = []
+  for (const row of all('tr', content)) {
+    const encabezado = first('th', row)
+    if (encabezado) {
+      secciones.push({ ...nameAndDescription(encabezado), elementos: [] })
+      continue
+    }
+    const seccion = secciones.at(-1)
+    if (!seccion) throw new UnexpectedPageError('hay un archivo del material fuera de una sección')
+    seccion.elementos.push(materialItem(row))
+  }
+  return secciones
+}
+
+const DOWNLOAD_PATH = /\/contenido\/event\/descargarElemento\/comision\/\d+\/a\/[^/]+\/id\/\d+$/
+
+function materialItem(row: Element): ElementoMaterial {
+  const cells = all('td', row)
+  if (cells.length < 6) throw new UnexpectedPageError('la tabla del material cambió de columnas')
+  const [, nombre, lectura, subida, tamano, descarga] = cells as [Element, Element, Element, Element, Element, Element]
+  const link = first('a', descarga)
+  const href = attr(link, 'href') ?? ''
+  const base = {
+    ...nameAndDescription(nombre),
+    lectura: text(lectura),
+    subida: requireDate(text(subida), 'un archivo del material')
+  }
+
+  // Los links y los videos llevan este botón: al abrirlos, la página avisa a MIeL con su número.
+  const clases = (attr(link, 'class') ?? '').split(/\s+/)
+  if (clases.includes('btnMarcarDescargado')) {
+    return {
+      ...base,
+      id: requireId(attr(link, 'data-id-archivo'), 'un link del material sin número'),
+      tipo: clases.includes('popup-video') ? 'video' : 'link',
+      bytes: null,
+      url: href,
+      archivo: null
+    }
+  }
+  const path = DOWNLOAD_PATH.exec(href)?.[0]
+  if (!path) throw new UnexpectedPageError('un archivo del material no tiene enlace de descarga')
+  return {
+    ...base,
+    id: requireId(idFromHref(link, 'id'), 'un archivo del material sin número'),
+    tipo: 'archivo',
+    bytes: parseSize(text(tamano)),
+    url: path,
+    archivo: (attr(link, 'title') ?? '').replace(/^Descargar\s+/, '') || null
+  }
+}
+
+/** El nombre es el texto del bloque; la descripción, si hay, va en un `div` oculto adentro. */
+function nameAndDescription(block: Element): { nombre: string; descripcion: string | null } {
+  const descripcion = first('div', block)
+  return { nombre: text(block.children.filter((child) => child !== descripcion)), descripcion: text(descripcion) || null }
+}
+
+/** `1.289 KB` en bytes, o `null` si no hay tamaño. */
+function parseSize(value: string): number | null {
+  const match = /^([\d.,]+)\s*(B|KB|MB|GB)$/i.exec(value)
+  if (!match) return null
+  const unit = ['B', 'KB', 'MB', 'GB'].indexOf((match[2] ?? '').toUpperCase())
+  return Math.round(Number((match[1] ?? '').replace(/\./g, '').replace(',', '.')) * 1024 ** unit)
 }
