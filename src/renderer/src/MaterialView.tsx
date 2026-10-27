@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { ElementoDeMaterial } from '../../shared/material'
+import { FORMATOS_DE_MATERIAL, type ElementoDeMaterial } from '../../shared/material'
 import { useToast } from './Toasts'
 import { Hex, Icon } from './ui'
+import { useNow } from './usePanel'
+import { fileSize } from './view/delivery'
 import { ipcMessage } from './view/ipc'
-import { downloadTag, folderCounts, itemKind, itemMeta, materiaHead } from './view/material'
+import { busqueda, downloadTag, folderCounts, itemKind, itemMeta, materiaHead, progressView, resultsTitle, type Filtros } from './view/material'
 
 /** Un elemento se nombra por su comisión y su número. */
 interface Abierto {
@@ -212,6 +214,167 @@ export function MaterialTab({ materiaId }: { materiaId: string }) {
         </p>
       </div>
     </>
+  )
+}
+
+const SIN_FILTROS: Filtros = { texto: '', formato: 'todos', obligatoria: false, sinVer: false, subido: 'siempre' }
+
+/** La tarjeta del progreso de la bajada, con lo que falló y el espacio que ocupa cada materia. */
+function ProgressCard() {
+  const toast = useToast()
+  const progreso = useMaterial(() => window.app.material.progress(), 'progress')
+  if (!progreso) return null
+  const p = progressView(progreso)
+  if (p.estado === 'vacio') return null
+
+  return (
+    <section className="panel mat-progress" aria-labelledby="progreso">
+      <div className="mat-progress-head">
+        <Icon
+          name={{ bajando: 'downloading', fallas: 'error', completo: 'download_done' }[p.estado]}
+          style={{ color: { bajando: 'var(--info)', fallas: 'var(--danger)', completo: 'var(--success)' }[p.estado] }}
+        />
+        <h2 id="progreso" className="section-title">
+          {p.titulo}
+        </h2>
+        <span className="tag tag-neutral">
+          <Icon name="hard_drive" />
+          {p.ocupa}
+        </span>
+      </div>
+      {p.estado !== 'completo' && <Bar value={p.porcentaje} label="Material bajado" />}
+      {p.texto && <p className="hint">{p.texto}</p>}
+      {p.fallidos.length > 0 && (
+        <details className="mat-more">
+          <summary className="text-link">Ver cuáles</summary>
+          <ul>
+            {p.fallidos.map((f) => (
+              <li key={`${f.comisionId}-${f.id}`} className="hint">
+                {f.nombre}. {f.materia}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <details className="mat-more">
+        <summary className="text-link">Espacio por materia</summary>
+        <ul className="mat-space">
+          {progreso.porMateria.map((m) => (
+            <li key={m.comisionId}>
+              <span>{m.materia}</span>
+              <span className="hint">{m.bajados === m.total ? 'Completo' : `${m.bajados} de ${m.total}`}</span>
+              <strong>{fileSize(m.bytesEnLaPc)}</strong>
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => void window.app.material.showFolder(m.comisionId).catch((err) => toast({ tone: 'error', text: ipcMessage(err) }))}
+              >
+                Mostrar la carpeta
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  )
+}
+
+/** La sección Material: búsqueda en todas las materias seguidas, con el progreso de la bajada arriba. */
+export function MaterialView() {
+  const [f, setF] = useState<Filtros>(SIN_FILTROS)
+  // Se busca cuando se deja de escribir, no en cada tecla.
+  const [texto, setTexto] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setTexto(f.texto), 250)
+    return () => clearTimeout(timer)
+  }, [f.texto])
+  const now = useNow()
+  const pedido = busqueda({ ...f, texto }, now)
+  // Cada respuesta trae la búsqueda que la pidió: el título no mezcla filtros nuevos con resultados viejos.
+  const found = useMaterial(() => window.app.material.search(pedido).then((results) => ({ pedido, results })), JSON.stringify(pedido))
+  const sinVer = useMaterial(() => window.app.material.search({ texto: '', sinVer: true }), 'sin-ver')
+  const opener = useOpener()
+  if (opener.viewing) return <Viewer abierto={opener.viewing} onBack={opener.close} />
+
+  const filtered = f.formato !== 'todos' || f.obligatoria || f.sinVer || f.subido !== 'siempre'
+  const set = (over: Partial<Filtros>) => setF((x) => ({ ...x, ...over }))
+
+  return (
+    <div className="material">
+      <h1 className="page-title">Material</h1>
+      <ProgressCard />
+
+      <div role="search" className="mat-search">
+        <label className="mat-search-box">
+          <Icon name="search" />
+          <span className="sr-only">Buscar en el material de todas las materias</span>
+          <input type="search" value={f.texto} maxLength={200} placeholder="Buscar en todas las materias" onChange={(ev) => set({ texto: ev.target.value })} />
+        </label>
+        <div role="group" aria-label="Filtros" className="mat-filters">
+          <label className="mat-select">
+            Tipo
+            <select value={f.formato} onChange={(ev) => set({ formato: ev.target.value as Filtros['formato'] })}>
+              <option value="todos">Todos</option>
+              {FORMATOS_DE_MATERIAL.map((formato) => (
+                <option key={formato} value={formato}>
+                  {itemKind(formato).label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="mat-select">
+            Subido
+            <select value={f.subido} onChange={(ev) => set({ subido: ev.target.value as Filtros['subido'] })}>
+              <option value="siempre">Cuando sea</option>
+              <option value="semana">Última semana</option>
+              <option value="mes">Último mes</option>
+            </select>
+          </label>
+          <button type="button" className={f.obligatoria ? 'chip chip-on' : 'chip'} aria-pressed={f.obligatoria} onClick={() => set({ obligatoria: !f.obligatoria })}>
+            Obligatoria
+          </button>
+          <button type="button" className={f.sinVer ? 'chip chip-on' : 'chip'} aria-pressed={f.sinVer} onClick={() => set({ sinVer: !f.sinVer })}>
+            Sin ver {sinVer && <span className="chip-count">{sinVer.length}</span>}
+          </button>
+        </div>
+      </div>
+
+      {found && (
+        <section className="panel" aria-labelledby="resultados">
+          <h2 id="resultados" className="hint mat-results-title">
+            {resultsTitle(found.results, found.pedido)}
+          </h2>
+          {found.results.length === 0 ? (
+            <EmptyState
+              icon="search_off"
+              title={found.pedido.texto ? `Nada coincide con “${found.pedido.texto}”` : 'No hay material con estos filtros'}
+              action={
+                filtered && (
+                  <button type="button" className="btn btn-secondary" onClick={() => setF({ ...SIN_FILTROS, texto: f.texto })}>
+                    <Icon name="filter_alt_off" />
+                    Sacar los filtros
+                  </button>
+                )
+              }
+            >
+              Se busca en el nombre, la descripción, la carpeta y la sección de cada elemento.
+            </EmptyState>
+          ) : (
+            <ul className="rows">
+              {found.results.map((r) => (
+                <ItemRow
+                  key={`${r.comisionId}-${r.id}`}
+                  e={r}
+                  path={[r.materia, r.carpeta, r.seccion]}
+                  onOpen={() => opener.open(r.comisionId, r)}
+                  onRetry={() => void opener.retry(r.comisionId, r)}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
   )
 }
 

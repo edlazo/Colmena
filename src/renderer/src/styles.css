@@ -1978,7 +1978,13 @@ mark {
   }
 }
 
-/* Material: pestaña de cada materia y visor */
+/* Material: pestaña de cada materia, sección de la barra lateral y visor */
+.material {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
 .mat-empty {
   display: flex;
   flex-direction: column;
@@ -2085,6 +2091,15 @@ mark {
   background: var(--bg);
 }
 
+.material .mat-item {
+  padding-left: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.material .rows > .mat-item:first-child {
+  border-top: 0;
+}
+
 .mat-type {
   width: 36px;
   height: 36px;
@@ -2152,6 +2167,99 @@ mark {
   border-top: 1px solid var(--line);
 }
 
+.mat-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+}
+
+.mat-progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.mat-progress-head .section-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.mat-search {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mat-search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--text-2);
+}
+
+.mat-search-box:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+
+.mat-search-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 400 16px var(--font);
+}
+
+.mat-search-box input:focus {
+  outline: none;
+}
+
+.mat-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mat-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: 500 14px var(--font);
+}
+
+.mat-select select {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 500 14px var(--font);
+  cursor: pointer;
+}
+
+.mat-select select option {
+  background: var(--surface);
+}
+
+.mat-results-title {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+}
+
 .mat-viewer {
   overflow: hidden;
 }
@@ -2192,4 +2300,37 @@ mark {
   margin: 24px;
   object-fit: contain;
   background: #ffffff;
+}
+
+.mat-more > summary {
+  display: inline-block;
+  list-style: none;
+}
+
+.mat-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mat-more ul {
+  margin: 8px 0 0;
+  padding: 0 0 0 18px;
+}
+
+.mat-space {
+  list-style: none;
+  padding: 0 !important;
+}
+
+.mat-space li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 60px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.mat-space strong {
+  text-align: right;
+  font-weight: 500;
 }

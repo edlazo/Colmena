@@ -34,4 +34,4 @@ export interface Toast {
 }
 
 /** Pantallas a las que la lógica puede pedir ir, por ejemplo al tocar un aviso de Windows. */
-export type AppSection = 'panel' | 'notificaciones'
+export type AppSection = 'panel' | 'notificaciones' | 'material'
