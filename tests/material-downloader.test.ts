@@ -7,7 +7,8 @@ import { BrakeError } from '../src/core/brake/brake'
 import { KEY_BYTES } from '../src/core/db/cipher'
 import { AppDatabase, type BlobStorage } from '../src/core/db/database'
 import { MielStore } from '../src/core/db/miel-store'
-import { fileName, MAX_DOWNLOAD_ATTEMPTS, MaterialDownloader, type MaterialFiles } from '../src/core/material/downloader'
+import { MAX_DOWNLOAD_ATTEMPTS, MaterialDownloader, type MaterialFiles } from '../src/core/material/downloader'
+import { fileName } from '../src/core/material/names'
 import { NotLoggedInError, type CarpetaMaterial, type Comision, type ElementoMaterial } from '../src/core/miel/pages'
 import { MielError } from '../src/core/miel/session'
 import { DiskMaterialFiles } from '../src/main/material-files'
@@ -229,6 +230,80 @@ describe('limpieza', () => {
 
     expect(await readdir(join(root, '1001'))).toEqual(['2-a2.pdf'])
     await rm(root, { recursive: true, force: true })
+  })
+})
+
+describe('texto de los PDF', () => {
+  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
+  let texts: MemoryFiles
+  /** Saca el "texto" del archivo bajado, por su ruta. */
+  const fromDisk = async (path: string) => {
+    const [, , comisionId, name] = path.split('/')
+    return `texto de ${decode(files.saved.get(comisionId!)!.get(name!)!)}`
+  }
+  const withText = (extract: (path: string) => Promise<string>) =>
+    new MaterialDownloader({ db, client, files, ensureSession: async () => true, texts: { files: texts, extract } })
+
+  beforeEach(() => {
+    texts = new MemoryFiles()
+  })
+
+  it('al bajar un PDF guarda su texto en la carpeta de los textos, y la limpieza lo conserva', async () => {
+    const reader = withText(fromDisk)
+    for (const file of reader.pending(true, 100)) await reader.download(file, signal)
+    await reader.cleanup()
+
+    expect(files.names('1001')).toEqual(['1-a1.pdf', '2-a2.pdf'])
+    expect(texts.names('1001')).toEqual(['1-a1.pdf.txt', '2-a2.pdf.txt'])
+    expect(decode(texts.saved.get('1001')!.get('1-a1.pdf.txt')!)).toBe(`texto de contenido de ${url('1')}`)
+  })
+
+  it('un PDF que no se puede leer queda bajado igual, con el texto vacío y sin el de una versión anterior', async () => {
+    await texts.write('1001', '1-a1.pdf.txt', new TextEncoder().encode('versión anterior'))
+    const reader = withText(async () => {
+      throw new Error('Invalid PDF structure.')
+    })
+
+    expect(await reader.download(reader.pending(true, 1)[0]!, signal)).toBe(true)
+    expect(decode(texts.saved.get('1001')!.get('1-a1.pdf.txt')!)).toBe('')
+  })
+
+  it('si el texto no se puede guardar, el PDF cuenta como bajado igual', async () => {
+    texts.write = async () => {
+      throw new Error('ENOSPC: no queda espacio')
+    }
+    const reader = withText(fromDisk)
+
+    expect(await reader.download(reader.pending(true, 1)[0]!, signal)).toBe(true)
+    expect(db.get("SELECT intentos, fallo FROM material WHERE id = '1'")).toEqual({ intentos: 0, fallo: null })
+  })
+
+  it('saca el texto de los PDF que ya estaban bajados y no lo tienen, una sola vez', async () => {
+    const before = withText(fromDisk)
+    for (const file of before.pending(true, 100)) await before.download(file, signal)
+    texts.saved.clear()
+    const extracted: string[] = []
+    const reader = withText(async (path) => (extracted.push(path), fromDisk(path)))
+
+    await reader.fillTexts(signal)
+    await reader.fillTexts(signal)
+
+    expect(texts.names('1001')).toEqual(['1-a1.pdf.txt', '2-a2.pdf.txt'])
+    expect(extracted).toEqual(['/material/1001/1-a1.pdf', '/material/1001/2-a2.pdf', '/material/1002/3-a3.pdf'])
+  })
+
+  it('la limpieza borra el texto de lo que ya no está, y cerrar sesión borra todos', async () => {
+    const reader = withText(fromDisk)
+    for (const file of reader.pending(true, 100)) await reader.download(file, signal)
+    await texts.write('1001', '7-ya-no-esta.pdf.txt', new Uint8Array())
+    await texts.write('5555', '1-de-otra.pdf.txt', new Uint8Array())
+
+    await reader.cleanup()
+    expect([...(await texts.list()).keys()]).toEqual(['1001', '1002'])
+    expect(texts.names('1001')).toEqual(['1-a1.pdf.txt', '2-a2.pdf.txt'])
+
+    await reader.wipeTexts()
+    expect(texts.saved.size).toBe(0)
   })
 })
 
