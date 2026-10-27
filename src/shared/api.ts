@@ -3,6 +3,13 @@ import type { BrakeState } from './brake'
 import type { CalendarState } from './calendar'
 import type { EnvioDeEntrega, FormularioDeEntrega, PedidoDeEntrega, ResultadoDeEntrega } from './entregas'
 import type { MateriaDetalle, MateriaResumen } from './materias'
+import type {
+  AperturaDeMaterial,
+  BusquedaDeMaterial,
+  MaterialDeMateria,
+  ProgresoDeMaterial,
+  ResultadoDeMaterial
+} from './material'
 import type { AppNotification, AppSection, Toast } from './notifications'
 import type { PanelData } from './panel'
 import type { DatosDeRecordatorio, Recordatorio } from './reminders'
@@ -64,6 +71,26 @@ export interface AppApi {
     /** Sigue o deja de seguir una materia. Devuelve la lista nueva. */
     follow(id: string, seguida: boolean): Promise<MateriaResumen[]>
     /** Avisa que cambiaron los datos (terminó una vuelta): hay que volver a pedirlos. */
+    onChange(listener: () => void): () => void
+  }
+  /** El material de las materias. Un elemento se nombra por su comisión y su número. */
+  material: {
+    /** `null` si la materia ya no está en MIeL. */
+    get(comisionId: string): Promise<MaterialDeMateria | null>
+    /** En las materias que se siguen. */
+    search(busqueda: BusquedaDeMaterial): Promise<ResultadoDeMaterial[]>
+    progress(): Promise<ProgresoDeMaterial>
+    /** Lo abre en el visor, con su programa de Windows o en el navegador. Si no estaba bajado, lo baja antes. */
+    open(comisionId: string, id: string): Promise<AperturaDeMaterial>
+    /** "Abrir con Windows", desde el visor. */
+    openOutside(comisionId: string, id: string): Promise<void>
+    /** "Mostrar en la carpeta". */
+    showInFolder(comisionId: string, id: string): Promise<void>
+    /** "Mostrar la carpeta" de una materia, desde el espacio que ocupa cada una. */
+    showFolder(comisionId: string): Promise<void>
+    /** "Bajar ahora", en un archivo que no se pudo bajar. */
+    downloadNow(comisionId: string, id: string): Promise<void>
+    /** Avisa que cambiaron los datos (terminó una vuelta, se bajó un archivo): hay que volver a pedirlos. */
     onChange(listener: () => void): () => void
   }
   calendar: {
@@ -160,6 +187,15 @@ export const IpcChannel = {
   materiasGet: 'materias:get',
   materiasFollow: 'materias:follow',
   materiasChanged: 'materias:changed',
+  materialGet: 'material:get',
+  materialSearch: 'material:search',
+  materialProgress: 'material:progress',
+  materialOpen: 'material:open',
+  materialOpenOutside: 'material:openOutside',
+  materialShowInFolder: 'material:showInFolder',
+  materialShowFolder: 'material:showFolder',
+  materialDownloadNow: 'material:downloadNow',
+  materialChanged: 'material:changed',
   entregasForm: 'entregas:form',
   calendarGetState: 'calendar:getState',
   calendarConnect: 'calendar:connect',

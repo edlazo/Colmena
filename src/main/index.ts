@@ -11,6 +11,7 @@ import { ReminderStore } from '../core/db/reminders'
 import { DatabaseRequestLog } from '../core/db/request-log'
 import { DatabaseSyncHistory } from '../core/db/sync-history'
 import { MielClient } from '../core/miel/client'
+import { MaterialService } from '../core/material/material-service'
 import { MateriasService } from '../core/materias/materias-service'
 import { NotificationPlanner } from '../core/notifications/planner'
 import { Notifier } from '../core/notifications/notifier'
@@ -35,6 +36,7 @@ import { createIpc, registerIpc } from './ipc'
 import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
 import { registerRemindersIpc } from './reminders-ipc'
+import { registerMaterialIpc } from './material-ipc'
 import { registerMateriasIpc } from './materias-ipc'
 import { registerEntregasIpc } from './entregas-ipc'
 import { registerCalendarIpc } from './calendar-ipc'
@@ -303,6 +305,7 @@ if (!app.requestSingleInstanceLock()) {
       // Al salir con la ventana escondida queda el momento en que se escondió: lo de después no se vio.
       closeHooks.push(() => (mainWindow?.isVisible() ? panel.recordClose() : Promise.resolve()))
       const materias = new MateriasService(database)
+      const material = new MaterialService(database)
       const notifications = new NotificationStore(database)
       const notifier = new Notifier({
         db: database,
@@ -346,6 +349,7 @@ if (!app.requestSingleInstanceLock()) {
               panel.changed()
               auth.refreshNombre()
               materias.changed()
+              material.changed()
               await notifier.afterRound()
               // No se espera: Google no tiene que demorar la vuelta, y un error queda en Cuenta.
               void calendar.syncNow()
@@ -405,6 +409,7 @@ if (!app.requestSingleInstanceLock()) {
       registerPanelIpc(panel, miel.url, ipc)
       registerRemindersIpc(new RemindersService(database, reminders, panel), ipc)
       registerMateriasIpc(materias, ipc)
+      registerMaterialIpc(material, ipc)
       const simulation = new SimulationSetting(join(userData, 'simulacion.txt'))
       entregas = new EntregasService(client, async () => (await auth.resume()).status === 'signedIn', {
         simulation: () => simulation.get(),
