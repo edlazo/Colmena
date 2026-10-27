@@ -117,6 +117,11 @@ export class Brake {
     return () => this.listeners.delete(listener)
   }
 
+  /** Peticiones que salieron hoy, sin las de la primera bajada del material. */
+  requestsToday(): number {
+    return this.data.day === localDay(this.now()) ? this.data.dayCount : 0
+  }
+
   /** Señal que se corta cuando el freno salta. Las peticiones en curso la escuchan. */
   get signal(): AbortSignal {
     return this.cut.signal

@@ -1,12 +1,13 @@
 import type { MaterialService } from '../core/material/material-service'
+import type { MaterialSync } from '../core/material/material-sync'
 import { IpcChannel } from '../shared/api'
 import { FORMATOS_DE_MATERIAL, type BusquedaDeMaterial } from '../shared/material'
 import { isMielId, type Ipc } from './ipc'
 
-/** Abrir y bajar llegan con la bajada del material; mientras tanto la ventana muestra este motivo. */
-const NOT_YET = 'Todavía no se puede abrir ni bajar el material.'
+/** Abrir llega con el visor; mientras tanto la ventana muestra este motivo. */
+const NOT_YET = 'Todavía no se puede abrir el material desde Colmena.'
 
-export function registerMaterialIpc(material: MaterialService, ipc: Ipc): void {
+export function registerMaterialIpc(material: MaterialService, sync: MaterialSync, ipc: Ipc): void {
   const id = (value: unknown): string => {
     if (!isMielId(value)) throw new Error('Material inválido')
     return value
@@ -28,7 +29,7 @@ export function registerMaterialIpc(material: MaterialService, ipc: Ipc): void {
   ipc.handle(IpcChannel.materialOpenOutside, notYet)
   ipc.handle(IpcChannel.materialShowInFolder, notYet)
   ipc.handle(IpcChannel.materialShowFolder, (comisionId) => notYet(comisionId))
-  ipc.handle(IpcChannel.materialDownloadNow, notYet)
+  ipc.handle(IpcChannel.materialDownloadNow, (comisionId, elementoId) => sync.downloadNow(id(comisionId), id(elementoId)))
 
   material.onChange(() => ipc.send(IpcChannel.materialChanged))
 }

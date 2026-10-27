@@ -11,7 +11,9 @@ import { ReminderStore } from '../core/db/reminders'
 import { DatabaseRequestLog } from '../core/db/request-log'
 import { DatabaseSyncHistory } from '../core/db/sync-history'
 import { MielClient } from '../core/miel/client'
+import { MaterialDownloader } from '../core/material/downloader'
 import { MaterialService } from '../core/material/material-service'
+import { MaterialSync } from '../core/material/material-sync'
 import { MateriasService } from '../core/materias/materias-service'
 import { NotificationPlanner } from '../core/notifications/planner'
 import { Notifier } from '../core/notifications/notifier'
@@ -36,6 +38,7 @@ import { createIpc, registerIpc } from './ipc'
 import { registerNotificationsIpc } from './notifications-ipc'
 import { registerPanelIpc } from './panel-ipc'
 import { registerRemindersIpc } from './reminders-ipc'
+import { DiskMaterialFiles } from './material-files'
 import { registerMaterialIpc } from './material-ipc'
 import { registerMateriasIpc } from './materias-ipc'
 import { registerEntregasIpc } from './entregas-ipc'
@@ -275,7 +278,11 @@ if (!app.requestSingleInstanceLock()) {
       const client = new MielClient(session)
       // Antes de borrar los datos de la cuenta (cerrar sesión, o entrar con otro usuario), se
       // desconecta Google y se borra su calendario: si no, el de la cuenta anterior sigue avisando.
-      const beforeWipe = () => calendar.disconnect().catch((err: unknown) => console.error('No se pudo desconectar Google Calendar', err))
+      // El material bajado también es de la cuenta: se corta la bajada y se borra la carpeta.
+      const beforeWipe = async () => {
+        await materialSync.wipe().catch((err: unknown) => console.error('No se pudo borrar el material', err))
+        await calendar.disconnect().catch((err: unknown) => console.error('No se pudo desconectar Google Calendar', err))
+      }
       const auth = new AuthService(client, session, credentials, new DatabaseAccountData(database, beforeWipe))
 
       const reminders = new ReminderStore(database)
@@ -305,7 +312,7 @@ if (!app.requestSingleInstanceLock()) {
       // Al salir con la ventana escondida queda el momento en que se escondió: lo de después no se vio.
       closeHooks.push(() => (mainWindow?.isVisible() ? panel.recordClose() : Promise.resolve()))
       const materias = new MateriasService(database)
-      const material = new MaterialService(database)
+      const material = new MaterialService(database, () => materialSync.current())
       const notifications = new NotificationStore(database)
       const notifier = new Notifier({
         db: database,
@@ -326,6 +333,19 @@ if (!app.requestSingleInstanceLock()) {
         ensureSession: async () => (await auth.resume()).status === 'signedIn',
         practicasDue: () => pendientes.comisiones()
       })
+      const materialFiles = new DiskMaterialFiles(join(userData, 'material'))
+      const materialSync = new MaterialSync({
+        downloader: new MaterialDownloader({
+          db: database,
+          client,
+          files: materialFiles,
+          ensureSession: async () => (await auth.resume()).status === 'signedIn'
+        }),
+        files: materialFiles,
+        roundRunning: () => loop.getState().status === 'running',
+        requestsToday: () => brake.requestsToday(),
+        onChange: () => material.changed()
+      })
       const loop = new SyncLoop({
         schedule: new SyncSchedule(),
         history: new DatabaseSyncHistory(database),
@@ -341,6 +361,8 @@ if (!app.requestSingleInstanceLock()) {
           try {
             await round.run(signal)
           } finally {
+            // Lo nuevo del material va dentro de la vuelta: cuenta para sus límites.
+            if (!signal.aborted) await materialSync.downloadNew(signal)
             await brake.endRound()
             await requestLog.flush()
             // También si falló alguna sección: lo que sí se leyó ya puede traer plazos.
@@ -350,6 +372,8 @@ if (!app.requestSingleInstanceLock()) {
               auth.refreshNombre()
               materias.changed()
               material.changed()
+              // La primera bajada de cada materia corre aparte, después de la vuelta.
+              void materialSync.afterRound()
               await notifier.afterRound()
               // No se espera: Google no tiene que demorar la vuelta, y un error queda en Cuenta.
               void calendar.syncNow()
@@ -388,7 +412,10 @@ if (!app.requestSingleInstanceLock()) {
       if (!capturing) {
         auth.onChange((state) => {
           if (state.status === 'signedIn' || state.status === 'offline') loop.start()
-          else if (state.status !== 'signingIn') void loop.stop()
+          else if (state.status !== 'signingIn') {
+            void loop.stop()
+            void materialSync.stop()
+          }
         })
         powerMonitor.on('resume', () => {
           loop.refresh()
@@ -409,7 +436,7 @@ if (!app.requestSingleInstanceLock()) {
       registerPanelIpc(panel, miel.url, ipc)
       registerRemindersIpc(new RemindersService(database, reminders, panel), ipc)
       registerMateriasIpc(materias, ipc)
-      registerMaterialIpc(material, ipc)
+      registerMaterialIpc(material, materialSync, ipc)
       const simulation = new SimulationSetting(join(userData, 'simulacion.txt'))
       entregas = new EntregasService(client, async () => (await auth.resume()).status === 'signedIn', {
         simulation: () => simulation.get(),

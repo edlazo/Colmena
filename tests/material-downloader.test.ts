@@ -186,6 +186,16 @@ describe('fallos', () => {
     expect(db.get('SELECT intentos FROM material WHERE id = ?', ['1'])).toEqual({ intentos: 0 })
   })
 
+  it('sin conexión, o si la sesión no se pudo recuperar, no gasta intentos', async () => {
+    client.errors.set(url('1'), [new MielError('network', 'No se pudo conectar con MIeL')])
+    await expect(downloader.download(downloader.pending(true, 1)[0]!, signal)).rejects.toBeInstanceOf(MielError)
+
+    client.errors.set(url('1'), [new NotLoggedInError(), new NotLoggedInError()])
+    await expect(downloader.download(downloader.pending(true, 1)[0]!, signal)).rejects.toBeInstanceOf(NotLoggedInError)
+
+    expect(db.get('SELECT intentos FROM material WHERE id = ?', ['1'])).toEqual({ intentos: 0 })
+  })
+
   it('"Bajar ahora" no aplica a un link ni a un archivo que ya está al día', async () => {
     await firstDone()
 
