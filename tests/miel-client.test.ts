@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MielClient } from '../src/core/miel/client'
+import { NotLoggedInError } from '../src/core/miel/pages'
 import { MielError, type MielRequest, type MielResponse, type MielSession } from '../src/core/miel/session'
 import { buildUpload } from '../src/core/miel/upload'
 
@@ -45,6 +46,43 @@ describe('isLogged', () => {
 
   it('falla ante cualquier otra cosa', async () => {
     await expect(clientAnswering({ status: 200, body: '<html>' }).isLogged()).rejects.toBeInstanceOf(MielError)
+  })
+})
+
+describe('descarga de material', () => {
+  const PATH = '/contenido/event/descargarElemento/comision/1001/a/2001%5C_guia.pdf/id/70001'
+  const pdf = new TextEncoder().encode('%PDF-1.4 contenido')
+
+  it('pide el archivo como descarga, con el modo que le pasan, y devuelve los bytes', async () => {
+    const asked: MielRequest[] = []
+    const session: MielSession = {
+      request: async (req) => (asked.push(req), { status: 200, body: '', bytes: pdf }),
+      currentPage: () => '/',
+      hasCookies: async () => true,
+      persist: async () => {},
+      clear: async () => {}
+    }
+
+    expect(await new MielClient(session).download(PATH, undefined, { firstDownload: true })).toEqual(pdf)
+    expect(asked).toEqual([{ method: 'GET', path: PATH, download: true, firstDownload: true }])
+  })
+
+  it('si llega la página de ingreso en vez del archivo, avisa que la sesión venció', async () => {
+    const login = new TextEncoder().encode('\n  <!doctype html><main><h1>Ingresar</h1><form id="formLogin"></form></main>')
+
+    await expect(clientAnswering({ status: 200, body: '', bytes: login }).download(PATH)).rejects.toBeInstanceOf(NotLoggedInError)
+  })
+
+  it('una página web que no es el ingreso se guarda como archivo', async () => {
+    const html = new TextEncoder().encode('<html><body>Apunte</body></html>')
+
+    expect(await clientAnswering({ status: 200, body: '', bytes: html }).download(PATH)).toEqual(html)
+  })
+
+  it('falla ante otro estado o una dirección que no es de descarga de MIeL', async () => {
+    await expect(clientAnswering({ status: 404, body: '' }).download(PATH)).rejects.toBeInstanceOf(MielError)
+    await expect(clientAnswering({ status: 200, body: '', bytes: pdf }).download('/principal/interno/')).rejects.toBeInstanceOf(MielError)
+    await expect(clientAnswering({ status: 200, body: '', bytes: pdf }).download('/contenido/event/descargarElemento/../../x')).rejects.toBeInstanceOf(MielError)
   })
 })
 
