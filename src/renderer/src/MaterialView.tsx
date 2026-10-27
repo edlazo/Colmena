@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { FORMATOS_DE_MATERIAL, type ElementoDeMaterial } from '../../shared/material'
 import { useToast } from './Toasts'
 import { Hex, Icon } from './ui'
@@ -40,8 +41,17 @@ function useMaterial<T>(load: () => Promise<T>, key: string): T | undefined {
 function useOpener() {
   const toast = useToast()
   const [viewing, setViewing] = useState<Abierto | null>(null)
+  // El renglón del último que se abrió en el visor: se transforma en el visor al abrirlo y vuelve al cerrarlo.
+  const [last, setLast] = useState<string | null>(null)
+  const show = (next: Abierto | null) => {
+    if (!document.startViewTransition) return setViewing(next)
+    document.startViewTransition(() => flushSync(() => setViewing(next)))
+  }
   const open = (comisionId: string, e: ElementoDeMaterial) => {
-    if (itemKind(e.formato).visor) return setViewing({ comisionId, elemento: e })
+    if (itemKind(e.formato).visor) {
+      flushSync(() => setLast(`${comisionId}/${e.id}`))
+      return show({ comisionId, elemento: e })
+    }
     window.app.material.open(comisionId, e.id).then(
       (r) => r.en === 'error' && toast({ tone: 'error', text: r.motivo }),
       (err) => toast({ tone: 'error', text: ipcMessage(err) })
@@ -49,7 +59,8 @@ function useOpener() {
   }
   const retry = (comisionId: string, e: ElementoDeMaterial) =>
     window.app.material.downloadNow(comisionId, e.id).catch((err) => toast({ tone: 'error', text: ipcMessage(err) }))
-  return { viewing, open, retry, close: () => setViewing(null) }
+  const morphs = (comisionId: string, e: ElementoDeMaterial) => last === `${comisionId}/${e.id}`
+  return { viewing, open, retry, morphs, close: () => show(null) }
 }
 
 function EmptyState({ icon, title, children, action }: { icon: string; title: string; children: ReactNode; action?: ReactNode }) {
@@ -83,10 +94,23 @@ function Bar({ value, label, width }: { value: number | null; label: string; wid
 }
 
 /** Un archivo, link o video, con su estado. `path` es la materia, carpeta y sección, para los resultados de búsqueda. */
-function ItemRow({ e, path, onOpen, onRetry }: { e: ElementoDeMaterial; path?: string[]; onOpen: () => void; onRetry: () => void }) {
+function ItemRow({
+  e,
+  path,
+  morph,
+  onOpen,
+  onRetry
+}: {
+  e: ElementoDeMaterial
+  path?: string[]
+  /** Es el que se transforma en el visor. */
+  morph: boolean
+  onOpen: () => void
+  onRetry: () => void
+}) {
   const tag = downloadTag(e)
   return (
-    <li className={e.sinVer ? 'mat-item mat-unseen' : 'mat-item'}>
+    <li className={e.sinVer ? 'mat-item mat-unseen' : 'mat-item'} style={morph ? { viewTransitionName: 'mat-visor' } : undefined}>
       <span className="mat-type">
         <Icon name={itemKind(e.formato).icon} />
       </span>
@@ -200,7 +224,13 @@ export function MaterialTab({ materiaId }: { materiaId: string }) {
                   {s.descripcion && <p className="hint mat-folder-desc">{s.descripcion}</p>}
                   <ul className="rows">
                     {s.elementos.map((e) => (
-                      <ItemRow key={e.id} e={e} onOpen={() => opener.open(materiaId, e)} onRetry={() => void opener.retry(materiaId, e)} />
+                      <ItemRow
+                        key={e.id}
+                        e={e}
+                        morph={opener.morphs(materiaId, e)}
+                        onOpen={() => opener.open(materiaId, e)}
+                        onRetry={() => void opener.retry(materiaId, e)}
+                      />
                     ))}
                   </ul>
                 </section>
@@ -366,6 +396,7 @@ export function MaterialView() {
                   key={`${r.comisionId}-${r.id}`}
                   e={r}
                   path={[r.materia, r.carpeta, r.seccion]}
+                  morph={opener.morphs(r.comisionId, r)}
                   onOpen={() => opener.open(r.comisionId, r)}
                   onRetry={() => void opener.retry(r.comisionId, r)}
                 />
