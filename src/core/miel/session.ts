@@ -22,11 +22,19 @@ export interface MielRequest {
    * queda en MIeL.
    */
   upload?: Upload
+  /**
+   * Bajar un archivo, como al tocar su enlace en el navegador: la respuesta trae los bytes en
+   * `bytes` y la página abierta sigue siendo la misma.
+   */
+  download?: boolean
 }
 
 export interface MielResponse {
   status: number
+  /** Vacío en una descarga. */
   body: string
+  /** Solo en una descarga. */
+  bytes?: Uint8Array
 }
 
 /**

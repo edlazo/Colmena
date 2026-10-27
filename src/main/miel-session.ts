@@ -37,9 +37,9 @@ export class ElectronMielSession implements MielSession {
 
     try {
       const res = await this.send(req, signal)
-      // Una navegación cambia la página abierta; un pedido del JavaScript del sitio, no.
-      if (!req.ajax && res.status >= 200 && res.status < 300) this.page = res.url
-      return { status: res.status, body: res.body }
+      // Una navegación cambia la página abierta; un pedido del JavaScript del sitio o una descarga, no.
+      if (!req.ajax && !req.download && res.status >= 200 && res.status < 300) this.page = res.url
+      return req.download ? { status: res.status, body: '', bytes: res.bytes } : { status: res.status, body: res.body }
     } catch (err) {
       // Un pedido cortado a propósito no es un problema de conexión.
       if (signal?.aborted) throw signal.reason
@@ -53,7 +53,7 @@ export class ElectronMielSession implements MielSession {
    * informa la dirección final después de una redirección y permite declarar
    * el origen de un pedido sin agregar una cabecera que Chrome no manda.
    */
-  private send(req: MielRequest, signal?: AbortSignal): Promise<MielResponse & { url: string }> {
+  private send(req: MielRequest, signal?: AbortSignal): Promise<{ status: number; url: string; body: string; bytes: Buffer }> {
     const url = this.baseUrl + req.path
     const headers = chromeRequestHeaders(req, {
       chromeVersion: process.versions.chrome,
@@ -107,14 +107,22 @@ export class ElectronMielSession implements MielSession {
       })
       request.on('response', (response) => {
         const chunks: Buffer[] = []
-        response.on('data', (chunk) => chunks.push(chunk))
+        response.on('data', (chunk) => {
+          chunks.push(chunk)
+          // Un archivo grande puede tardar más que el límite: se corta solo si deja de llegar.
+          if (req.download) {
+            clearTimeout(timer)
+            timer = setTimeout(timedOut, REQUEST_TIMEOUT_MS)
+          }
+        })
         response.on('error', fail)
         response.on('aborted', () => fail(new Error('MIeL cortó la respuesta')))
         response.on('end', () => {
           clearTimeout(timer)
           if (watch) clearInterval(watch)
           signal?.removeEventListener('abort', onAbort)
-          resolve({ status: response.statusCode, url: finalUrl, body: Buffer.concat(chunks).toString('utf8') })
+          const bytes = Buffer.concat(chunks)
+          resolve({ status: response.statusCode, url: finalUrl, body: req.download ? '' : bytes.toString('utf8'), bytes })
         })
       })
       request.on('error', fail)

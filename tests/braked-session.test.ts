@@ -51,6 +51,16 @@ async function waitUntil(condition: () => boolean) {
 const results = () => log.map((e) => `${e.metodo} ${e.pagina} ${e.resultado} ${e.estado ?? '-'}`)
 
 describe('BrakedSession', () => {
+  it('una descarga pasa por el freno como cualquier petición y trae los bytes tal cual', async () => {
+    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00])
+    inner.next = async () => ({ status: 200, body: '', bytes })
+
+    const res = await session.request({ method: 'GET', path: '/contenido/event/descargarElemento/comision/1/a/x.pdf/id/2', download: true })
+
+    expect(res.bytes).toEqual(bytes)
+    expect(results()).toEqual(['GET /contenido/event/descargarElemento/comision/1/a/x.pdf/id/2 ok 200'])
+  })
+
   it('deja pasar la petición y la anota sin parámetros', async () => {
     inner.next = async () => ({ status: 200, body: '1' })
 
