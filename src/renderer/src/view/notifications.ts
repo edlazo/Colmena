@@ -43,7 +43,8 @@ export const KIND_STYLE: Record<NotificationKind, { icon: string; background: st
   docente: { icon: 'mail', background: 'var(--brand-soft)', color: 'var(--brand-ink)' },
   correccion: { icon: 'grading', background: 'var(--info-soft)', color: 'var(--info)' },
   freno: { icon: 'pause_circle', background: 'var(--danger)', color: 'var(--on-danger)' },
-  registrada: { icon: 'task_alt', background: 'var(--brand-ink)', color: 'var(--on-brand)' }
+  registrada: { icon: 'task_alt', background: 'var(--brand-ink)', color: 'var(--on-brand)' },
+  material: { icon: 'library_books', background: 'var(--brand-soft)', color: 'var(--brand-ink)' }
 }
 
 /**

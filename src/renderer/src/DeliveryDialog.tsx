@@ -21,6 +21,7 @@ import {
   UNDO_SECONDS,
   type DeliveryEvent
 } from './view/delivery'
+import { ipcMessage } from './view/ipc'
 import { personName, practicaFormato, sentence, URGENCY_TONE } from './view/materias'
 import { countdown, longDate, shortDate, urgency } from './view/time'
 
@@ -371,12 +372,6 @@ export function DeliveryDialog({
       )}
     </dialog>
   )
-}
-
-/** Lo que dice el proceso principal, sin el "Error invoking remote method…" que agrega Electron. */
-function ipcMessage(err: unknown): string {
-  const text = err instanceof Error ? err.message : String(err)
-  return text.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
 /** Con el modo simulación prendido, todo el diálogo lo dice: nada de lo que pasa llega a MIeL. */

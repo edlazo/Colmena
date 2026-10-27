@@ -3,6 +3,7 @@ import { AccountView } from './AccountView'
 import { BrakeBanner } from './BrakeBanner'
 import { LoginScreen } from './LoginScreen'
 import { MateriasView } from './MateriasView'
+import { MaterialView } from './MaterialView'
 import { NotificationsView, useNotifications } from './NotificationsView'
 import { PanelView } from './PanelView'
 import { RemindersView, useReminders } from './RemindersView'
@@ -12,7 +13,7 @@ import { Topbar } from './Topbar'
 import { useAuthState } from './useAuthState'
 import { accountName } from './view/account'
 
-type Section = 'panel' | 'materias' | 'recordatorios' | 'notificaciones' | 'cuenta'
+type Section = 'panel' | 'materias' | 'material' | 'recordatorios' | 'notificaciones' | 'cuenta'
 
 export function App() {
   const auth = useAuthState()
@@ -31,6 +32,7 @@ export function App() {
   const sections: NavItem<Section>[] = [
     { id: 'panel', label: 'Panel', icon: 'space_dashboard' },
     { id: 'materias', label: 'Materias', icon: 'menu_book' },
+    { id: 'material', label: 'Material', icon: 'library_books' },
     { id: 'recordatorios', label: 'Recordatorios', icon: 'alarm', badge: { count: pending, label: 'por verificar' } },
     { id: 'notificaciones', label: 'Notificaciones', icon: 'notifications', badge: { count: notifications.unread, label: 'sin leer' } }
   ]
@@ -45,6 +47,7 @@ export function App() {
             <BrakeBanner />
             {section === 'panel' && <PanelView />}
             {section === 'materias' && <MateriasView />}
+            {section === 'material' && <MaterialView />}
             {section === 'recordatorios' && <RemindersView list={reminders} />}
             {section === 'notificaciones' && <NotificationsView list={notifications.list} setList={notifications.setList} />}
             {section === 'cuenta' && <AccountView auth={auth} />}
