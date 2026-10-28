@@ -9,6 +9,20 @@
 !define COLMENA_RUN_NAME "ar.colmena.notificador"
 !define COLMENA_ARG_OCULTA "--oculta"
 
+; Al actualizar, el instalador nuevo y el desinstalador de la versión anterior se fijan si Colmena
+; sigue abierta. De fábrica lo hacen con PowerShell, que tarda más de un segundo cada vez que se
+; abre, varias veces por actualización; con tasklist (lo que usa electron-builder cuando no hay
+; PowerShell) cada vez tarda 0,1 s. Al definir esta macro, electron-builder ya no incluye
+; getProcessInfo.nsh ni declara $pid, que la revisión necesita.
+!include "getProcessInfo.nsh"
+Var pid
+
+!macro customCheckAppRunning
+  Var /GLOBAL IsPowerShellAvailable
+  StrCpy $IsPowerShellAvailable 1
+  !insertmacro _CHECK_APP_RUNNING
+!macroend
+
 !ifndef BUILD_UNINSTALLER
   ; La licencia con "Acepto" y "No acepto": hasta aceptar no se puede seguir.
   !define MUI_LICENSEPAGE_RADIOBUTTONS
