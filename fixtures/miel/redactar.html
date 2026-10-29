@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>MIeL - Materias Interactivas en L&iacute;nea</title>
+</head>
+<body>
+<!-- Página de prueba: misma estructura que la página Redactar de MIeL, con datos inventados. -->
+<main class="w3-main w3-container">
+    <h1>Nuevo mensaje</h1>
+    <form id="formRedactar" name="formRedactar" enctype="multipart/form-data" method="post"
+          action="https://miel.unlam.edu.ar/mensajeria/event/enviarMensaje/comision/1001">
+        <input type="hidden" id="borrador" name="borrador" value="0" />
+        <div class="w3-row w3-border-bottom w3-margin-bottom">
+            <label class="w3-btn w3-light-gray w3-col l1 m2" id="btnPara" for="destinatarios">Para:</label>
+            <div class="w3-col l11 m10" style="overflow: hidden;" id="chips">
+                <div style="overflow: hidden; min-width: 100px;" id="divDestinatarios">
+                    <input class="w3-input w3-transparent w3-border-0 w3-padding-8" id="destinatarios" name="destinatarios" type="text" />
+                    <div class="w3-dropdown-content w3-card-4 w3-clear" id="listaDestinatarios">
+                        <a href="javascript:void(0)" data-type="tutores" data-id="0" class="w3-border-bottom" title="Todos los tutores">
+                            <i class="material-icons w3-left w3-medium w3-padding-right w3-text-grey" aria-hidden="true">school</i>
+                            Todos los tutores
+                        </a>
+                        <a href="javascript:void(0)" data-type="tutor" data-id="501" title="Docente, Ana">
+                            <i class="material-icons w3-left w3-medium w3-padding-right w3-text-grey" aria-hidden="true">school</i>
+                            Docente, Ana
+                        </a>
+                        <a href="javascript:void(0)" data-type="tutor" data-id="502" title="AYUDANTE, BRUNO">
+                            <i class="material-icons w3-left w3-medium w3-padding-right w3-text-grey" aria-hidden="true">school</i>
+                            AYUDANTE, BRUNO
+                        </a>
+                        <a href="javascript:void(0)" data-type="alumno" data-id="9001" title="COMPAÑERA, CARLA">
+                            <i class="material-icons w3-left w3-medium w3-padding-right w3-text-grey" aria-hidden="true">person</i>
+                            COMPAÑERA, CARLA
+                        </a>
+                        <a href="javascript:void(0)" data-type="alumno" data-id="9002" title="COMPAÑERO, DIEGO">
+                            <i class="material-icons w3-left w3-medium w3-padding-right w3-text-grey" aria-hidden="true">person</i>
+                            COMPAÑERO, DIEGO
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="w3-row w3-border-bottom w3-margin-bottom">
+            <label class="w3-btn w3-light-gray w3-col l1 m2" for="asunto">Asunto:</label>
+            <input class="w3-input w3-transparent w3-border-0 w3-padding-8 w3-col l11 m10" type="text" id="asunto" name="asunto"
+                   value="" />
+        </div>
+        <textarea id="texto" class="tinymce" placeholder="Escriba su mensaje aqu&iacute;."></textarea>
+        <input type="hidden" id="textoBase64" name="texto" value="" />
+        <input type="file" id="archivo" name="archivo" class="hide-sizing" />
+        <input type="hidden" id="adjuntoReenvio" name="adjuntoReenvio" value="">
+    </form>
+</main>
+</body>
+</html>
