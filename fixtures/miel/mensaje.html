@@ -3,6 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <title>MIeL - Materias Interactivas en L&iacute;nea</title>
+    <script type="text/javascript">
+        $(function () {
+            // Boton para mostrar el area para responder el mensaje
+            $("#botonResponder").click(function () {
+                var remitente = {"contactId":501,"contactName":"Docente, Ana","contactType":"tutor"};
+
+                if (!remitente) {
+                    var destinatario = [];
+                    remitente = destinatario[0];
+                } else {
+                    remitente = {"contactId":501,"contactName":"Docente, Ana","contactType":"tutor"};
+                }
+                addChip(remitente.contactId, remitente.contactName, remitente.contactType, false);
+            });
+        });
+    </script>
 </head>
 <body>
 <!-- Página de prueba: misma estructura que un mensaje abierto en MIeL, con datos inventados. -->
@@ -55,6 +71,16 @@
         <form id="formResponder" name="formResponder" enctype="multipart/form-data" method="post"
               action="https://miel.unlam.edu.ar/mensajeria/event/enviarRespuesta/comision/1001">
             <input type="hidden" id="respondeA" name="respondeA" value="70002"/>
+            <div id="divDestinatariosAgregar" style="display: none;" class="w3-row w3-border-bottom w3-margin-bottom">
+                <div class="w3-col l11 m10" style="overflow: hidden;" id="chips">
+                    <div id="divDestinatarios" style="overflow: hidden; min-width: 100px;">
+                        <input class="w3-input w3-transparent w3-border-0 w3-padding-8" id="destinatarios" name="destinatarios" type="text" />
+                    </div>
+                </div>
+            </div>
+            <textarea id="texto" class="tinymce" placeholder="Escriba su mensaje aqu&iacute;."></textarea>
+            <input type="hidden" id="textoBase64" name="texto" value=""/>
+            <input type="file" id="archivo" name="archivo" />
         </form>
     </div>
 <footer class="w3-section w3-padding-16 w3-center">
