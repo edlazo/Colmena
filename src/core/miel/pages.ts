@@ -140,6 +140,23 @@ export interface Respuesta {
   destinatario: Destinatario
 }
 
+/** Una fila de la bandeja de enviados. La fecha va sin hora. */
+export interface MensajeEnviado {
+  id: string
+  fecha: string
+  destinatario: string
+  asunto: string
+}
+
+/** Un mensaje enviado abierto. */
+export interface MensajeEnviadoCompleto {
+  id: string
+  asunto: string
+  para: string
+  fecha: string
+  texto: string
+}
+
 /** Una publicación dentro de un tema del foro. */
 export interface PublicacionForo {
   id: string
@@ -488,27 +505,30 @@ function plain(value: string): string {
 /** Fecha con hora tal como la escribe MIeL: `25/09/2026 10:45:02`. */
 const DATE_TIME = /(\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2})/
 
-export function parseMessage(html: string): MensajeCompleto {
+/** Lo que comparten un mensaje recibido y uno enviado, abiertos: la cabecera, el asunto, la fecha con hora y el texto. */
+function readOpenMessage(html: string, what: string): { doc: Root; header: Element; asunto: string; fecha: string; texto: string } {
   const doc = parseHtml(html)
   if (isLoginPage(doc)) throw new NotLoggedInError()
   const header = first('main .w3-row.w3-section .w3-rest', doc)
-  const id = attr(first('#respondeA', doc), 'value')
-  if (!header || !id) throw new UnexpectedPageError('el mensaje no tiene la forma esperada')
-
-  // "De: Apellido, Nombre" y al lado "· Tutor/a".
-  const from = first('.w3-medium', header)
-  const remitente = text(from).replace(/^De:\s*/, '')
-  const rol = text(first('span.w3-text-grey', header)).replace(/^[·\s]+/, '')
-  const fecha = DATE_TIME.exec(text(header))?.[1]
-
+  if (!header) throw new UnexpectedPageError(`${what} no tiene la forma esperada`)
   return {
-    id: requireId(id, 'un mensaje sin número'),
+    doc,
+    header,
     asunto: text(first('main h1', doc)),
-    remitente,
-    rol,
-    fecha: requireDate(fecha ?? '', 'el mensaje'),
+    fecha: requireDate(DATE_TIME.exec(text(header))?.[1] ?? '', what),
     texto: richText(first('.contrastify', header))
   }
+}
+
+export function parseMessage(html: string): MensajeCompleto {
+  const { doc, header, asunto, fecha, texto } = readOpenMessage(html, 'el mensaje')
+  const id = attr(first('#respondeA', doc), 'value')
+  if (!id) throw new UnexpectedPageError('el mensaje no tiene la forma esperada')
+
+  // "De: Apellido, Nombre" y al lado "· Tutor/a".
+  const remitente = text(first('.w3-medium', header)).replace(/^De:\s*/, '')
+  const rol = text(first('span.w3-text-grey', header)).replace(/^[·\s]+/, '')
+  return { id: requireId(id, 'un mensaje sin número'), asunto, remitente, rol, fecha, texto }
 }
 
 /**
@@ -561,6 +581,41 @@ export function parseComposeForm(html: string): Docente[] {
   })
   if (docentes.length === 0) throw new UnexpectedPageError('la página para redactar no trae docentes')
   return docentes
+}
+
+/** La primera página de la bandeja de enviados, del más nuevo al más viejo. */
+export function parseSentList(html: string): MensajeEnviado[] {
+  const doc = openPage(html, 'Bandeja de Salida')
+  return dataRows('table.tabla-mensajes', doc).map(({ row, cells }) => {
+    const link = first('a.verMensaje', row)
+    return {
+      id: requireId(idFromHref(link, 'id'), 'un mensaje enviado sin número'),
+      fecha: requireDate(text(cells[0] ?? null), 'un mensaje enviado'),
+      destinatario: text(cells[1] ?? null),
+      asunto: text(link)
+    }
+  })
+}
+
+/** Un mensaje enviado abierto: lo que hace falta para reconocer uno recién mandado. */
+export function parseSentMessage(html: string): MensajeEnviadoCompleto {
+  const { header, asunto, fecha, texto } = readOpenMessage(html, 'el mensaje enviado')
+  // El número solo figura en el enlace para reenviarlo. El texto del mensaje está en la misma cabecera:
+  // un enlace a otro enviado dentro del texto no cuenta.
+  const body = first('.contrastify', header)
+  const reenviar = all('a[href*="/enviado/"]', header).find((link) => !isInside(link, body))
+  const para = all('.w3-text-grey', header)
+    .map((line) => text(line))
+    .find((line) => line.startsWith('Para:'))
+    ?.replace(/^Para:\s*/, '')
+  // Sin destinatario, la comprobación del envío no tendría con qué comparar.
+  if (!para) throw new UnexpectedPageError('el mensaje enviado no dice a quién fue')
+  return { id: requireId(idFromHref(reenviar ?? null, 'enviado'), 'un mensaje enviado sin número'), asunto, para, fecha, texto }
+}
+
+function isInside(node: Element, container: Element | null): boolean {
+  for (let parent = node.parent; parent; parent = parent.parent) if (parent === container) return true
+  return false
 }
 
 /** La app manda los mensajes a esta dirección con estos campos: si MIeL los cambia, mejor no mandar a ciegas. */
