@@ -97,3 +97,15 @@ El material de las materias que se siguen queda en la PC, igual que en MIeL, y s
 - [x] Sección Material: búsqueda en todas las materias, también en el texto de los PDF, filtros (tipo, obligatoria, fecha de subida y sin ver), progreso de la bajada y espacio que ocupa cada materia
 
 Se da por buena cuando la app tiene todo el material de las materias que se siguen, igual que en MIeL, y avisa cuando termina de bajar el de cada materia. Dada por buena el 27/10/2026 con la 0.2.5.
+
+## Etapa 6: mensajes
+
+Responder mensajes y escribirles a los docentes de una materia sin entrar a MIeL. En MIeL un mensaje enviado no se puede borrar ni corregir: nada sale sin confirmación y nada sale dos veces.
+
+- [ ] Responder un mensaje recibido, a quien lo escribió, desde el mensaje abierto
+- [ ] Redactar un mensaje nuevo desde la solapa Mensajes de una materia seguida, con asunto, a un docente o a todos los docentes. Nunca a compañeros ni a toda la comisión. Solo texto, sin adjuntos
+- [ ] Confirmación antes de enviar, con la materia, los destinatarios y el texto. Mientras sale no se puede volver a mandar, la sesión se recupera antes de mandar y no después, y una actualización no se instala en el medio
+- [ ] Comprobación en la bandeja de enviados de MIeL: al terminar y, si MIeL no respondió, antes de dejar intentarlo de nuevo
+- [ ] De la lista de destinatarios de MIeL, que trae a toda la comisión, la app lee y guarda solo a los docentes
+
+Se da por buena cuando una respuesta y un mensaje nuevo mandados desde la app figuran en la bandeja de enviados de MIeL, una sola vez y con su texto.
