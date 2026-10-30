@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseForumTopics, parseInbox, parsePracticas } from '../core/miel/pages'
+import { parseForumTopics, parseInbox, parsePracticas, parseSentList } from '../core/miel/pages'
 import type { MielSession } from '../core/miel/session'
 
 /**
@@ -106,7 +106,7 @@ export async function captureSamples(options: CaptureOptions): Promise<CaptureRe
       await capture('redactar', `/mensajeria/redactar/comision/${comision}`)
       const sent = await capture('enviados', `/mensajeria/salida/comision/${comision}`)
       // El último enviado: la lista trae la fecha sin hora, y para reconocer un mensaje hace falta su texto.
-      const enviado = sent && /\/mensajeria\/verSalida\/comision\/\d+\/pag\/\d+\/from\/salida\/id\/(\d+)/.exec(sent)?.[1]
+      const enviado = sent === null ? null : pickSent(sent)
       if (enviado) await capture('enviado', `/mensajeria/verSalida/comision/${comision}/pag/1/from/salida/id/${enviado}`)
 
       const topics = await capture('foro', `/forov2/temas/comision/${comision}`)
@@ -131,6 +131,15 @@ export function pickPractica(html: string): string | null {
   try {
     const practicas = parsePracticas(html).filter((p) => p.id !== '0')
     return (practicas.find((p) => p.correccion) ?? practicas.find((p) => p.entrega) ?? practicas[0])?.id ?? null
+  } catch {
+    return null
+  }
+}
+
+/** El último enviado, o `null` si la bandeja está vacía o no se pudo leer. */
+export function pickSent(html: string): string | null {
+  try {
+    return parseSentList(html)[0]?.id ?? null
   } catch {
     return null
   }
