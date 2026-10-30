@@ -10,6 +10,7 @@ import {
   parseMainPage,
   parseMaterial,
   isTeacher,
+  parseComposeForm,
   parseMessage,
   parseMielDate,
   parsePractica,
@@ -507,6 +508,31 @@ describe('escribir mensajes', () => {
     expect(() => parseReplyForm(page.replace('event/enviarRespuesta', 'event/otraCosa'))).toThrow(UnexpectedPageError)
     expect(() => parseReplyForm(page.replace('id="textoBase64"', 'id="otro"'))).toThrow(UnexpectedPageError)
     expect(() => parseReplyForm(LOGIN)).toThrow(NotLoggedInError)
+  })
+
+  it('redactar: solo los docentes, con "Todos los tutores"; de los alumnos no lee nada', () => {
+    const docentes = parseComposeForm(fixture('redactar'))
+
+    expect(docentes).toEqual([
+      { tipo: 'tutores', id: '0', nombre: 'Todos los tutores' },
+      { tipo: 'tutor', id: '501', nombre: 'Docente, Ana' },
+      { tipo: 'tutor', id: '502', nombre: 'AYUDANTE, BRUNO' }
+    ])
+    expect(JSON.stringify(docentes)).not.toMatch(/CARLA|DIEGO|9001|9002/)
+  })
+
+  it('redactar: otra página, otra dirección, sin asunto o sin docentes no sirven', () => {
+    const page = fixture('redactar')
+    expect(() => parseComposeForm(fixture('mensajes'))).toThrow(UnexpectedPageError)
+    expect(() => parseComposeForm(page.replace('event/enviarMensaje', 'event/guardarBorrador'))).toThrow(UnexpectedPageError)
+    expect(() => parseComposeForm(page.replace('id="asunto"', 'id="otro"'))).toThrow(UnexpectedPageError)
+    // Sin `title` y con el nombre dentro de otra etiqueta, el nombre quedaría vacío.
+    expect(() =>
+      parseComposeForm(page.replace(' title="Docente, Ana">', '>').replace(/(<\/i>\s*)Docente, Ana/, '$1<span>Docente, Ana</span>'))
+    ).toThrow(UnexpectedPageError)
+    expect(parseComposeForm(page.replace(/(<\/i>\s*)Docente, Ana/, '$1<span>Docente, Ana</span>'))[1]?.nombre).toBe('Docente, Ana')
+    expect(() => parseComposeForm(page.replaceAll(/data-type="tutor(es)?"/g, 'data-type="alumno"'))).toThrow(UnexpectedPageError)
+    expect(() => parseComposeForm(LOGIN)).toThrow(NotLoggedInError)
   })
 })
 

@@ -128,6 +128,11 @@ export interface Destinatario {
   id: string
 }
 
+/** Un docente de la lista de destinatarios. */
+export interface Docente extends Destinatario {
+  nombre: string
+}
+
 /** Lo que hace falta para responder un mensaje recibido: a quién y el número del mensaje. */
 export interface Respuesta {
   respondeA: string
@@ -539,6 +544,23 @@ function scriptValue(html: string, name: string): unknown {
   } catch {
     throw new UnexpectedPageError(`el ${name} del mensaje no se puede leer`)
   }
+}
+
+/** Los docentes a los que se les puede escribir desde Redactar. De los alumnos de la lista no se lee nada. */
+export function parseComposeForm(html: string): Docente[] {
+  const doc = openPage(html, 'Nuevo mensaje')
+  const form = first('#formRedactar', doc)
+  if (!form) throw new UnexpectedPageError('la página para redactar no trae el formulario')
+  checkForm(form, /\/mensajeria\/event\/enviarMensaje\/comision\/\d+$/, ['#borrador', '#asunto', '#textoBase64[name=texto]'])
+
+  const docentes = all('#listaDestinatarios a[data-type="tutor"], #listaDestinatarios a[data-type="tutores"]', form).map((link) => {
+    // El `title` trae el nombre limpio; si falta, el texto propio del enlace (el ícono de adentro dice "school").
+    const nombre = (attr(link, 'title') ?? '').trim() || text(link.children.filter((child) => child.type === 'text'))
+    if (nombre === '') throw new UnexpectedPageError('hay un docente sin nombre')
+    return { tipo: attr(link, 'data-type') ?? '', id: requireId(attr(link, 'data-id'), 'un docente sin número'), nombre }
+  })
+  if (docentes.length === 0) throw new UnexpectedPageError('la página para redactar no trae docentes')
+  return docentes
 }
 
 /** La app manda los mensajes a esta dirección con estos campos: si MIeL los cambia, mejor no mandar a ciegas. */

@@ -8,6 +8,7 @@ import {
   parseMainPage,
   parseMaterial,
   parseDeliveryForm,
+  parseComposeForm,
   parseMessage,
   parsePractica,
   parsePracticas,
@@ -106,6 +107,17 @@ describe.skipIf(!existsSync(join(dir, 'interno.html')))('páginas reales captura
       expect(r.respondeA).toMatch(/^\d+$/)
       expect(r.destinatario.id).toMatch(/^\d+$/)
       expect(r.destinatario.tipo).toMatch(/^[a-z]+$/)
+    }
+  })
+
+  it.skipIf(!existsSync(join(dir, 'redactar.html')))('redactar: solo docentes', () => {
+    const docentes = parseComposeForm(read('redactar'))
+
+    expect(docentes.length).toBeGreaterThan(0)
+    for (const d of docentes) {
+      expect(['tutor', 'tutores']).toContain(d.tipo)
+      expect(d.id).toMatch(/^\d+$/)
+      expect(d.nombre).not.toMatch(/^$|school|person/)
     }
   })
 
