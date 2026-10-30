@@ -6,7 +6,8 @@ import type { MielSession } from '../core/miel/session'
 /**
  * Captura de páginas reales de MIeL para escribir y probar la lectura.
  * Es una herramienta de desarrollo (`npm run capturar`): no corre en la app instalada.
- * Además de las listas abre una práctica, un mensaje y un tema del foro. Elige uno que ya esté leído si lo
+ * Además de las listas abre una práctica, un mensaje, la página para redactar uno, los enviados y el último
+ * enviado, y un tema del foro. Elige uno que ya esté leído si lo
  * hay, así no se marca nada nuevo como leído; si no hay, abre el más reciente. Del material guarda la lista,
  * que trae todas las carpetas y archivos, sin bajar ninguno.
  */
@@ -101,6 +102,12 @@ export async function captureSamples(options: CaptureOptions): Promise<CaptureRe
         report.abiertos.mensaje = mensaje
         await capture('mensaje', `/mensajeria/verEntrada/comision/${comision}/pag/1/from/entrada/id/${mensaje.id}`)
       }
+      // Para escribir mensajes: el formulario de uno nuevo y lo enviado. Abrirlas no manda nada.
+      await capture('redactar', `/mensajeria/redactar/comision/${comision}`)
+      const sent = await capture('enviados', `/mensajeria/salida/comision/${comision}`)
+      // El último enviado: la lista trae la fecha sin hora, y para reconocer un mensaje hace falta su texto.
+      const enviado = sent && /\/mensajeria\/verSalida\/comision\/\d+\/pag\/\d+\/from\/salida\/id\/(\d+)/.exec(sent)?.[1]
+      if (enviado) await capture('enviado', `/mensajeria/verSalida/comision/${comision}/pag/1/from/salida/id/${enviado}`)
 
       const topics = await capture('foro', `/forov2/temas/comision/${comision}`)
       const tema = topics === null ? null : pickTopic(topics)

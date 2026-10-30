@@ -62,6 +62,8 @@ describe('captureSamples', () => {
       'GET /principal/interno/',
       'GET /portafolio/practicas/comision/4321',
       'GET /mensajeria/entrada/comision/4321',
+      'GET /mensajeria/redactar/comision/4321',
+      'GET /mensajeria/salida/comision/4321',
       'GET /forov2/temas/comision/4321',
       'GET /contenido/archivos/comision/4321',
       'GET /calendario/calendario/'
@@ -79,7 +81,7 @@ describe('captureSamples', () => {
   it('espera entre 3 y 15 segundos antes de cada página', async () => {
     await capture()
 
-    expect(waits).toEqual([9000, 9000, 9000, 9000, 9000, 9000])
+    expect(waits).toEqual([9000, 9000, 9000, 9000, 9000, 9000, 9000, 9000])
   })
 
   it('guarda cada página y un resumen', async () => {
@@ -89,10 +91,12 @@ describe('captureSamples', () => {
       'archivos.html',
       'calendario.html',
       'captura.json',
+      'enviados.html',
       'foro.html',
       'interno.html',
       'mensajes.html',
-      'practicas.html'
+      'practicas.html',
+      'redactar.html'
     ])
     expect(await readFile(join(dir, 'interno.html'), 'utf8')).toBe(MAIN)
     const saved = JSON.parse(await readFile(join(dir, 'captura.json'), 'utf8')) as CaptureReport
@@ -100,6 +104,8 @@ describe('captureSamples', () => {
       ['interno', 200],
       ['practicas', 200],
       ['mensajes', 200],
+      ['redactar', 200],
+      ['enviados', 200],
       ['foro', 200],
       ['archivos', 200],
       ['calendario', 200]
@@ -141,9 +147,13 @@ describe('abrir una práctica, un mensaje y un tema', () => {
     session.pages['/portafolio/practicas/comision/4321'] = { status: 200, body: fixture('practicas') }
     session.pages['/mensajeria/entrada/comision/4321'] = { status: 200, body: fixture('mensajes') }
     session.pages['/forov2/temas/comision/4321'] = { status: 200, body: fixture('foro') }
+    session.pages['/mensajeria/salida/comision/4321'] = {
+      status: 200,
+      body: '<table class="tabla-mensajes"><tr><td><a class="verMensaje" href="https://miel.unlam.edu.ar/mensajeria/verSalida/comision/4321/pag/1/from/salida/id/70501">Consulta</a></td></tr></table>'
+    }
   })
 
-  it('abre una práctica, un mensaje ya leído y un tema sin nada por leer, y los anota en el resumen', async () => {
+  it('abre una práctica, un mensaje ya leído, el último enviado y un tema sin nada por leer', async () => {
     const report = await capture()
 
     expect(session.requests.map((r) => r.path)).toEqual([
@@ -152,13 +162,16 @@ describe('abrir una práctica, un mensaje y un tema', () => {
       '/portafolio/entregas/comision/4321/id/90001',
       '/mensajeria/entrada/comision/4321',
       '/mensajeria/verEntrada/comision/4321/pag/1/from/entrada/id/70002',
+      '/mensajeria/redactar/comision/4321',
+      '/mensajeria/salida/comision/4321',
+      '/mensajeria/verSalida/comision/4321/pag/1/from/salida/id/70501',
       '/forov2/temas/comision/4321',
       '/forov2/mensajes/comision/4321/tema/80003',
       '/contenido/archivos/comision/4321',
       '/calendario/calendario/'
     ])
     expect(report.abiertos).toEqual({ practica: '90001', mensaje: { id: '70002', yaLeido: true }, tema: { id: '80003', yaLeido: true } })
-    expect(await readdir(dir)).toEqual(expect.arrayContaining(['practica.html', 'mensaje.html', 'tema.html']))
+    expect(await readdir(dir)).toEqual(expect.arrayContaining(['practica.html', 'mensaje.html', 'enviado.html', 'tema.html']))
   })
 })
 
