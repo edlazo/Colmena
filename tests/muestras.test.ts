@@ -11,6 +11,7 @@ import {
   parseMessage,
   parsePractica,
   parsePracticas,
+  parseReplyForm,
   parseTopic,
   parseUserName
 } from '../src/core/miel/pages'
@@ -96,6 +97,16 @@ describe.skipIf(!existsSync(join(dir, 'interno.html')))('páginas reales captura
     expect(m.rol).not.toBe('')
     expect(m.fecha).toMatch(DATE_TIME)
     expect(m.texto.length).toBeGreaterThan(0)
+  })
+
+  it.skipIf(!existsSync(join(dir, 'mensaje.html')))('responder un mensaje', () => {
+    const r = parseReplyForm(read('mensaje'))
+
+    if (r) {
+      expect(r.respondeA).toMatch(/^\d+$/)
+      expect(r.destinatario.id).toMatch(/^\d+$/)
+      expect(r.destinatario.tipo).toMatch(/^[a-z]+$/)
+    }
   })
 
   it.skipIf(!existsSync(join(dir, 'tema.html')))('publicaciones de un tema', () => {

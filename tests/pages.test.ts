@@ -14,6 +14,7 @@ import {
   parseMielDate,
   parsePractica,
   parsePracticas,
+  parseReplyForm,
   parseTopic,
   parseUserName,
   UnexpectedPageError
@@ -475,6 +476,37 @@ describe('mensaje abierto', () => {
   it('avisa si llega otra página', () => {
     expect(() => parseMessage(fixture('mensajes'))).toThrow(UnexpectedPageError)
     expect(() => parseMessage(LOGIN)).toThrow(NotLoggedInError)
+  })
+})
+
+describe('escribir mensajes', () => {
+  it('responder: el número del mensaje y quien lo escribió, que MIeL deja fijo como destinatario', () => {
+    expect(parseReplyForm(fixture('mensaje'))).toEqual({ respondeA: '70002', destinatario: { tipo: 'tutor', id: '501' } })
+  })
+
+  it('responder: otro tipo de contacto y un nombre con punto y coma se leen igual', () => {
+    const page = fixture('mensaje')
+      .replaceAll('"contactName":"Docente, Ana"', '"contactName":"Docente; Ana"')
+      .replaceAll('"contactType":"tutor"', '"contactType":"alumno_comision"')
+
+    expect(parseReplyForm(page)).toEqual({ respondeA: '70002', destinatario: { tipo: 'alumno_comision', id: '501' } })
+  })
+
+  it('responder: sin remitente, como el script de MIeL, al primer destinatario', () => {
+    const page = fixture('mensaje')
+      .replaceAll(/var remitente = \{.*\};/g, 'var remitente = null;')
+      .replace('var destinatario = [];', 'var destinatario = [{"contactId":502,"contactName":"AYUDANTE, BRUNO","contactType":"tutor"}];')
+
+    expect(parseReplyForm(page)).toEqual({ respondeA: '70002', destinatario: { tipo: 'tutor', id: '502' } })
+  })
+
+  it('sin formulario o sin remitente no se puede responder; con otra dirección o sin el texto, no se manda a ciegas', () => {
+    const page = fixture('mensaje')
+    expect(parseReplyForm(fixture('mensajes'))).toBeNull()
+    expect(parseReplyForm(page.replaceAll(/var remitente = \{.*\};/g, 'var remitente = null;'))).toBeNull()
+    expect(() => parseReplyForm(page.replace('event/enviarRespuesta', 'event/otraCosa'))).toThrow(UnexpectedPageError)
+    expect(() => parseReplyForm(page.replace('id="textoBase64"', 'id="otro"'))).toThrow(UnexpectedPageError)
+    expect(() => parseReplyForm(LOGIN)).toThrow(NotLoggedInError)
   })
 })
 

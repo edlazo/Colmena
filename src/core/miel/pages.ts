@@ -119,6 +119,22 @@ export interface MensajeCompleto {
   texto: string
 }
 
+/**
+ * A quién se le escribe, como lo manda MIeL: un campo `<tipo>[]` con el número. `tutores` con `0` es
+ * "Todos los tutores".
+ */
+export interface Destinatario {
+  tipo: string
+  id: string
+}
+
+/** Lo que hace falta para responder un mensaje recibido: a quién y el número del mensaje. */
+export interface Respuesta {
+  respondeA: string
+  /** Quien escribió el mensaje: MIeL lo deja fijo como destinatario. */
+  destinatario: Destinatario
+}
+
 /** Una publicación dentro de un tema del foro. */
 export interface PublicacionForo {
   id: string
@@ -488,6 +504,48 @@ export function parseMessage(html: string): MensajeCompleto {
     fecha: requireDate(fecha ?? '', 'el mensaje'),
     texto: richText(first('.contrastify', header))
   }
+}
+
+/**
+ * El formulario para responder un mensaje recibido, o `null` si MIeL no ofrece a quién responderle.
+ * El destinatario lo deja fijo un script de la página (`var remitente = {…}`).
+ */
+export function parseReplyForm(html: string): Respuesta | null {
+  const doc = parseHtml(html)
+  if (isLoginPage(doc)) throw new NotLoggedInError()
+  const form = first('#formResponder', doc)
+  if (!form) return null
+  checkForm(form, /\/mensajeria\/event\/enviarRespuesta\/comision\/\d+$/, ['#respondeA', '#textoBase64[name=texto]'])
+  const respondeA = requireId(attr(first('#respondeA', form), 'value'), 'una respuesta sin el número del mensaje')
+
+  // Como el script de MIeL: sin remitente, responde a `destinatario[0]`. Esa rama todavía no se vio en
+  // una página real; si su forma es otra, el mensaje queda como "no se puede responder".
+  const contacto = scriptValue(html, 'remitente') ?? (scriptValue(html, 'destinatario') as unknown[] | null)?.[0]
+  if (contacto === null || contacto === undefined) return null
+  const { contactId, contactType } = contacto as { contactId?: unknown; contactType?: unknown }
+  const id = String(contactId ?? '')
+  const tipo = String(contactType ?? '')
+  // El tipo va como nombre de campo (`<tipo>[]`): solo letras y guion bajo.
+  if (!/^\d+$/.test(id) || !/^[a-zA-Z_]+$/.test(tipo)) throw new UnexpectedPageError('el remitente del mensaje no tiene la forma esperada')
+  return { respondeA, destinatario: { tipo, id } }
+}
+
+/** El valor de `var <name> = …;` en un script de la página, o `null` si no está. Va hasta el final del renglón. */
+function scriptValue(html: string, name: string): unknown {
+  const value = new RegExp(`var ${name} = (.*);\\s*$`, 'm').exec(html)?.[1]
+  if (value === undefined) return null
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    throw new UnexpectedPageError(`el ${name} del mensaje no se puede leer`)
+  }
+}
+
+/** La app manda los mensajes a esta dirección con estos campos: si MIeL los cambia, mejor no mandar a ciegas. */
+function checkForm(form: Element, action: RegExp, fields: string[]): void {
+  if (!action.test(attr(form, 'action') ?? '')) throw new UnexpectedPageError('el formulario de mensajes se manda a otra dirección')
+  const missing = fields.find((field) => first(field, form) === null)
+  if (missing) throw new UnexpectedPageError(`al formulario de mensajes le falta ${missing}`)
 }
 
 export function parseTopic(html: string): PublicacionForo[] {
