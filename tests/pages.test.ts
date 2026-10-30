@@ -16,6 +16,8 @@ import {
   parsePractica,
   parsePracticas,
   parseReplyForm,
+  parseSentList,
+  parseSentMessage,
   parseTopic,
   parseUserName,
   UnexpectedPageError
@@ -533,6 +535,37 @@ describe('escribir mensajes', () => {
     expect(parseComposeForm(page.replace(/(<\/i>\s*)Docente, Ana/, '$1<span>Docente, Ana</span>'))[1]?.nombre).toBe('Docente, Ana')
     expect(() => parseComposeForm(page.replaceAll(/data-type="tutor(es)?"/g, 'data-type="alumno"'))).toThrow(UnexpectedPageError)
     expect(() => parseComposeForm(LOGIN)).toThrow(NotLoggedInError)
+  })
+
+  it('enviados: número, fecha sin hora, destinatario y asunto, del más nuevo al más viejo', () => {
+    expect(parseSentList(fixture('enviados'))).toEqual([
+      { id: '70601', fecha: '2026-10-20', destinatario: 'Docente, Ana', asunto: 'Consulta sobre el TP 1' },
+      { id: '70600', fecha: '2026-10-06', destinatario: 'Todos los tutores', asunto: 'Fecha del parcial' }
+    ])
+    expect(() => parseSentList(fixture('mensajes'))).toThrow(UnexpectedPageError)
+  })
+
+  it('un enviado abierto: asunto, destinatario, fecha con hora y texto', () => {
+    expect(parseSentMessage(fixture('enviado'))).toEqual({
+      id: '70601',
+      asunto: 'Consulta sobre el TP 1',
+      para: 'Docente, Ana',
+      fecha: '2026-10-20T21:05:40',
+      texto: ['Hola, Ana.', '', '¿El TP 1 se puede entregar en grupos de tres?', '', 'Gracias.'].join('\n')
+    })
+    expect(() => parseSentMessage(fixture('mensajes'))).toThrow(UnexpectedPageError)
+  })
+
+  it('un enviado abierto: el número sale de "Reenviar", no de un enlace dentro del texto; sin "Para:" no sirve', () => {
+    const page = fixture('enviado')
+    const conEnlace = page.replace(
+      '<p>Gracias.</p>',
+      '<p>Como en <a href="https://miel.unlam.edu.ar/mensajeria/redactar/comision/1001/enviado/70999">el anterior</a>.</p>'
+    )
+
+    expect(parseSentMessage(conEnlace).id).toBe('70601')
+    expect(() => parseSentMessage(page.replace('<div class="w3-text-grey">Para: Docente, Ana</div>', ''))).toThrow(UnexpectedPageError)
+    expect(() => parseSentMessage(LOGIN)).toThrow(NotLoggedInError)
   })
 })
 
