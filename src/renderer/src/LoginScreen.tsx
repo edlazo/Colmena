@@ -9,6 +9,7 @@ type LoginState = Exclude<AuthState, { status: 'signedIn' | 'offline' }>
 export function LoginScreen({ auth }: { auth: LoginState }) {
   const [usuario, setUsuario] = useState('usuario' in auth ? auth.usuario : '')
   const [clave, setClave] = useState('')
+  const [ingreso, setIngreso] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
 
   const busy = auth.status === 'signingIn'
@@ -21,7 +22,7 @@ export function LoginScreen({ auth }: { auth: LoginState }) {
     // La contraseña no queda en la interfaz después de enviarla.
     setClave('')
     try {
-      await window.app.auth.signIn(usuario, enviada)
+      await window.app.auth.signIn(usuario, enviada, ingreso ? 'ingreso' : 'miel')
     } catch {
       setFallo('No se pudo iniciar sesión. Probá de nuevo.')
     }
@@ -37,6 +38,16 @@ export function LoginScreen({ auth }: { auth: LoginState }) {
         <h1 id="login-titulo">Ingresá con tu cuenta de MIeL</h1>
 
         <BrakeBanner />
+
+        <div className="login-sitio">
+          <button type="button" role="switch" aria-checked={ingreso} className="switch" disabled={busy} onClick={() => setIngreso(!ingreso)}>
+            <span className="switch-track" aria-hidden="true" />
+            MIeL Ingreso
+          </button>
+          <p className="hint">
+            {ingreso ? 'Cuenta del curso de ingreso, en mielingreso.unlam.edu.ar.' : 'Cuenta de la carrera, en miel.unlam.edu.ar.'}
+          </p>
+        </div>
 
         <label className="field">
           Usuario

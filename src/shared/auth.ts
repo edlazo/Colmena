@@ -12,6 +12,9 @@
  * `nombre` es el de la persona como lo muestra MIeL ("APELLIDO, NOMBRES"); llega con la primera
  * vuelta, así que al principio puede faltar.
  */
+/** A qué MIeL se entra: el de la carrera o el del curso de ingreso (mielingreso.unlam.edu.ar). */
+export type SitioMiel = 'miel' | 'ingreso'
+
 export type AuthState =
   | { status: 'signedOut'; detalle?: string }
   | { status: 'signingIn'; usuario: string }

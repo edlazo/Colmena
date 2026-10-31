@@ -1,4 +1,4 @@
-import type { AuthState } from '../../shared/auth'
+import type { AuthState, SitioMiel } from '../../shared/auth'
 import type { MielClient } from '../miel/client'
 import { MielError, type MielSession } from '../miel/session'
 import type { AccountData } from './account-data'
@@ -11,15 +11,18 @@ export class AuthService {
   private readonly session: MielSession
   private readonly credentials: CredentialStore
   private readonly data: AccountData
+  private readonly useSite: (sitio: SitioMiel) => void
   private readonly listeners = new Set<Listener>()
   private state: AuthState = { status: 'signedOut' }
   private inFlight: Promise<AuthState> | null = null
 
-  constructor(client: MielClient, session: MielSession, credentials: CredentialStore, data: AccountData) {
+  /** `useSite` apunta la sesión al MIeL elegido; se llama antes de hablar con MIeL. */
+  constructor(client: MielClient, session: MielSession, credentials: CredentialStore, data: AccountData, useSite: (sitio: SitioMiel) => void = () => {}) {
     this.client = client
     this.session = session
     this.credentials = credentials
     this.data = data
+    this.useSite = useSite
   }
 
   getState(): AuthState {
@@ -44,10 +47,11 @@ export class AuthService {
       }
 
       this.setState({ status: 'signingIn', usuario: saved.usuario })
+      this.useSite(saved.sitio)
       try {
         // La sesión de MIeL vence sola de un día para el otro; si sigue viva no hace falta entrar de nuevo.
         if ((await this.session.hasCookies()) && (await this.client.isLogged())) {
-          await this.data.claim(saved.usuario)
+          await this.data.claim(accountKey(saved))
           return this.setState({ status: 'signedIn', usuario: saved.usuario })
         }
         return await this.login(saved, false)
@@ -58,11 +62,12 @@ export class AuthService {
   }
 
   /** Inicio de sesión con los datos que el usuario acaba de escribir. */
-  signIn(usuario: string, clave: string): Promise<AuthState> {
+  signIn(usuario: string, clave: string, sitio: SitioMiel = 'miel'): Promise<AuthState> {
     return this.exclusive(async () => {
       this.setState({ status: 'signingIn', usuario })
+      this.useSite(sitio)
       try {
-        return await this.login({ usuario, clave }, true)
+        return await this.login({ usuario, clave, sitio }, true)
       } catch (err) {
         return this.setState({ status: 'signedOut', detalle: describe(err) })
       }
@@ -92,7 +97,7 @@ export class AuthService {
     const result = await this.client.login(usuario, credentials.clave)
 
     if (result === 'ok') {
-      await this.data.claim(usuario)
+      await this.data.claim(accountKey(credentials))
       await this.credentials.save(credentials)
       await this.session.persist()
       return this.setState({ status: 'signedIn', usuario })
@@ -134,6 +139,14 @@ export class AuthService {
     for (const listener of this.listeners) listener(state)
     return state
   }
+}
+
+/**
+ * De quién son los datos guardados. El mismo usuario en el MIeL de ingreso es otra cuenta: sus datos no
+ * se mezclan. Las del MIeL de la carrera quedan como antes, solo con el usuario.
+ */
+function accountKey({ usuario, sitio }: Credentials): string {
+  return sitio === 'ingreso' ? `ingreso:${usuario}` : usuario
 }
 
 function describe(err: unknown): string {

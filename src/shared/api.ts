@@ -1,4 +1,4 @@
-import type { AuthState } from './auth'
+import type { AuthState, SitioMiel } from './auth'
 import type { BrakeState } from './brake'
 import type { CalendarState } from './calendar'
 import type { EnvioDeEntrega, FormularioDeEntrega, PedidoDeEntrega, ResultadoDeEntrega } from './entregas'
@@ -20,7 +20,7 @@ import type { UpdateState } from './updates'
 export interface AppApi {
   auth: {
     getState(): Promise<AuthState>
-    signIn(usuario: string, clave: string): Promise<AuthState>
+    signIn(usuario: string, clave: string, sitio: SitioMiel): Promise<AuthState>
     signOut(): Promise<AuthState>
     /** Reintenta con las credenciales guardadas cuando el estado es `offline`. */
     retry(): Promise<AuthState>

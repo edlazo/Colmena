@@ -13,7 +13,8 @@ export class FileCredentialStore implements CredentialStore {
     if (text === null) return null
     try {
       const data: unknown = JSON.parse(text)
-      if (isCredentials(data)) return { usuario: data.usuario, clave: data.clave }
+      // Las guardadas antes de poder elegir el sitio son del MIeL de la carrera.
+      if (isCredentials(data)) return { usuario: data.usuario, clave: data.clave, sitio: 'sitio' in data && data.sitio === 'ingreso' ? 'ingreso' : 'miel' }
     } catch {
       // Un archivo ilegible equivale a no tener credenciales.
     }
@@ -29,7 +30,7 @@ export class FileCredentialStore implements CredentialStore {
   }
 }
 
-function isCredentials(data: unknown): data is Credentials {
+function isCredentials(data: unknown): data is Omit<Credentials, 'sitio'> {
   return (
     typeof data === 'object' &&
     data !== null &&

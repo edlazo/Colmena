@@ -711,6 +711,14 @@ p {
   margin: 0;
 }
 
+.login-sitio .switch {
+  padding: 0;
+}
+
+.login-sitio .hint {
+  margin-top: 2px;
+}
+
 .account-card {
   padding: 24px;
   display: flex;
