@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { MielRequest, MielResponse, MielSession } from '../src/core/miel/session'
-import { captureSamples, findComisionIds, pickMessage, pickPractica, pickTopic, type CaptureReport } from '../src/main/capture'
+import { captureSamples, findComisionIds, pickMessage, pickPractica, pickSent, pickTopic, type CaptureReport } from '../src/main/capture'
 
 const fixture = (name: string) => readFileSync(join(process.cwd(), 'fixtures', 'miel', `${name}.html`), 'utf8')
 
@@ -147,10 +147,7 @@ describe('abrir una práctica, un mensaje y un tema', () => {
     session.pages['/portafolio/practicas/comision/4321'] = { status: 200, body: fixture('practicas') }
     session.pages['/mensajeria/entrada/comision/4321'] = { status: 200, body: fixture('mensajes') }
     session.pages['/forov2/temas/comision/4321'] = { status: 200, body: fixture('foro') }
-    session.pages['/mensajeria/salida/comision/4321'] = {
-      status: 200,
-      body: '<table class="tabla-mensajes"><tr><td><a class="verMensaje" href="https://miel.unlam.edu.ar/mensajeria/verSalida/comision/4321/pag/1/from/salida/id/70501">Consulta</a></td></tr></table>'
-    }
+    session.pages['/mensajeria/salida/comision/4321'] = { status: 200, body: fixture('enviados') }
   })
 
   it('abre una práctica, un mensaje ya leído, el último enviado y un tema sin nada por leer', async () => {
@@ -164,7 +161,7 @@ describe('abrir una práctica, un mensaje y un tema', () => {
       '/mensajeria/verEntrada/comision/4321/pag/1/from/entrada/id/70002',
       '/mensajeria/redactar/comision/4321',
       '/mensajeria/salida/comision/4321',
-      '/mensajeria/verSalida/comision/4321/pag/1/from/salida/id/70501',
+      '/mensajeria/verSalida/comision/4321/pag/1/from/salida/id/70601',
       '/forov2/temas/comision/4321',
       '/forov2/mensajes/comision/4321/tema/80003',
       '/contenido/archivos/comision/4321',
@@ -213,5 +210,7 @@ describe('qué práctica, qué mensaje y qué tema abrir', () => {
     expect(pickMessage('<main><h1>Bandeja de Entrada</h1></main>')).toBeNull()
     expect(pickTopic('<main><h1>Temas abiertos</h1></main>')).toBeNull()
     expect(pickMessage('<p>otra cosa</p>')).toBeNull()
+    expect(pickSent('<main><h1>Bandeja de Salida</h1></main>')).toBeNull()
+    expect(pickSent(fixture('mensajes'))).toBeNull()
   })
 })
