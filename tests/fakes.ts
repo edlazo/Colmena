@@ -5,7 +5,7 @@ import { MielError, type MielRequest, type MielResponse, type MielSession } from
 /** MIeL de mentira en memoria: una cuenta válida, una bloqueada y una sesión por cookie. */
 export class FakeMiel implements MielSession {
   readonly requests: MielRequest[] = []
-  valid: Credentials = { usuario: 'alumno', clave: 'correcta' }
+  valid: Credentials = { usuario: 'alumno', clave: 'correcta', sitio: 'miel' }
   blockedUser = 'bloqueado'
   down = false
   /** Estado con el que responden las páginas; distinto de 200 simula a MIeL en mantenimiento. */

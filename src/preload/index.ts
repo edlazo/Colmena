@@ -10,7 +10,7 @@ import type { UpdateState } from '../shared/updates'
 const api: AppApi = {
   auth: {
     getState: () => ipcRenderer.invoke(IpcChannel.authGetState),
-    signIn: (usuario, clave) => ipcRenderer.invoke(IpcChannel.authSignIn, usuario, clave),
+    signIn: (usuario, clave, sitio) => ipcRenderer.invoke(IpcChannel.authSignIn, usuario, clave, sitio),
     signOut: () => ipcRenderer.invoke(IpcChannel.authSignOut),
     retry: () => ipcRenderer.invoke(IpcChannel.authRetry),
     onChange: (listener) => {

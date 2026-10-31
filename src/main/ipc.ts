@@ -44,9 +44,10 @@ export function registerIpc(auth: AuthService, sync: SyncLoop, brake: Brake, ipc
     return auth.signOut()
   })
   handle(IpcChannel.authRetry, () => auth.resume())
-  handle(IpcChannel.authSignIn, (usuario, clave) => {
+  handle(IpcChannel.authSignIn, (usuario, clave, sitio) => {
     if (!isField(usuario) || !isField(clave)) throw new Error('Usuario o contraseña inválidos')
-    return auth.signIn(usuario.trim(), clave)
+    if (sitio !== 'miel' && sitio !== 'ingreso') throw new Error('MIeL inválido')
+    return auth.signIn(usuario.trim(), clave, sitio)
   })
 
   handle(IpcChannel.syncGetState, () => sync.getState())

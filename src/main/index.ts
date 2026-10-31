@@ -27,7 +27,7 @@ import { SyncSchedule } from '../core/sync/schedule'
 import { SyncLoop } from '../core/sync/sync-loop'
 import { alsoInWindows } from '../renderer/src/view/notifications'
 import { IpcChannel } from '../shared/api'
-import type { AuthState } from '../shared/auth'
+import type { AuthState, SitioMiel } from '../shared/auth'
 import type { AppSection } from '../shared/notifications'
 import { FileBrakeStore } from './brake-store'
 import { captureSamples } from './capture'
@@ -60,7 +60,11 @@ import { registerUpdatesIpc } from './updates-ipc'
 import { ElectronMielSession } from './miel-session'
 import { createTray } from './tray'
 
-const MIEL_URL = 'https://miel.unlam.edu.ar'
+/** Los dos MIeL: el de la carrera y el del curso de ingreso. Es el mismo sistema en otra dirección. */
+const MIEL_SITES: Record<SitioMiel, string> = {
+  miel: 'https://miel.unlam.edu.ar',
+  ingreso: 'https://mielingreso.unlam.edu.ar'
+}
 
 /** Cuánto se espera, al salir, a que termine la vuelta en curso y se cierre la base. */
 const QUIT_TIMEOUT_MS = 10_000
@@ -74,7 +78,7 @@ const UPLOAD_QUIT_MAX_MS = 5 * 60_000
  */
 function resolveBaseUrl(): { url: string; fake: boolean } {
   const override = process.env['MIEL_BASE_URL']
-  if (!override || app.isPackaged) return { url: MIEL_URL, fake: false }
+  if (!override || app.isPackaged) return { url: MIEL_SITES.miel, fake: false }
   const parsed = new URL(override)
   if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
     throw new Error('MIEL_BASE_URL solo acepta un servidor de pruebas local')
@@ -83,6 +87,8 @@ function resolveBaseUrl(): { url: string; fake: boolean } {
 }
 
 const miel = resolveBaseUrl()
+/** La dirección de cada MIeL. Contra el MIeL falso, los dos son el mismo servidor de pruebas. */
+const siteUrl = (sitio: SitioMiel): string => (miel.fake ? miel.url : MIEL_SITES[sitio])
 // Las pruebas contra el MIeL falso no comparten datos con la cuenta real.
 if (miel.fake) app.setPath('userData', `${app.getPath('userData')} (pruebas)`)
 
@@ -193,7 +199,7 @@ function createWindow(): void {
 
   // La ventana solo muestra la interfaz propia; los enlaces a MIeL se abren en el navegador.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(`${MIEL_URL}/`)) void shell.openExternal(url)
+    if (Object.values(MIEL_SITES).some((site) => url.startsWith(`${site}/`))) void shell.openExternal(url)
     return { action: 'deny' }
   })
   mainWindow.webContents.on('will-navigate', (event, url) => {
@@ -273,12 +279,10 @@ if (!app.requestSingleInstanceLock()) {
         }
       })
       const requestLog = new DatabaseRequestLog(database)
-      const session = new BrakedSession(
-        new ElectronMielSession(miel.url, new EncryptedFile(join(userData, 'sesion.bin'))),
-        brake,
-        requestLog
-      )
       const credentials = new FileCredentialStore(new EncryptedFile(join(userData, 'credenciales.bin')))
+      // La sesión arranca apuntando al MIeL de la cuenta guardada; al entrar con otra, cambia.
+      const mielSession = new ElectronMielSession(siteUrl((await credentials.load())?.sitio ?? 'miel'), new EncryptedFile(join(userData, 'sesion.bin')))
+      const session = new BrakedSession(mielSession, brake, requestLog)
       const client = new MielClient(session)
       // Antes de borrar los datos de la cuenta (cerrar sesión, o entrar con otro usuario), se
       // desconecta Google y se borra su calendario: si no, el de la cuenta anterior sigue avisando.
@@ -287,7 +291,9 @@ if (!app.requestSingleInstanceLock()) {
         await materialSync.wipe().catch((err: unknown) => console.error('No se pudo borrar el material', err))
         await calendar.disconnect().catch((err: unknown) => console.error('No se pudo desconectar Google Calendar', err))
       }
-      const auth = new AuthService(client, session, credentials, new DatabaseAccountData(database, beforeWipe))
+      const auth = new AuthService(client, session, credentials, new DatabaseAccountData(database, beforeWipe), (sitio) =>
+        mielSession.setOrigin(siteUrl(sitio))
+      )
 
       const reminders = new ReminderStore(database)
       // El cliente de Google sale de .env.local al armar la app; sin él, Google Calendar no aparece.
@@ -447,7 +453,7 @@ if (!app.requestSingleInstanceLock()) {
 
       const ipc = createIpc(() => mainWindow)
       registerIpc(auth, loop, brake, ipc)
-      registerPanelIpc(panel, miel.url, ipc)
+      registerPanelIpc(panel, () => mielSession.origin, ipc)
       registerRemindersIpc(new RemindersService(database, reminders, panel), ipc)
       registerMateriasIpc(materias, ipc)
       const materialOpener = new MaterialOpener({

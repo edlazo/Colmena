@@ -11,7 +11,7 @@ const UPLOAD_IDLE_MS = 60_000
 
 /** Peticiones a MIeL con el motor de Chrome de Electron, igual que un navegador. */
 export class ElectronMielSession implements MielSession {
-  private readonly baseUrl: string
+  private baseUrl: string
   private readonly cookieFile: EncryptedFile
   private readonly ses: Session
   private restored: Promise<void> | null = null
@@ -25,6 +25,16 @@ export class ElectronMielSession implements MielSession {
     this.ses = session.fromPartition('miel')
     // MIeL ve el mismo User-Agent e idiomas que si el usuario entrara desde Chrome.
     this.ses.setUserAgent(chromeUserAgent(process.versions.chrome), chromeAcceptLanguages(app.getLocale()))
+  }
+
+  /** El MIeL al que apunta: el de la carrera o el de ingreso. */
+  get origin(): string {
+    return this.baseUrl
+  }
+
+  /** Cambia de MIeL. Se llama antes de entrar, nunca con un pedido en curso. */
+  setOrigin(url: string): void {
+    this.baseUrl = url
   }
 
   currentPage(): string | null {

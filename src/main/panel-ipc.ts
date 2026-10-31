@@ -4,7 +4,7 @@ import type { PanelService } from '../core/panel/panel-service'
 import { IpcChannel } from '../shared/api'
 import type { Ipc } from './ipc'
 
-export function registerPanelIpc(panel: PanelService, mielUrl: string, ipc: Ipc): void {
+export function registerPanelIpc(panel: PanelService, mielUrl: () => string, ipc: Ipc): void {
   const id = (value: unknown): number => {
     if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) throw new Error('Recordatorio inválido')
     return value
@@ -19,7 +19,7 @@ export function registerPanelIpc(panel: PanelService, mielUrl: string, ipc: Ipc)
   // Los enlaces del panel se abren en el navegador, siempre dentro de MIeL.
   ipc.handle(IpcChannel.mielOpen, async (value) => {
     if (!isMielPath(value)) throw new Error('Enlace inválido')
-    await shell.openExternal(`${mielUrl}${value}`)
+    await shell.openExternal(`${mielUrl()}${value}`)
   })
 
   panel.onChange(() => ipc.send(IpcChannel.panelChanged))

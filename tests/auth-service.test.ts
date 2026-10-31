@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { AuthService } from '../src/core/auth/auth-service'
+import type { Credentials } from '../src/core/auth/credential-store'
 import { MielClient } from '../src/core/miel/client'
-import type { AuthState } from '../src/shared/auth'
+import type { AuthState, SitioMiel } from '../src/shared/auth'
 import { FakeMiel, MemoryAccountData, MemoryCredentialStore } from './fakes'
 
-function setup(saved: { usuario: string; clave: string } | null = null) {
+function setup(saved: Credentials | null = null, sites: SitioMiel[] = []) {
   const miel = new FakeMiel()
   const store = new MemoryCredentialStore(saved)
   const data = new MemoryAccountData()
-  const auth = new AuthService(new MielClient(miel), miel, store, data)
+  const auth = new AuthService(new MielClient(miel), miel, store, data, (sitio) => sites.push(sitio))
   const states: AuthState[] = []
   auth.onChange((s) => states.push(s))
   return { miel, store, data, auth, states }
@@ -28,6 +29,31 @@ describe('nombre de la persona', () => {
   })
 })
 
+describe('MIeL Ingreso', () => {
+  it('entrar al de ingreso apunta la sesión ahí antes de hablar con MIeL, guarda el sitio y es otra cuenta', async () => {
+    const sites: SitioMiel[] = []
+    const { store, data, auth } = setup(null, sites)
+    await auth.signIn('alumno', 'correcta')
+
+    await auth.signIn('alumno', 'correcta', 'ingreso')
+
+    expect(sites).toEqual(['miel', 'ingreso'])
+    expect(store.saved).toEqual({ usuario: 'alumno', clave: 'correcta', sitio: 'ingreso' })
+    // El mismo usuario en el otro MIeL: los datos de la carrera se borran antes de usar la base.
+    expect(data.owner).toBe('ingreso:alumno')
+    expect(data.wipes).toBe(1)
+  })
+
+  it('al abrir la app vuelve al MIeL de la cuenta guardada', async () => {
+    const sites: SitioMiel[] = []
+    const { data, auth } = setup({ usuario: 'alumno', clave: 'correcta', sitio: 'ingreso' }, sites)
+
+    expect((await auth.resume()).status).toBe('signedIn')
+    expect(sites).toEqual(['ingreso'])
+    expect(data.owner).toBe('ingreso:alumno')
+  })
+})
+
 describe('signIn', () => {
   it('guarda las credenciales y la sesión cuando MIeL acepta', async () => {
     const { miel, store, auth, states } = setup()
@@ -36,7 +62,7 @@ describe('signIn', () => {
 
     expect(state).toEqual({ status: 'signedIn', usuario: 'alumno' })
     expect(states.map((s) => s.status)).toEqual(['signingIn', 'signedIn'])
-    expect(store.saved).toEqual({ usuario: 'alumno', clave: 'correcta' })
+    expect(store.saved).toEqual({ usuario: 'alumno', clave: 'correcta', sitio: 'miel' })
     expect(miel.persisted).toBe(1)
   })
 
@@ -145,7 +171,7 @@ describe('resume', () => {
   })
 
   it('si MIeL rechaza las credenciales guardadas, las borra y no reintenta nunca', async () => {
-    const { miel, store, auth } = setup({ usuario: 'alumno', clave: 'vieja' })
+    const { miel, store, auth } = setup({ usuario: 'alumno', clave: 'vieja', sitio: 'miel' })
 
     expect(await auth.resume()).toEqual({ status: 'rejected', usuario: 'alumno', manual: false })
     expect(store.saved).toBeNull()
@@ -156,7 +182,7 @@ describe('resume', () => {
   })
 
   it('sin conexión conserva las credenciales para reintentar después', async () => {
-    const { miel, store, auth } = setup({ usuario: 'alumno', clave: 'correcta' })
+    const { miel, store, auth } = setup({ usuario: 'alumno', clave: 'correcta', sitio: 'miel' })
     miel.down = true
 
     expect(await auth.resume()).toEqual({
@@ -248,7 +274,7 @@ describe('datos de la cuenta', () => {
   it('se conservan si MIeL rechaza las credenciales guardadas', async () => {
     const { miel, data, auth } = setup()
     await auth.signIn('alumno', 'correcta')
-    miel.valid = { usuario: 'alumno', clave: 'nueva' }
+    miel.valid = { usuario: 'alumno', clave: 'nueva', sitio: 'miel' }
     miel.expire()
     miel.reopenApp()
 
@@ -260,7 +286,7 @@ describe('datos de la cuenta', () => {
   it('se borran cuando después de un rechazo entra otra cuenta', async () => {
     const { miel, data, auth } = setup()
     await auth.signIn('alumno', 'correcta')
-    miel.valid = { usuario: 'otra', clave: 'clave' }
+    miel.valid = { usuario: 'otra', clave: 'clave', sitio: 'miel' }
     miel.expire()
     miel.reopenApp()
     await auth.resume()
