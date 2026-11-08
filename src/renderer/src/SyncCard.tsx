@@ -17,7 +17,7 @@ export function SyncCard() {
   if (view === null) return null
 
   return (
-    <section className="side-card" aria-label="Estado de la sincronización">
+    <section className="side-card" aria-label="Estado de la sincronización" data-tour="sincronizacion">
       <div className="side-card-head">
         <Hex {...HEX_COLORS[view.tone]}>
           <Icon name={view.icon} size={18} />
