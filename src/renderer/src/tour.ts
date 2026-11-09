@@ -7,7 +7,6 @@ const SEEN_KEY = 'colmena:recorrido-visto'
 let current: Driver | undefined
 
 export const tourSeen = (): boolean => localStorage.getItem(SEEN_KEY) !== null
-export const markTourSeen = (): void => localStorage.setItem(SEEN_KEY, '1')
 
 /** Arranca el recorrido guiado sobre la pantalla que está a la vista. */
 export function startTour(): void {
@@ -35,8 +34,10 @@ export function startTour(): void {
     closeBtnLabel: 'Saltar el recorrido',
     popoverClass: 'colmena-tour',
     stageRadius: 10,
-    onDestroyed: (_element, _step, { reason }) => {
-      if (quedoVisto(reason)) markTourSeen()
+    // onDestroyed se saltea si se cierra antes de que el paso termine de dibujarse (con la ventana oculta, nunca termina).
+    onDestroyStarted: (_element, _step, { reason, driver }) => {
+      if (quedoVisto(reason)) localStorage.setItem(SEEN_KEY, '1')
+      driver.destroy()
     }
   })
   current.drive()

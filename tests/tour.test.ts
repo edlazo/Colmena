@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { quedoVisto, RECORRIDO } from '../src/renderer/src/view/tour'
+import type { AuthState } from '../src/shared/auth'
+import { estadoFirme, pedirRecorrido, quedoVisto, RECORRIDO } from '../src/renderer/src/view/tour'
 
 const RENDERER = join(process.cwd(), 'src', 'renderer', 'src')
 const source = readdirSync(RENDERER)
@@ -32,6 +33,29 @@ describe('recorrido guiado', () => {
   it('queda visto si la persona lo termina o lo saltea, no si lo corta la app', () => {
     for (const motivo of ['done', 'close', 'escape', 'overlay']) expect(quedoVisto(motivo)).toBe(true)
     for (const motivo of ['api', 'replaced']) expect(quedoVisto(motivo)).toBe(false)
+  })
+
+  it('se pide al quedar con la sesión iniciada, no después de volver a entrar en segundo plano', () => {
+    /** Cuántas veces se pide el recorrido a lo largo de los estados de la sesión. */
+    const pedidos = (estados: AuthState['status'][], visto = false) => {
+      let firme: AuthState['status'] | null = null
+      let veces = 0
+      for (const estado of estados) {
+        if (pedirRecorrido(firme, estado, visto)) veces++
+        firme = estadoFirme(firme, estado)
+      }
+      return veces
+    }
+
+    // Al abrir la app: con internet o sin él.
+    expect(pedidos(['signedOut', 'signingIn', 'signedIn'])).toBe(1)
+    expect(pedidos(['signedOut', 'signingIn', 'offline'])).toBe(1)
+    // La sesión de MIeL vence y se vuelve a entrar sola, o se toca "Reintentar".
+    expect(pedidos(['signedOut', 'signingIn', 'signedIn', 'signingIn', 'signedIn', 'signingIn', 'offline', 'signingIn', 'signedIn'])).toBe(1)
+    // Cerrar sesión y volver a entrar sin haberlo visto lo pide de nuevo.
+    expect(pedidos(['signedOut', 'signingIn', 'signedIn', 'signedOut', 'signingIn', 'rejected', 'signingIn', 'signedIn'])).toBe(2)
+    // Ya visto en esta PC: nunca.
+    expect(pedidos(['signedOut', 'signingIn', 'signedIn'], true)).toBe(0)
   })
 
   it('los textos entran cómodos en el globo', () => {
