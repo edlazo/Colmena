@@ -2388,3 +2388,85 @@ mark {
   text-align: right;
   font-weight: 500;
 }
+
+/* Recorrido guiado (driver.js): el globo con los colores de la app, en claro y oscuro. */
+.driver-popover.colmena-tour {
+  max-width: 340px;
+  padding: 20px;
+  font-family: var(--font);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 8px 24px var(--toast-shadow);
+}
+
+.colmena-tour .driver-popover-title {
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.colmena-tour .driver-popover-description {
+  color: var(--text-2);
+}
+
+.colmena-tour .driver-popover-progress-text {
+  color: var(--text-2);
+}
+
+.colmena-tour .driver-popover-close-btn {
+  color: var(--text-2);
+}
+
+.colmena-tour .driver-popover-close-btn:hover,
+.colmena-tour .driver-popover-close-btn:focus-visible {
+  color: var(--text);
+}
+
+.colmena-tour .driver-popover-footer-btn {
+  padding: 6px 14px;
+  font: 500 13px var(--font);
+  color: var(--brand-ink);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  text-shadow: none;
+}
+
+.colmena-tour .driver-popover-footer-btn:hover,
+.colmena-tour .driver-popover-footer-btn:focus {
+  background: var(--neutral-soft);
+}
+
+.colmena-tour .driver-popover-next-btn {
+  color: var(--on-brand);
+  background: var(--brand-ink);
+  border-color: var(--brand-ink);
+}
+
+.colmena-tour .driver-popover-next-btn:hover,
+.colmena-tour .driver-popover-next-btn:focus {
+  background: var(--brand-ink-hover);
+}
+
+.colmena-tour .driver-popover-footer-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* La flecha toma el color del globo solo del lado que apunta. */
+.colmena-tour .driver-popover-arrow-side-left {
+  border-left-color: var(--surface);
+}
+
+.colmena-tour .driver-popover-arrow-side-right {
+  border-right-color: var(--surface);
+}
+
+.colmena-tour .driver-popover-arrow-side-top {
+  border-top-color: var(--surface);
+}
+
+.colmena-tour .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--surface);
+}

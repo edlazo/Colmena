@@ -11,7 +11,7 @@ import { CalendarSection } from './CalendarSection'
 type SessionState = Extract<AuthState, { status: 'signedIn' | 'offline' }>
 
 /** La cuenta de MIeL: con qué usuario está conectada la app, cerrar sesión y qué materias sigue. */
-export function AccountView({ auth }: { auth: SessionState }) {
+export function AccountView({ auth, onTour }: { auth: SessionState; onTour: () => void }) {
   const online = auth.status === 'signedIn'
 
   return (
@@ -45,6 +45,10 @@ export function AccountView({ auth }: { auth: SessionState }) {
           <button type="button" className="btn btn-secondary" onClick={() => void window.app.auth.signOut()}>
             <Icon name="logout" />
             {online ? 'Cerrar sesión' : 'Usar otra cuenta'}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onTour}>
+            <Icon name="tour" />
+            Ver el recorrido
           </button>
         </div>
 

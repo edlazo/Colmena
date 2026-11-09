@@ -5,8 +5,11 @@ import { Icon, Logo } from './ui'
 
 type LoginState = Exclude<AuthState, { status: 'signedIn' | 'offline' }>
 
-/** Primer inicio: usuario y contraseña de MIeL, sobre el degradado de marca. */
-export function LoginScreen({ auth }: { auth: LoginState }) {
+/**
+ * Primer inicio: usuario y contraseña de MIeL, sobre el degradado de marca. `onSignedIn` se llama si el
+ * inicio de sesión que se escribió acá salió bien, para mostrar el recorrido.
+ */
+export function LoginScreen({ auth, onSignedIn }: { auth: LoginState; onSignedIn: () => void }) {
   const [usuario, setUsuario] = useState('usuario' in auth ? auth.usuario : '')
   const [clave, setClave] = useState('')
   const [ingreso, setIngreso] = useState(false)
@@ -22,7 +25,8 @@ export function LoginScreen({ auth }: { auth: LoginState }) {
     // La contraseña no queda en la interfaz después de enviarla.
     setClave('')
     try {
-      await window.app.auth.signIn(usuario, enviada, ingreso ? 'ingreso' : 'miel')
+      const state = await window.app.auth.signIn(usuario, enviada, ingreso ? 'ingreso' : 'miel')
+      if (state.status === 'signedIn') onSignedIn()
     } catch {
       setFallo('No se pudo iniciar sesión. Probá de nuevo.')
     }

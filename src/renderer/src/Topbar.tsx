@@ -49,6 +49,7 @@ export function Topbar({ cuenta, accountOpen, onAccount }: { cuenta: string; acc
       <button
         type="button"
         className="avatar"
+        data-tour="cuenta"
         aria-label={`Cuenta de MIeL: ${cuenta}`}
         aria-current={accountOpen ? 'page' : undefined}
         onClick={onAccount}

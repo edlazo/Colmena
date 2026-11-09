@@ -32,6 +32,7 @@ export function Sidebar<Id extends string>({
             key={item.id}
             type="button"
             className="nav-link"
+            data-tour={item.id}
             aria-current={item.id === current ? 'page' : undefined}
             onClick={() => onNavigate(item.id)}
           >
