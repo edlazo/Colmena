@@ -1,5 +1,7 @@
+import type { AuthState } from '../../../shared/auth'
+
 /**
- * El recorrido guiado: se muestra a quien acaba de iniciar sesión en esta PC, y se puede volver a ver
+ * El recorrido guiado: se muestra una vez por PC a quien todavía no lo vio, y se puede volver a ver
  * desde Cuenta. Cada paso resalta el elemento con `data-tour="<anchor>"`; sin `anchor`, va centrado.
  */
 export interface PasoDelRecorrido {
@@ -9,6 +11,24 @@ export interface PasoDelRecorrido {
   /** De qué lado del elemento va el globo. Los de la barra lateral, a la derecha: abajo taparían la sección siguiente. */
   lado?: 'right' | 'bottom'
 }
+
+type EstadoDeSesion = AuthState['status'] | null
+
+const iniciada = (estado: EstadoDeSesion) => estado === 'signedIn' || estado === 'offline'
+
+/**
+ * El último estado firme de la sesión: 'signingIn' es de paso. Se pasa por él al abrir la app, al
+ * reintentar y cada vez que la sesión de MIeL vence y se vuelve a entrar en segundo plano.
+ */
+export const estadoFirme = (anterior: EstadoDeSesion, nuevo: EstadoDeSesion): EstadoDeSesion => (nuevo === 'signingIn' ? anterior : nuevo)
+
+/**
+ * Si hay que pedir el recorrido: cuando la sesión queda iniciada viniendo de no tenerla (al abrir la
+ * app o al entrar desde la pantalla de entrada), si nunca se vio en esta PC. Volver a entrar en
+ * segundo plano no lo pide de nuevo.
+ */
+export const pedirRecorrido = (firmeAnterior: EstadoDeSesion, nuevo: EstadoDeSesion, visto: boolean): boolean =>
+  !visto && iniciada(nuevo) && !iniciada(firmeAnterior)
 
 /** Si el recorrido terminó por la persona (lo completó o lo salteó) y no porque lo cortó la app. */
 export const quedoVisto = (motivo: string | undefined): boolean => motivo !== 'api' && motivo !== 'replaced'
