@@ -9,3 +9,8 @@ muestras/
 .env.*
 # Grafo de conocimiento que genera graphify en cada máquina.
 graphify-out/
+# Node, Rust y gh de este proyecto, sin instalarlos en la PC (ver scripts/entorno.ps1).
+.herramientas/
+# Lo que compilan Cargo y Tauri.
+src-tauri/target/
+src-tauri/gen/
