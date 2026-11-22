@@ -1,0 +1,34 @@
+{
+  "temas": [
+    {
+      "id": "80001",
+      "titulo": "General",
+      "descripcion": "Tema para debates y consultas en general. Comisión 01-1300.",
+      "publico": false,
+      "abierto": true,
+      "mensajes": 0,
+      "ultimoMensaje": null,
+      "sinLeer": 0
+    },
+    {
+      "id": "80002",
+      "titulo": "Clases de consultas",
+      "descripcion": "Espacio de consultas",
+      "publico": true,
+      "abierto": true,
+      "mensajes": 42,
+      "ultimoMensaje": "2026-10-13T13:17:23",
+      "sinLeer": 1
+    },
+    {
+      "id": "80003",
+      "titulo": "TP -Trabajos Prácticos Obligatorios",
+      "descripcion": "Habilitación y cierre de TP",
+      "publico": true,
+      "abierto": true,
+      "mensajes": 1,
+      "ultimoMensaje": "2026-09-28T12:58:10",
+      "sinLeer": 0
+    }
+  ]
+}

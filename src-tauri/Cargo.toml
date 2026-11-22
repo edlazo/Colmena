@@ -19,6 +19,10 @@ rusqlite = { version = "0.43.0", features = ["bundled", "serialize"] }
 wreq = { version = "=0.16.3", features = ["cookies", "gzip", "deflate", "brotli", "zstd"] }
 wreq-util = "=0.2.0"
 form_urlencoded = "1"
+scraper = "0.29.0"
+ego-tree = "0.11"
+regex = "1"
+unicode-normalization = "0.1.26"
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]

@@ -1,0 +1,25 @@
+{
+  "bandeja": {
+    "mensajes": [
+      {
+        "id": "70002",
+        "fecha": "2026-09-28",
+        "remitente": "Docente, Ana",
+        "asunto": "Resultados del examen",
+        "leido": true,
+        "adjunto": false,
+        "dePractica": false
+      },
+      {
+        "id": "70001",
+        "fecha": "2026-09-11",
+        "remitente": "Docente, Ana",
+        "asunto": "Fecha del primer parcial",
+        "leido": true,
+        "adjunto": false,
+        "dePractica": false
+      }
+    ],
+    "paginas": 2
+  }
+}

@@ -12,6 +12,8 @@ mod chrome;
 mod cifrado;
 mod espejo;
 mod materias;
+#[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con las vueltas.
+mod paginas;
 mod panel;
 #[cfg(test)]
 mod paridad;

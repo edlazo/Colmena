@@ -1,0 +1,49 @@
+{
+  "nombre": "PRUEBA, ALUMNO",
+  "comisiones": [
+    {
+      "id": "1001",
+      "nombre": "Álgebra y Geometría",
+      "codigo": "2001",
+      "comision": "01-1300",
+      "rol": "Alumno/a",
+      "sinLeer": {
+        "mensajes": 0,
+        "foro": 1
+      }
+    },
+    {
+      "id": "1002",
+      "nombre": "PROGRAMACION INICIAL",
+      "codigo": "2002",
+      "comision": "04-2300",
+      "rol": "Alumno/a",
+      "sinLeer": {
+        "mensajes": 4,
+        "foro": 12
+      }
+    },
+    {
+      "id": "1003",
+      "nombre": "Introducción a la Ingeniería",
+      "codigo": "2003",
+      "comision": "05-4300",
+      "rol": "Alumno/a",
+      "sinLeer": {
+        "mensajes": 0,
+        "foro": 0
+      }
+    },
+    {
+      "id": "9001001",
+      "nombre": "Tutorías-DEP",
+      "codigo": "TUTO_DEP",
+      "comision": "2026-INGRESO-02",
+      "rol": "Alumno/a",
+      "sinLeer": {
+        "mensajes": 1,
+        "foro": 0
+      }
+    }
+  ]
+}
