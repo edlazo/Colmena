@@ -87,7 +87,7 @@ pub struct Panel {
 }
 
 /// `aaaa-mm-ddThh:mm` en hora local: el formato de `recordatorios.vence` (`localStamp` en TypeScript).
-fn sello_local(ahora: DateTime<FixedOffset>) -> String {
+pub(crate) fn sello_local(ahora: DateTime<FixedOffset>) -> String {
     ahora.format("%Y-%m-%dT%H:%M").to_string()
 }
 
@@ -96,12 +96,12 @@ fn iso(momento: DateTime<FixedOffset>) -> String {
     momento.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
-fn enlace_de_practica(comision_id: &str, practica_id: &str) -> String {
+pub(crate) fn enlace_de_practica(comision_id: &str, practica_id: &str) -> String {
     format!("/portafolio/entregas/comision/{comision_id}/id/{practica_id}")
 }
 
 /// Como `isTeacher` de `src/core/miel/pages.ts`.
-fn es_docente(rol: &str) -> bool {
+pub(crate) fn es_docente(rol: &str) -> bool {
     !rol.trim().is_empty() && !rol.to_lowercase().contains("alumn")
 }
 
