@@ -69,7 +69,7 @@ impl Espejo {
 }
 
 /// Un valor de la tabla de ajustes (ver `SettingKey` en `src/core/db/database.ts`).
-fn ajuste(base: &Connection, clave: &str) -> Result<Option<String>, ErrorDeEspejo> {
+pub fn ajuste(base: &Connection, clave: &str) -> Result<Option<String>, ErrorDeEspejo> {
     base.query_row("SELECT valor FROM ajustes WHERE clave = ?", [clave], |fila| fila.get(0))
         .optional()
         .map_err(|_| ErrorDeEspejo::Ilegible)

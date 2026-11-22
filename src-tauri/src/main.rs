@@ -7,6 +7,7 @@
 
 mod cifrado;
 mod espejo;
+mod panel;
 mod tema;
 
 use serde_json::Value;
@@ -33,6 +34,18 @@ fn auth_get_state(espejo: State<Espejo>) -> Value {
     espejo::estado_de_la_sesion(&espejo)
 }
 
+/// El panel, con los datos de la Colmena de Electron.
+#[tauri::command(async)]
+fn panel_get(espejo: State<Espejo>) -> Result<panel::Panel, String> {
+    let base = espejo.base().map_err(|err| err.mensaje().to_string())?;
+    let leido = espejo::ajuste(&base, "app_cerrada_el")
+        .and_then(|cerrada_el| {
+            panel::leer(&base, chrono::Local::now().fixed_offset(), cerrada_el.as_deref())
+                .map_err(|_| espejo::ErrorDeEspejo::Ilegible)
+        });
+    leido.map_err(|err| err.mensaje().to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -54,7 +67,7 @@ fn main() {
             ventana.set_background_color(Some(if oscuro { FONDO_OSCURO } else { FONDO_CLARO }))?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![auth_get_state, tema::theme_set])
+        .invoke_handler(tauri::generate_handler![auth_get_state, panel_get, tema::theme_set])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Colmena (Rust)");
 }
