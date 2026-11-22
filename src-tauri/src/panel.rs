@@ -194,7 +194,7 @@ fn prorrogas(base: &Connection) -> Resultado<Vec<Prorroga>> {
 }
 
 /// De dónde salió un recordatorio: la primera fuente que se le anotó, con su autor y fecha.
-fn fuente(base: &Connection, recordatorio: i64) -> Resultado<Option<Fuente>> {
+pub(crate) fn fuente(base: &Connection, recordatorio: i64) -> Resultado<Option<Fuente>> {
     let Some((tipo, fuente_id, frase, enlace)) = base
         .query_row(
             "SELECT tipo, fuente_id, frase, enlace FROM recordatorio_fuentes WHERE recordatorio_id = ? ORDER BY rowid LIMIT 1",

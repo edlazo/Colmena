@@ -9,6 +9,7 @@ mod cifrado;
 mod espejo;
 mod materias;
 mod panel;
+mod recordatorios;
 mod tema;
 
 use chrono::{DateTime, FixedOffset};
@@ -69,6 +70,21 @@ fn materias_get(id: String, espejo: State<Espejo>) -> Result<Option<materias::De
     con_la_base(&espejo, |base| materias::detalle(base, ahora(), &id).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
+#[tauri::command(async)]
+fn reminder_list(espejo: State<Espejo>) -> Result<Vec<recordatorios::Recordatorio>, String> {
+    con_la_base(&espejo, |base| recordatorios::recordatorios(base).map_err(|_| ErrorDeEspejo::Ilegible))
+}
+
+#[tauri::command(async)]
+fn notifications_list(espejo: State<Espejo>) -> Result<Vec<recordatorios::Notificacion>, String> {
+    con_la_base(&espejo, |base| recordatorios::notificaciones(base).map_err(|_| ErrorDeEspejo::Ilegible))
+}
+
+#[tauri::command(async)]
+fn notifications_unread(espejo: State<Espejo>) -> Result<i64, String> {
+    con_la_base(&espejo, |base| recordatorios::sin_leer(base).map_err(|_| ErrorDeEspejo::Ilegible))
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -95,6 +111,9 @@ fn main() {
             panel_get,
             materias_list,
             materias_get,
+            reminder_list,
+            notifications_list,
+            notifications_unread,
             tema::theme_set
         ])
         .run(tauri::generate_context!())
