@@ -1,0 +1,396 @@
+//! El canal hacia MIeL, como `ElectronMielSession` (`src/main/miel-session.ts`): se comporta como una
+//! pestaña de Chrome, con las cookies y la página abierta. Los pedidos salen con wreq, con la huella
+//! TLS y HTTP/2 de Chrome, y con las cabeceras de `chrome.rs`. Las cookies quedan en memoria; guardarlas
+//! encriptadas, el freno y el formulario con archivo van aparte.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use wreq::cookie::Jar;
+use wreq::header::OrigHeaderMap;
+use wreq::redirect::Policy;
+use wreq_util::{Emulation, Platform, Profile};
+
+use crate::chrome::{self, Ajax, Clase, Contexto};
+
+/// Cuánto se espera una respuesta; en una bajada, cuánto puede pasar sin que lleguen datos.
+const ESPERA: Duration = Duration::from_secs(30);
+
+/// Cuántas redirecciones se siguen, como Chrome.
+const REDIRECCIONES: usize = 20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Metodo {
+    Get,
+    Post,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pedido {
+    pub metodo: Metodo,
+    /// Ruta dentro de MIeL, por ejemplo `/principal/interno/`.
+    pub ruta: String,
+    /// Campos de formulario para un POST, en orden.
+    pub formulario: Option<Vec<(String, String)>>,
+    /// Un pedido del JavaScript de la página y no una navegación: no cambia la página abierta.
+    pub ajax: Option<Ajax>,
+    /// Bajar un archivo, como al tocar su enlace: la respuesta trae los bytes y la página abierta sigue igual.
+    pub bajada: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Respuesta {
+    pub estado: u16,
+    /// Vacío en una bajada.
+    pub cuerpo: String,
+    /// Solo en una bajada.
+    pub bytes: Option<Vec<u8>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ErrorDeMiel {
+    /// No se pudo hablar con MIeL: sin conexión, sin respuesta a tiempo o una respuesta cortada.
+    Red,
+}
+
+impl ErrorDeMiel {
+    pub fn mensaje(&self) -> &'static str {
+        match self {
+            ErrorDeMiel::Red => "No se pudo conectar con MIeL",
+        }
+    }
+}
+
+pub struct SesionMiel {
+    cliente: wreq::Client,
+    cookies: Arc<Jar>,
+    origen: String,
+    idiomas: String,
+    pagina: Option<String>,
+}
+
+impl SesionMiel {
+    /// `origen` es el MIeL al que apunta (`https://miel.unlam.edu.ar`) y `locale`, el idioma de la
+    /// interfaz como lo informa Chrome (`es-419`).
+    pub fn new(origen: &str, locale: &str) -> wreq::Result<SesionMiel> {
+        let cookies = Arc::new(Jar::default());
+        let emulacion = Emulation::builder()
+            .profile(Profile::Chrome149)
+            .platform(Platform::Windows)
+            // Las cabeceras las arma `chrome.rs`, igual que en la app de Electron.
+            .headers(false)
+            .build();
+        let cliente = wreq::Client::builder()
+            .emulation(emulacion)
+            .cookie_provider(cookies.clone())
+            .redirect(Policy::limited(REDIRECCIONES))
+            .build()?;
+        Ok(SesionMiel { cliente, cookies, origen: origen.to_string(), idiomas: chrome::idiomas(locale), pagina: None })
+    }
+
+    /// El MIeL al que apunta: el de la carrera o el de ingreso.
+    pub fn origen(&self) -> &str {
+        &self.origen
+    }
+
+    /// Cambia de MIeL. Se llama antes de entrar, nunca con un pedido en curso.
+    pub fn cambiar_origen(&mut self, origen: &str) {
+        self.origen = origen.to_string();
+    }
+
+    /// Dirección de la página abierta, o `None` si todavía no se abrió ninguna.
+    pub fn pagina_abierta(&self) -> Option<&str> {
+        self.pagina.as_deref()
+    }
+
+    pub fn tiene_cookies(&self) -> bool {
+        self.cookies.matches(self.origen.as_str()).next().is_some()
+    }
+
+    /// Borra las cookies y cierra la página abierta.
+    pub fn borrar(&mut self) {
+        self.cookies.clear();
+        self.pagina = None;
+    }
+
+    /// Un pedido que se deja de esperar (se suelta el futuro) se corta.
+    pub async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel> {
+        let clase = match pedido.ajax {
+            Some(espera) => Clase::Ajax { espera, con_formulario: pedido.formulario.is_some() },
+            None => Clase::Navegacion,
+        };
+        let cabeceras = chrome::cabeceras(
+            clase,
+            &Contexto {
+                version: chrome::VERSION_DE_CHROME,
+                origen: &self.origen,
+                pagina: self.pagina.as_deref(),
+                idiomas: &self.idiomas,
+            },
+        );
+
+        let url = format!("{}{}", self.origen, pedido.ruta);
+        let mut orden = OrigHeaderMap::with_capacity(cabeceras.len());
+        let mut armado = match pedido.metodo {
+            Metodo::Get => self.cliente.get(url),
+            Metodo::Post => self.cliente.post(url),
+        };
+        for (nombre, valor) in cabeceras {
+            // La cookie la agrega wreq desde el frasco; Chrome la manda justo antes de `priority`.
+            if nombre == "priority" {
+                orden.insert("cookie");
+            }
+            orden.insert(nombre);
+            armado = armado.header(nombre, valor);
+        }
+        armado = armado.orig_headers(orden).default_headers(false);
+        if let Some(campos) = &pedido.formulario {
+            armado = armado.body(form_urlencoded::Serializer::new(String::new()).extend_pairs(campos).finish());
+        }
+        // Un archivo grande puede tardar más que el límite: se corta solo si deja de llegar.
+        armado = if pedido.bajada { armado.read_timeout(ESPERA) } else { armado.timeout(ESPERA) };
+
+        let respuesta = armado.send().await.map_err(|_| ErrorDeMiel::Red)?;
+        let estado = respuesta.status().as_u16();
+        let direccion = respuesta.uri().to_string();
+        let bytes = respuesta.bytes().await.map_err(|_| ErrorDeMiel::Red)?;
+
+        // Una navegación cambia la página abierta; un pedido del JavaScript del sitio o una bajada, no.
+        if pedido.ajax.is_none() && !pedido.bajada && (200..300).contains(&estado) {
+            self.pagina = Some(direccion);
+        }
+        Ok(if pedido.bajada {
+            Respuesta { estado, cuerpo: String::new(), bytes: Some(bytes.to_vec()) }
+        } else {
+            Respuesta { estado, cuerpo: String::from_utf8_lossy(&bytes).into_owned(), bytes: None }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// Lo que recibió el servidor de prueba: la línea del pedido, las cabeceras en orden y el cuerpo.
+    #[derive(Clone, Debug)]
+    struct Recibido {
+        linea: String,
+        cabeceras: Vec<(String, String)>,
+        cuerpo: String,
+    }
+
+    impl Recibido {
+        fn cabecera(&self, nombre: &str) -> Option<&str> {
+            self.cabeceras.iter().find(|(n, _)| n.eq_ignore_ascii_case(nombre)).map(|(_, v)| v.as_str())
+        }
+    }
+
+    /// Un MIeL mínimo en 127.0.0.1, con HTTP/1.1 sin cifrar, que anota cada pedido.
+    async fn servidor() -> (String, Arc<Mutex<Vec<Recibido>>>) {
+        let escucha = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origen = format!("http://{}", escucha.local_addr().unwrap());
+        let anotados = Arc::new(Mutex::new(Vec::new()));
+        let lista = anotados.clone();
+        tokio::spawn(async move {
+            loop {
+                let (mut conexion, _) = escucha.accept().await.unwrap();
+                let lista = lista.clone();
+                tokio::spawn(async move {
+                    loop {
+                        let mut leido = Vec::new();
+                        let mut trozo = [0u8; 4096];
+                        let fin = loop {
+                            let n = conexion.read(&mut trozo).await.unwrap_or(0);
+                            if n == 0 {
+                                return;
+                            }
+                            leido.extend_from_slice(&trozo[..n]);
+                            if let Some(fin) = leido.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break fin;
+                            }
+                        };
+                        let cabeza = String::from_utf8_lossy(&leido[..fin]).into_owned();
+                        let mut lineas = cabeza.split("\r\n");
+                        let linea = lineas.next().unwrap().to_string();
+                        let cabeceras: Vec<(String, String)> = lineas
+                            .filter_map(|l| l.split_once(": ").map(|(n, v)| (n.to_string(), v.to_string())))
+                            .collect();
+                        let largo: usize = cabeceras
+                            .iter()
+                            .find(|(n, _)| n.eq_ignore_ascii_case("content-length"))
+                            .map_or(0, |(_, v)| v.parse().unwrap());
+                        let mut cuerpo = leido[fin + 4..].to_vec();
+                        while cuerpo.len() < largo {
+                            let n = conexion.read(&mut trozo).await.unwrap();
+                            cuerpo.extend_from_slice(&trozo[..n]);
+                        }
+                        let recibido = Recibido { linea: linea.clone(), cabeceras, cuerpo: String::from_utf8_lossy(&cuerpo).into_owned() };
+                        lista.lock().unwrap().push(recibido.clone());
+
+                        let ruta = linea.split(' ').nth(1).unwrap_or("/");
+                        let (estado, extra, cuerpo): (&str, String, Vec<u8>) = match ruta {
+                            "/" => ("200 OK", "Set-Cookie: sid=abc; Path=/; HttpOnly\r\n".into(), b"<html>inicio</html>".to_vec()),
+                            "/redirige" => ("302 Found", "Location: /destino\r\n".into(), Vec::new()),
+                            "/archivo" => ("200 OK", "Content-Type: application/pdf\r\n".into(), vec![0, 159, 255, 1]),
+                            "/eco" => ("200 OK", String::new(), recibido.cabecera("cookie").unwrap_or("").as_bytes().to_vec()),
+                            "/no-existe" => ("404 Not Found", String::new(), b"no".to_vec()),
+                            _ => ("200 OK", String::new(), "pagina ñ".as_bytes().to_vec()),
+                        };
+                        let cabeza = format!("HTTP/1.1 {estado}\r\n{extra}Content-Length: {}\r\n\r\n", cuerpo.len());
+                        if conexion.write_all(&[cabeza.as_bytes(), &cuerpo].concat()).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (origen, anotados)
+    }
+
+    fn navegar(ruta: &str) -> Pedido {
+        Pedido { metodo: Metodo::Get, ruta: ruta.into(), formulario: None, ajax: None, bajada: false }
+    }
+
+    #[tokio::test]
+    async fn la_primera_pagina_sale_como_desde_la_barra_con_las_cabeceras_de_chrome_en_orden() {
+        let (origen, anotados) = servidor().await;
+        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+
+        let respuesta = sesion.pedir(&navegar("/")).await.unwrap();
+
+        assert_eq!((respuesta.estado, respuesta.cuerpo.as_str()), (200, "<html>inicio</html>"));
+        let recibido = anotados.lock().unwrap()[0].clone();
+        assert_eq!(recibido.linea, "GET / HTTP/1.1");
+        let propias: Vec<&str> = recibido
+            .cabeceras
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .filter(|n| !["host", "connection", "cookie"].contains(&n.to_ascii_lowercase().as_str()))
+            .collect();
+        assert_eq!(
+            propias,
+            [
+                "sec-ch-ua",
+                "sec-ch-ua-mobile",
+                "sec-ch-ua-platform",
+                "Upgrade-Insecure-Requests",
+                "User-Agent",
+                "Accept",
+                "Sec-Fetch-Site",
+                "Sec-Fetch-Mode",
+                "Sec-Fetch-User",
+                "Sec-Fetch-Dest",
+                "Accept-Encoding",
+                "Accept-Language",
+                "priority",
+            ]
+        );
+        assert_eq!(recibido.cabecera("Sec-Fetch-Site"), Some("none"));
+        assert_eq!(recibido.cabecera("Accept-Language"), Some("es-419,es;q=0.9"));
+        assert!(recibido.cabecera("User-Agent").unwrap().contains("Chrome/149.0.0.0"));
+        assert_eq!(sesion.pagina_abierta(), Some(format!("{origen}/").as_str()));
+    }
+
+    #[tokio::test]
+    async fn guarda_las_cookies_y_las_manda_con_la_pagina_abierta_como_referer() {
+        let (origen, anotados) = servidor().await;
+        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        assert!(!sesion.tiene_cookies());
+
+        sesion.pedir(&navegar("/")).await.unwrap();
+        let eco = sesion.pedir(&navegar("/eco")).await.unwrap();
+
+        assert!(sesion.tiene_cookies());
+        assert_eq!(eco.cuerpo, "sid=abc");
+        let recibido = anotados.lock().unwrap()[1].clone();
+        assert_eq!(recibido.cabecera("Referer"), Some(format!("{origen}/").as_str()));
+        assert_eq!(recibido.cabecera("Sec-Fetch-Site"), Some("same-origin"));
+        // Como Chrome: la cookie va al final, justo antes de la prioridad.
+        let ultimas: Vec<&str> =
+            recibido.cabeceras.iter().rev().map(|(n, _)| n.as_str()).filter(|n| *n != "host").take(3).collect();
+        assert_eq!(ultimas, ["priority", "cookie", "Accept-Language"]);
+    }
+
+    #[tokio::test]
+    async fn despues_de_una_redireccion_la_pagina_abierta_es_la_final() {
+        let (origen, _) = servidor().await;
+        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+
+        let respuesta = sesion.pedir(&navegar("/redirige")).await.unwrap();
+
+        assert_eq!(respuesta.estado, 200);
+        assert_eq!(sesion.pagina_abierta(), Some(format!("{origen}/destino").as_str()));
+    }
+
+    #[tokio::test]
+    async fn un_formulario_por_ajax_sale_como_con_jquery_y_no_cambia_la_pagina() {
+        let (origen, anotados) = servidor().await;
+        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        sesion.pedir(&navegar("/")).await.unwrap();
+
+        let formulario = vec![("usuario".to_string(), "ana pérez".to_string()), ("clave".to_string(), "a&b=c".to_string())];
+        let pedido = Pedido {
+            metodo: Metodo::Post,
+            ruta: "/principal/event/login/".into(),
+            formulario: Some(formulario),
+            ajax: Some(Ajax::Json),
+            bajada: false,
+        };
+        sesion.pedir(&pedido).await.unwrap();
+
+        let recibido = anotados.lock().unwrap()[1].clone();
+        assert_eq!(recibido.linea, "POST /principal/event/login/ HTTP/1.1");
+        assert_eq!(recibido.cuerpo, "usuario=ana+p%C3%A9rez&clave=a%26b%3Dc");
+        assert_eq!(recibido.cabecera("Content-Type"), Some("application/x-www-form-urlencoded; charset=UTF-8"));
+        assert_eq!(recibido.cabecera("X-Requested-With"), Some("XMLHttpRequest"));
+        assert_eq!(recibido.cabecera("Origin"), Some(origen.as_str()));
+        assert_eq!(sesion.pagina_abierta(), Some(format!("{origen}/").as_str()));
+    }
+
+    #[tokio::test]
+    async fn una_bajada_trae_los_bytes_y_no_cambia_la_pagina() {
+        let (origen, _) = servidor().await;
+        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        sesion.pedir(&navegar("/")).await.unwrap();
+
+        let pedido = Pedido { bajada: true, ..navegar("/archivo") };
+        let respuesta = sesion.pedir(&pedido).await.unwrap();
+
+        assert_eq!(respuesta, Respuesta { estado: 200, cuerpo: String::new(), bytes: Some(vec![0, 159, 255, 1]) });
+        assert_eq!(sesion.pagina_abierta(), Some(format!("{origen}/").as_str()));
+    }
+
+    #[tokio::test]
+    async fn una_pagina_que_no_existe_no_cambia_la_pagina_abierta() {
+        let (origen, _) = servidor().await;
+        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        sesion.pedir(&navegar("/")).await.unwrap();
+
+        assert_eq!(sesion.pedir(&navegar("/no-existe")).await.unwrap().estado, 404);
+        assert_eq!(sesion.pagina_abierta(), Some(format!("{origen}/").as_str()));
+    }
+
+    #[tokio::test]
+    async fn borrar_saca_las_cookies_y_cierra_la_pagina() {
+        let (origen, _) = servidor().await;
+        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        sesion.pedir(&navegar("/")).await.unwrap();
+
+        sesion.borrar();
+
+        assert!(!sesion.tiene_cookies());
+        assert_eq!(sesion.pagina_abierta(), None);
+    }
+
+    #[tokio::test]
+    async fn sin_conexion_es_un_error_de_red() {
+        // Un puerto que se abre y se cierra enseguida: nadie escucha ahí.
+        let puerto = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+        let mut sesion = SesionMiel::new(&format!("http://127.0.0.1:{puerto}"), "es-419").unwrap();
+
+        assert_eq!(sesion.pedir(&navegar("/")).await, Err(ErrorDeMiel::Red));
+    }
+}

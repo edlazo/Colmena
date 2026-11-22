@@ -5,6 +5,8 @@
 //! de Electron: tiene su propia carpeta de datos, no le pide nada a MIeL y muestra los datos de la
 //! de Electron (el modo espejo).
 
+#[allow(dead_code)] // La usa la sesión, que todavía se usa solo en los tests.
+mod chrome;
 mod cifrado;
 mod espejo;
 mod materias;
@@ -12,6 +14,8 @@ mod panel;
 #[cfg(test)]
 mod paridad;
 mod recordatorios;
+#[allow(dead_code)] // Todavía la usan solo los tests: la sesión se conecta a la app con el inicio de sesión.
+mod sesion;
 mod tema;
 mod vigia;
 
