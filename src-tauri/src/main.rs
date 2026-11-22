@@ -13,6 +13,7 @@ mod panel;
 mod paridad;
 mod recordatorios;
 mod tema;
+mod vigia;
 
 use chrono::{DateTime, FixedOffset};
 use rusqlite::Connection;
@@ -91,7 +92,9 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let datos = app.path().data_dir()?;
-            app.manage(Espejo::new(datos.join(CARPETA_DE_ELECTRON)));
+            let electron = datos.join(CARPETA_DE_ELECTRON);
+            app.manage(Espejo::new(electron.clone()));
+            vigia::vigilar(app.handle().clone(), vec![electron.join("datos.db"), electron.join("credenciales.bin")]);
             let carpeta = datos.join(CARPETA_DE_DATOS);
             let archivo_del_tema = carpeta.join("tema.txt");
             let modo = tema::guardado(&archivo_del_tema);
