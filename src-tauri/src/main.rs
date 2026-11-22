@@ -2,31 +2,43 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 //! Colmena (Rust): la misma interfaz de `src/renderer`, con la lógica en Rust. Convive con la app
-//! de Electron: tiene su propia carpeta de datos y todavía no le pide nada a MIeL.
+//! de Electron: tiene su propia carpeta de datos, no le pide nada a MIeL y muestra los datos de la
+//! de Electron (el modo espejo).
 
+mod cifrado;
+mod espejo;
 mod tema;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tauri::webview::Color;
-use tauri::{Manager, Theme, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, State, Theme, WebviewUrl, WebviewWindowBuilder};
+
+use espejo::Espejo;
 
 /// La carpeta de datos, junto a la de la app de Electron ("Colmena") y separada de ella.
 const CARPETA_DE_DATOS: &str = "Colmena (Rust)";
+
+/// La carpeta de la app de Electron que se muestra. En desarrollo, la de `npm run dev:fake`, para no
+/// mezclarse con la cuenta real.
+const CARPETA_DE_ELECTRON: &str = if cfg!(debug_assertions) { "Colmena (pruebas)" } else { "Colmena" };
 
 /// El fondo de la ventana mientras carga la interfaz: el de cada modo, sin destellos.
 const FONDO_CLARO: Color = Color(0xF4, 0xFA, 0xF4, 0xFF);
 const FONDO_OSCURO: Color = Color(0x0B, 0x18, 0x13, 0xFF);
 
-/// Mientras la sesión no esté en Rust, la interfaz muestra la pantalla de inicio con este aviso.
-#[tauri::command]
-fn auth_get_state() -> Value {
-    json!({ "status": "signedOut", "detalle": "Colmena (Rust) todavía no inicia sesión en MIeL" })
+/// Mientras la sesión no esté en Rust, la de la Colmena de Electron. Los comandos del espejo leen y
+/// desencriptan la base entera: con `async` corren fuera del hilo de la ventana y no la traban.
+#[tauri::command(async)]
+fn auth_get_state(espejo: State<Espejo>) -> Value {
+    espejo::estado_de_la_sesion(&espejo)
 }
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let carpeta = app.path().data_dir()?.join(CARPETA_DE_DATOS);
+            let datos = app.path().data_dir()?;
+            app.manage(Espejo::new(datos.join(CARPETA_DE_ELECTRON)));
+            let carpeta = datos.join(CARPETA_DE_DATOS);
             let archivo_del_tema = carpeta.join("tema.txt");
             let modo = tema::guardado(&archivo_del_tema);
             app.manage(tema::ArchivoDelTema(archivo_del_tema));
