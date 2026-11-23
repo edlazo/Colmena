@@ -11,6 +11,8 @@ mod archivo_protegido;
 mod chrome;
 mod cifrado;
 mod espejo;
+#[allow(dead_code)] // Todavía lo usan solo los tests: se conecta a la app con la sesión.
+mod freno;
 mod materias;
 #[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con las vueltas.
 mod paginas;
