@@ -1,0 +1,171 @@
+{
+  "panel": {
+    "proximas": [
+      {
+        "id": 9,
+        "titulo": "Turno médico",
+        "materia": null,
+        "vence": "2026-10-17T08:00",
+        "estado": "confirmado",
+        "formato": null,
+        "entregadaEl": null,
+        "enlace": null
+      },
+      {
+        "id": 2,
+        "titulo": "Entregar el resumen",
+        "materia": "Matemática Discreta",
+        "vence": "2026-10-18T20:00",
+        "estado": "por_verificar",
+        "formato": null,
+        "entregadaEl": null,
+        "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m1"
+      },
+      {
+        "id": 4,
+        "titulo": "TP 1 grupal",
+        "materia": "Matemática Discreta",
+        "vence": "2026-10-20T23:59",
+        "estado": "entregado",
+        "formato": "pdf",
+        "entregadaEl": "2026-10-10T18:30",
+        "enlace": "/portafolio/entregas/comision/1001/id/501"
+      },
+      {
+        "id": 5,
+        "titulo": "Estudiar para el parcial",
+        "materia": "Programación Inicial",
+        "vence": "2026-10-21T09:00",
+        "estado": "confirmado",
+        "formato": null,
+        "entregadaEl": null,
+        "enlace": null
+      },
+      {
+        "id": 8,
+        "titulo": "Rehacer el punto 3 del TP 1",
+        "materia": "Matemática Discreta",
+        "vence": "2026-10-23T23:59",
+        "estado": "por_verificar",
+        "formato": null,
+        "entregadaEl": "2026-10-10T18:30",
+        "enlace": "/portafolio/entregas/comision/1001/id/501"
+      },
+      {
+        "id": 1,
+        "titulo": "Entrega TP 2",
+        "materia": "Matemática Discreta",
+        "vence": "2026-10-25T23:59",
+        "estado": "confirmado",
+        "formato": "pdf",
+        "entregadaEl": null,
+        "enlace": "/portafolio/entregas/comision/1001/id/502"
+      }
+    ],
+    "porVerificar": [
+      {
+        "id": 2,
+        "titulo": "Entregar el resumen",
+        "materia": "Matemática Discreta",
+        "vence": "2026-10-18T20:00",
+        "fuente": {
+          "tipo": "mensaje",
+          "frase": "Mandan el resumen el 18.",
+          "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m1",
+          "autor": "Quiroga, Mariana",
+          "fecha": "2026-10-13T09:12:00"
+        }
+      },
+      {
+        "id": 8,
+        "titulo": "Rehacer el punto 3 del TP 1",
+        "materia": "Matemática Discreta",
+        "vence": "2026-10-23T23:59",
+        "fuente": {
+          "tipo": "correccion",
+          "frase": "Rehacer el punto 3.",
+          "enlace": "/portafolio/entregas/comision/1001/id/501",
+          "autor": "Quiroga, Mariana",
+          "fecha": "2026-10-13T10:00"
+        }
+      }
+    ],
+    "prorrogas": [
+      {
+        "id": 7,
+        "titulo": "TP 0",
+        "materia": "Matemática Discreta",
+        "vence": "2026-10-05T23:59",
+        "propuesta": "2026-10-16T23:59",
+        "frase": "Lo reciben hasta el 16."
+      },
+      {
+        "id": 5,
+        "titulo": "Estudiar para el parcial",
+        "materia": "Programación Inicial",
+        "vence": "2026-10-21T09:00",
+        "propuesta": "2026-10-28T09:00",
+        "frase": "Se pasa al 28."
+      }
+    ],
+    "novedades": [
+      {
+        "key": "correccion:1001:501",
+        "tipo": "correccion",
+        "titulo": "Corrección de TP 1 grupal",
+        "detalle": "Aprobado, nota 8",
+        "materia": "Matemática Discreta",
+        "vistoEl": "2026-10-13T13:00:00.000Z",
+        "enlace": "/portafolio/entregas/comision/1001/id/501",
+        "nuevo": true
+      },
+      {
+        "key": "mensaje:m1",
+        "tipo": "mensaje",
+        "titulo": "Cambio de fecha del TP 2",
+        "detalle": "Quiroga, Mariana, Tutor/a",
+        "materia": "Matemática Discreta",
+        "vistoEl": "2026-10-13T12:15:00.000Z",
+        "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m1",
+        "nuevo": true
+      },
+      {
+        "key": "practica:1001:502",
+        "tipo": "practica",
+        "titulo": "Práctica nueva: TP 2",
+        "detalle": "Matemática Discreta",
+        "materia": "Matemática Discreta",
+        "vistoEl": "2026-10-13T09:00:00.000Z",
+        "enlace": "/portafolio/entregas/comision/1001/id/502",
+        "nuevo": true
+      },
+      {
+        "key": "foro:f1",
+        "tipo": "foro",
+        "titulo": "Consultas TP 1",
+        "detalle": "Benítez, Carlos, Profesor/a",
+        "materia": "Matemática Discreta",
+        "vistoEl": "2026-10-12T19:00:00.000Z",
+        "enlace": "/forov2/mensajes/comision/1001/tema/t1",
+        "nuevo": false
+      },
+      {
+        "key": "mensaje:m3",
+        "tipo": "mensaje",
+        "titulo": "Material de la unidad 2",
+        "detalle": "Benítez, Carlos",
+        "materia": "Matemática Discreta",
+        "vistoEl": "2026-10-11T08:00:00.000Z",
+        "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m3",
+        "nuevo": false
+      }
+    ],
+    "mientrasCerrada": {
+      "desde": "2026-10-12T20:00:00.000Z",
+      "mensajes": 2,
+      "publicaciones": 0,
+      "practicas": 1,
+      "correcciones": 1
+    }
+  }
+}

@@ -1,0 +1,268 @@
+{
+  "1001": {
+    "id": "1001",
+    "nombre": "Matemática Discreta",
+    "codigo": "3621",
+    "comision": "01-1300",
+    "seguida": true,
+    "pendientes": 3,
+    "proxima": {
+      "titulo": "Entregar el resumen",
+      "vence": "2026-10-18T20:00"
+    },
+    "practicas": [
+      {
+        "id": "0",
+        "nombre": "Consultas",
+        "unidad": "General",
+        "tipo": "Foro",
+        "vencimiento": null,
+        "entrega": null,
+        "correccion": null,
+        "estado": null,
+        "nota": null,
+        "historial": [],
+        "enlace": "/portafolio/entregas/comision/1001/id/0"
+      },
+      {
+        "id": "501",
+        "nombre": "TP 1 grupal",
+        "unidad": "Unidad 1",
+        "tipo": "Entrega",
+        "vencimiento": "2026-10-20T23:59",
+        "entrega": "2026-10-10T18:30",
+        "correccion": "2026-10-13T10:00",
+        "estado": "Aprobado",
+        "nota": "8",
+        "historial": [
+          {
+            "tipo": "correccion",
+            "fecha": "2026-10-13T10:00",
+            "estado": "Aprobado",
+            "nota": "8",
+            "observaciones": "Bien resuelto.",
+            "corrector": "Quiroga, Mariana"
+          },
+          {
+            "tipo": "entrega",
+            "fecha": "2026-10-10T18:30",
+            "numero": 1,
+            "archivo": "tp1.pdf",
+            "grupo": "Grupo 3",
+            "mensaje": "Va la entrega del grupo."
+          }
+        ],
+        "enlace": "/portafolio/entregas/comision/1001/id/501"
+      },
+      {
+        "id": "502",
+        "nombre": "TP 2",
+        "unidad": "Unidad 2",
+        "tipo": "Entrega",
+        "vencimiento": "2026-10-25T23:59",
+        "entrega": null,
+        "correccion": null,
+        "estado": null,
+        "nota": null,
+        "historial": [],
+        "enlace": "/portafolio/entregas/comision/1001/id/502"
+      }
+    ],
+    "mensajes": [
+      {
+        "id": "m1",
+        "fecha": "2026-10-13T09:12:00",
+        "remitente": "Quiroga, Mariana",
+        "rol": "Tutor/a",
+        "asunto": "Cambio de fecha del TP 2",
+        "texto": "El TP 2 se entrega el 25/10.",
+        "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m1"
+      },
+      {
+        "id": "m3",
+        "fecha": "2026-10-11T07:30:00",
+        "remitente": "Benítez, Carlos",
+        "rol": null,
+        "asunto": "Material de la unidad 2",
+        "texto": null,
+        "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m3"
+      },
+      {
+        "id": "m5",
+        "fecha": "2026-09-28T11:00:00",
+        "remitente": "Quiroga, Mariana",
+        "rol": "Tutor/a",
+        "asunto": "Horario de consulta",
+        "texto": "Los martes a las 18.",
+        "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m5"
+      }
+    ],
+    "publicaciones": [
+      {
+        "id": "f1",
+        "tema": "Consultas TP 1",
+        "autor": "Benítez, Carlos",
+        "fecha": "2026-10-12T16:40:00",
+        "texto": "Pueden entregar en grupos de 3.",
+        "enlace": "/forov2/mensajes/comision/1001/tema/t1"
+      },
+      {
+        "id": "f2",
+        "tema": "Consultas TP 1",
+        "autor": "Benítez, Carlos",
+        "fecha": "2026-10-06T10:00:00",
+        "texto": "Abro el tema de consultas.",
+        "enlace": "/forov2/mensajes/comision/1001/tema/t1"
+      }
+    ],
+    "eventos": [
+      {
+        "fecha": "2026-10-22",
+        "nombre": "Primer parcial",
+        "lugar": "Aula 214",
+        "horario": "18:00 a 20:00"
+      },
+      {
+        "fecha": "2026-11-19",
+        "nombre": "Recuperatorio",
+        "lugar": "Aula 214",
+        "horario": "18:00 a 20:00"
+      }
+    ],
+    "recordatorios": [
+      {
+        "id": 7,
+        "titulo": "TP 0",
+        "vence": "2026-10-05T23:59",
+        "estado": "vencido",
+        "practicaId": null,
+        "formato": null
+      },
+      {
+        "id": 3,
+        "titulo": "Traer los ejercicios",
+        "vence": "2026-10-13T18:00",
+        "estado": "por_verificar",
+        "practicaId": null,
+        "formato": null
+      },
+      {
+        "id": 2,
+        "titulo": "Entregar el resumen",
+        "vence": "2026-10-18T20:00",
+        "estado": "por_verificar",
+        "practicaId": null,
+        "formato": null
+      },
+      {
+        "id": 4,
+        "titulo": "TP 1 grupal",
+        "vence": "2026-10-20T23:59",
+        "estado": "entregado",
+        "practicaId": "501",
+        "formato": "pdf"
+      },
+      {
+        "id": 8,
+        "titulo": "Rehacer el punto 3 del TP 1",
+        "vence": "2026-10-23T23:59",
+        "estado": "por_verificar",
+        "practicaId": "501",
+        "formato": null
+      },
+      {
+        "id": 1,
+        "titulo": "Entrega TP 2",
+        "vence": "2026-10-25T23:59",
+        "estado": "confirmado",
+        "practicaId": "502",
+        "formato": "pdf"
+      }
+    ]
+  },
+  "1002": {
+    "id": "1002",
+    "nombre": "Programación Inicial",
+    "codigo": "3622",
+    "comision": "02-1400",
+    "seguida": false,
+    "pendientes": 2,
+    "proxima": {
+      "titulo": "Estudiar para el parcial",
+      "vence": "2026-10-21T09:00"
+    },
+    "practicas": [
+      {
+        "id": "601",
+        "nombre": "Ejercicios",
+        "unidad": "Unidad 1",
+        "tipo": "Cuestionario",
+        "vencimiento": "2026-10-30T23:59",
+        "entrega": null,
+        "correccion": null,
+        "estado": null,
+        "nota": null,
+        "historial": [],
+        "enlace": "/portafolio/entregas/comision/1002/id/601"
+      }
+    ],
+    "mensajes": [
+      {
+        "id": "m4",
+        "fecha": "2026-10-09T15:00:00",
+        "remitente": "Ruiz, Pablo",
+        "rol": "Profesor/a",
+        "asunto": "Bienvenida",
+        "texto": "Bienvenidos a la materia.",
+        "enlace": "/mensajeria/verEntrada/comision/1002/pag/1/from/entrada/id/m4"
+      }
+    ],
+    "publicaciones": [],
+    "eventos": [],
+    "recordatorios": [
+      {
+        "id": 5,
+        "titulo": "Estudiar para el parcial",
+        "vence": "2026-10-21T09:00",
+        "estado": "confirmado",
+        "practicaId": null,
+        "formato": null
+      },
+      {
+        "id": 10,
+        "titulo": "Entrega final",
+        "vence": "2026-11-30T23:59",
+        "estado": "confirmado",
+        "practicaId": null,
+        "formato": "zip"
+      }
+    ]
+  },
+  "9999": null,
+  "lista": [
+    {
+      "id": "1001",
+      "nombre": "Matemática Discreta",
+      "codigo": "3621",
+      "comision": "01-1300",
+      "seguida": true,
+      "pendientes": 3,
+      "proxima": {
+        "titulo": "Entregar el resumen",
+        "vence": "2026-10-18T20:00"
+      }
+    },
+    {
+      "id": "1002",
+      "nombre": "Programación Inicial",
+      "codigo": "3622",
+      "comision": "02-1400",
+      "seguida": false,
+      "pendientes": 2,
+      "proxima": {
+        "titulo": "Estudiar para el parcial",
+        "vence": "2026-10-21T09:00"
+      }
+    }
+  ]
+}
