@@ -142,7 +142,7 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 - [ ] R1. Lo que cambia algo (confirmar, seguir una materia, abrir en MIeL) avisa que se hace en la Colmena de Electron
 - [x] R1. Avisar a la interfaz cuando cambian los datos de la Colmena de Electron: se miran `datos.db` y `credenciales.bin` cada 2 segundos
 - [x] R2. Sesión con MIeL, solo contra el MIeL falso: los pedidos salen con wreq, que imita la huella TLS y HTTP/2 de Chrome (perfil Chrome 149 de wreq-util), con las cabeceras de Chrome de esa misma versión. Cookies en memoria, página abierta, redirecciones y tiempos de espera
-- [ ] R2. Guardar las cookies encriptadas para la próxima vez que se abra la app
+- [x] R2. Guardar las cookies para la próxima vez que se abra la app, protegidas por Windows (DPAPI), como los archivos de Colmena (Rust) que tienen que quedar en secreto
 - [ ] R2. Lectura de las páginas de MIeL, con los fixtures de `fixtures/miel/`
 - [ ] R2. Inicio de sesión y freno
 - [ ] R2. Vuelta, horarios y sincronización

@@ -5,6 +5,8 @@
 //! de Electron: tiene su propia carpeta de datos, no le pide nada a MIeL y muestra los datos de la
 //! de Electron (el modo espejo).
 
+#[allow(dead_code)] // Lo usa la sesión, que todavía se usa solo en los tests.
+mod archivo_protegido;
 #[allow(dead_code)] // La usa la sesión, que todavía se usa solo en los tests.
 mod chrome;
 mod cifrado;

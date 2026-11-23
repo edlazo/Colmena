@@ -56,7 +56,7 @@ pub fn abrir_base(clave: &[u8; 32], sellada: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// La protección de datos de Windows (DPAPI), atada al usuario de Windows.
-mod dpapi {
+pub(crate) mod dpapi {
     use std::ptr::{null, null_mut};
 
     use windows_sys::Win32::Foundation::LocalFree;
@@ -77,18 +77,19 @@ mod dpapi {
         }
     }
 
-    /// Lo inverso, para armar datos de prueba como los de Electron.
-    #[cfg(test)]
-    pub fn proteger(datos: &[u8]) -> Vec<u8> {
+    /// Lo inverso: lo que guarda Colmena (Rust) y los datos de prueba como los de Electron.
+    pub fn proteger(datos: &[u8]) -> Option<Vec<u8>> {
         use windows_sys::Win32::Security::Cryptography::CryptProtectData;
-        let entrada = CRYPT_INTEGER_BLOB { cbData: datos.len() as u32, pbData: datos.as_ptr().cast_mut() };
+        let entrada = CRYPT_INTEGER_BLOB { cbData: datos.len().try_into().ok()?, pbData: datos.as_ptr().cast_mut() };
         let mut salida = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
         // SAFETY: igual que en `desproteger`.
         unsafe {
-            assert_ne!(CryptProtectData(&entrada, null(), null(), null(), null(), 0, &mut salida), 0);
+            if CryptProtectData(&entrada, null(), null(), null(), null(), 0, &mut salida) == 0 {
+                return None;
+            }
             let copia = std::slice::from_raw_parts(salida.pbData, salida.cbData as usize).to_vec();
             LocalFree(salida.pbData.cast());
-            copia
+            Some(copia)
         }
     }
 }
@@ -107,7 +108,7 @@ pub mod prueba {
 
     /// El "Local State" de Electron con esta clave de `safeStorage`.
     pub fn local_state(clave: &[u8; 32]) -> String {
-        let protegida = [PREFIJO_DPAPI, &dpapi::proteger(clave)].concat();
+        let protegida = [PREFIJO_DPAPI, &dpapi::proteger(clave).unwrap()].concat();
         serde_json::json!({ "os_crypt": { "audit_enabled": true, "encrypted_key": BASE64_STANDARD.encode(protegida) } })
             .to_string()
     }

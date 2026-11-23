@@ -1,7 +1,7 @@
 //! El canal hacia MIeL, como `ElectronMielSession` (`src/main/miel-session.ts`): se comporta como una
 //! pestaña de Chrome, con las cookies y la página abierta. Los pedidos salen con wreq, con la huella
-//! TLS y HTTP/2 de Chrome, y con las cabeceras de `chrome.rs`. Las cookies quedan en memoria; guardarlas
-//! encriptadas, el freno y el formulario con archivo van aparte.
+//! TLS y HTTP/2 de Chrome, y con las cabeceras de `chrome.rs`. Las cookies se guardan protegidas por
+//! Windows para la próxima vez que se abra la app; el freno y el formulario con archivo van aparte.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,6 +11,7 @@ use wreq::header::OrigHeaderMap;
 use wreq::redirect::Policy;
 use wreq_util::{Emulation, Platform, Profile};
 
+use crate::archivo_protegido::ArchivoProtegido;
 use crate::chrome::{self, Ajax, Clase, Contexto};
 
 /// Cuánto se espera una respuesta; en una bajada, cuánto puede pasar sin que lleguen datos.
@@ -64,6 +65,7 @@ impl ErrorDeMiel {
 pub struct SesionMiel {
     cliente: wreq::Client,
     cookies: Arc<Jar>,
+    archivo_de_cookies: ArchivoProtegido,
     origen: String,
     idiomas: String,
     pagina: Option<String>,
@@ -71,9 +73,10 @@ pub struct SesionMiel {
 
 impl SesionMiel {
     /// `origen` es el MIeL al que apunta (`https://miel.unlam.edu.ar`) y `locale`, el idioma de la
-    /// interfaz como lo informa Chrome (`es-419`).
-    pub fn new(origen: &str, locale: &str) -> wreq::Result<SesionMiel> {
+    /// interfaz como lo informa Chrome (`es-419`). Arranca con las cookies que se guardaron la vez anterior.
+    pub fn new(origen: &str, locale: &str, archivo_de_cookies: ArchivoProtegido) -> wreq::Result<SesionMiel> {
         let cookies = Arc::new(Jar::default());
+        cargar_cookies(&cookies, &archivo_de_cookies);
         let emulacion = Emulation::builder()
             .profile(Profile::Chrome149)
             .platform(Platform::Windows)
@@ -85,7 +88,14 @@ impl SesionMiel {
             .cookie_provider(cookies.clone())
             .redirect(Policy::limited(REDIRECCIONES))
             .build()?;
-        Ok(SesionMiel { cliente, cookies, origen: origen.to_string(), idiomas: chrome::idiomas(locale), pagina: None })
+        Ok(SesionMiel {
+            cliente,
+            cookies,
+            archivo_de_cookies,
+            origen: origen.to_string(),
+            idiomas: chrome::idiomas(locale),
+            pagina: None,
+        })
     }
 
     /// El MIeL al que apunta: el de la carrera o el de ingreso.
@@ -107,10 +117,27 @@ impl SesionMiel {
         self.cookies.matches(self.origen.as_str()).next().is_some()
     }
 
-    /// Borra las cookies y cierra la página abierta.
-    pub fn borrar(&mut self) {
+    /// Guarda las cookies protegidas por Windows para la próxima vez que se abra la app. Cada una va
+    /// como la mandaría MIeL, con su vencimiento como fecha (un `Max-Age` ya quedó convertido al
+    /// recibirla), junto con el sitio que la mandó: así vuelve a ese MIeL y no al que esté abierto.
+    pub fn guardar(&self) -> std::io::Result<()> {
+        let guardadas: Vec<(String, String)> = self
+            .cookies
+            .get_all()
+            .filter_map(|cookie| {
+                let esquema = if cookie.secure() { "https" } else { "http" };
+                let sitio = format!("{esquema}://{}/", cookie.host()?);
+                Some((sitio, cookie.to_string()))
+            })
+            .collect();
+        self.archivo_de_cookies.escribir(serde_json::to_string(&guardadas)?.as_bytes())
+    }
+
+    /// Borra las cookies de la memoria y del disco, y cierra la página abierta.
+    pub fn borrar(&mut self) -> std::io::Result<()> {
         self.cookies.clear();
         self.pagina = None;
+        self.archivo_de_cookies.borrar()
     }
 
     /// Un pedido que se deja de esperar (se suelta el futuro) se corta.
@@ -167,9 +194,20 @@ impl SesionMiel {
     }
 }
 
+/// Carga las cookies guardadas, cada una en el sitio que la mandó. Las vencidas no entran; si el
+/// archivo no se entiende, se arranca sin cookies: a lo sumo hay que iniciar sesión de nuevo.
+fn cargar_cookies(cookies: &Jar, archivo: &ArchivoProtegido) {
+    let Some(datos) = archivo.leer() else { return };
+    let Ok(guardadas) = serde_json::from_slice::<Vec<(String, String)>>(datos.as_slice()) else { return };
+    for (sitio, texto) in guardadas {
+        cookies.add(texto, sitio.as_str());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archivo_protegido::de_prueba;
     use std::sync::Mutex;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
@@ -234,6 +272,7 @@ mod tests {
                         let (estado, extra, cuerpo): (&str, String, Vec<u8>) = match ruta {
                             "/" => ("200 OK", "Set-Cookie: sid=abc; Path=/; HttpOnly\r\n".into(), b"<html>inicio</html>".to_vec()),
                             "/redirige" => ("302 Found", "Location: /destino\r\n".into(), Vec::new()),
+                            "/max-age" => ("200 OK", "Set-Cookie: dura=1; Path=/; Max-Age=3600\r\n".into(), Vec::new()),
                             "/archivo" => ("200 OK", "Content-Type: application/pdf\r\n".into(), vec![0, 159, 255, 1]),
                             "/eco" => ("200 OK", String::new(), recibido.cabecera("cookie").unwrap_or("").as_bytes().to_vec()),
                             "/no-existe" => ("404 Not Found", String::new(), b"no".to_vec()),
@@ -250,6 +289,11 @@ mod tests {
         (origen, anotados)
     }
 
+    /// Una sesión con su propio archivo de cookies, vacío.
+    fn sesion(origen: &str, nombre: &str) -> SesionMiel {
+        SesionMiel::new(origen, "es-419", de_prueba(nombre).0).unwrap()
+    }
+
     fn navegar(ruta: &str) -> Pedido {
         Pedido { metodo: Metodo::Get, ruta: ruta.into(), formulario: None, ajax: None, bajada: false }
     }
@@ -257,7 +301,7 @@ mod tests {
     #[tokio::test]
     async fn la_primera_pagina_sale_como_desde_la_barra_con_las_cabeceras_de_chrome_en_orden() {
         let (origen, anotados) = servidor().await;
-        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        let mut sesion = sesion(&origen, "barra");
 
         let respuesta = sesion.pedir(&navegar("/")).await.unwrap();
 
@@ -297,7 +341,7 @@ mod tests {
     #[tokio::test]
     async fn guarda_las_cookies_y_las_manda_con_la_pagina_abierta_como_referer() {
         let (origen, anotados) = servidor().await;
-        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        let mut sesion = sesion(&origen, "cookies");
         assert!(!sesion.tiene_cookies());
 
         sesion.pedir(&navegar("/")).await.unwrap();
@@ -317,7 +361,7 @@ mod tests {
     #[tokio::test]
     async fn despues_de_una_redireccion_la_pagina_abierta_es_la_final() {
         let (origen, _) = servidor().await;
-        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        let mut sesion = sesion(&origen, "redireccion");
 
         let respuesta = sesion.pedir(&navegar("/redirige")).await.unwrap();
 
@@ -328,7 +372,7 @@ mod tests {
     #[tokio::test]
     async fn un_formulario_por_ajax_sale_como_con_jquery_y_no_cambia_la_pagina() {
         let (origen, anotados) = servidor().await;
-        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        let mut sesion = sesion(&origen, "ajax");
         sesion.pedir(&navegar("/")).await.unwrap();
 
         let formulario = vec![("usuario".to_string(), "ana pérez".to_string()), ("clave".to_string(), "a&b=c".to_string())];
@@ -353,7 +397,7 @@ mod tests {
     #[tokio::test]
     async fn una_bajada_trae_los_bytes_y_no_cambia_la_pagina() {
         let (origen, _) = servidor().await;
-        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        let mut sesion = sesion(&origen, "bajada");
         sesion.pedir(&navegar("/")).await.unwrap();
 
         let pedido = Pedido { bajada: true, ..navegar("/archivo") };
@@ -366,7 +410,7 @@ mod tests {
     #[tokio::test]
     async fn una_pagina_que_no_existe_no_cambia_la_pagina_abierta() {
         let (origen, _) = servidor().await;
-        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        let mut sesion = sesion(&origen, "no-existe");
         sesion.pedir(&navegar("/")).await.unwrap();
 
         assert_eq!(sesion.pedir(&navegar("/no-existe")).await.unwrap().estado, 404);
@@ -374,22 +418,106 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn borrar_saca_las_cookies_y_cierra_la_pagina() {
+    async fn borrar_saca_las_cookies_de_la_memoria_y_del_disco_y_cierra_la_pagina() {
         let (origen, _) = servidor().await;
-        let mut sesion = SesionMiel::new(&origen, "es-419").unwrap();
+        let (archivo, ruta) = de_prueba("borrar");
+        let mut sesion = SesionMiel::new(&origen, "es-419", archivo).unwrap();
         sesion.pedir(&navegar("/")).await.unwrap();
+        sesion.guardar().unwrap();
 
-        sesion.borrar();
+        sesion.borrar().unwrap();
 
         assert!(!sesion.tiene_cookies());
         assert_eq!(sesion.pagina_abierta(), None);
+        assert!(!ruta.exists());
+    }
+
+    #[tokio::test]
+    async fn la_proxima_vez_arranca_con_las_cookies_guardadas() {
+        let (origen, _) = servidor().await;
+        let (archivo, ruta) = de_prueba("recuperar");
+        let mut primera = SesionMiel::new(&origen, "es-419", archivo).unwrap();
+        primera.pedir(&navegar("/")).await.unwrap();
+        primera.guardar().unwrap();
+
+        let mut segunda = SesionMiel::new(&origen, "es-419", ArchivoProtegido::new(ruta)).unwrap();
+
+        assert!(segunda.tiene_cookies());
+        assert_eq!(segunda.pedir(&navegar("/eco")).await.unwrap().cuerpo, "sid=abc");
+    }
+
+    #[tokio::test]
+    async fn un_max_age_se_guarda_como_fecha_de_vencimiento() {
+        let (origen, _) = servidor().await;
+        let (archivo, ruta) = de_prueba("max-age");
+        let mut sesion = SesionMiel::new(&origen, "es-419", archivo).unwrap();
+        sesion.pedir(&navegar("/max-age")).await.unwrap();
+        sesion.guardar().unwrap();
+
+        let guardado = ArchivoProtegido::new(ruta).leer().unwrap();
+        let guardadas: Vec<(String, String)> = serde_json::from_slice(guardado.as_slice()).unwrap();
+        assert_eq!(guardadas.len(), 1);
+        let (sitio, texto) = &guardadas[0];
+        assert_eq!(sitio, "http://127.0.0.1/");
+        assert!(texto.starts_with("dura=1"));
+        assert!(texto.contains("Expires="));
+        assert!(!texto.contains("Max-Age"));
+    }
+
+    #[tokio::test]
+    async fn las_cookies_vencidas_no_se_cargan() {
+        let (origen, _) = servidor().await;
+        let (archivo, ruta) = de_prueba("vencidas");
+        let guardadas = [
+            ("http://127.0.0.1/", "viejo=1; Path=/; Expires=Wed, 01 Jan 2020 00:00:00 GMT"),
+            ("http://127.0.0.1/", "sid=abc; Path=/"),
+        ];
+        archivo.escribir(serde_json::to_string(&guardadas).unwrap().as_bytes()).unwrap();
+
+        let mut sesion = SesionMiel::new(&origen, "es-419", ArchivoProtegido::new(ruta)).unwrap();
+
+        assert_eq!(sesion.pedir(&navegar("/eco")).await.unwrap().cuerpo, "sid=abc");
+    }
+
+    #[tokio::test]
+    async fn una_cookie_de_otro_miel_no_se_manda() {
+        let (origen, _) = servidor().await;
+        let (archivo, ruta) = de_prueba("otro-miel");
+        // Una cookie sin `Domain` es de un solo sitio, como la de MIeL Ingreso.
+        let guardadas = [("http://mielingreso.ejemplo/", "sid=ajena; Path=/"), ("http://127.0.0.1/", "sid=abc; Path=/")];
+        archivo.escribir(serde_json::to_string(&guardadas).unwrap().as_bytes()).unwrap();
+
+        let mut sesion = SesionMiel::new(&origen, "es-419", ArchivoProtegido::new(ruta)).unwrap();
+
+        assert_eq!(sesion.pedir(&navegar("/eco")).await.unwrap().cuerpo, "sid=abc");
+    }
+
+    #[tokio::test]
+    async fn una_cookie_guardada_vuelve_al_sitio_que_la_mando() {
+        let (origen, _) = servidor().await;
+        let (archivo, ruta) = de_prueba("su-sitio");
+        let mut primera = SesionMiel::new(&origen, "es-419", archivo).unwrap();
+        primera.pedir(&navegar("/")).await.unwrap();
+        primera.guardar().unwrap();
+
+        let otra = SesionMiel::new("http://mielingreso.ejemplo", "es-419", ArchivoProtegido::new(ruta)).unwrap();
+
+        assert!(!otra.tiene_cookies());
+    }
+
+    #[test]
+    fn un_archivo_de_cookies_que_no_se_entiende_arranca_sin_cookies() {
+        let (archivo, ruta) = de_prueba("roto");
+        archivo.escribir(b"esto no es json").unwrap();
+        let sesion = SesionMiel::new("http://127.0.0.1:9", "es-419", ArchivoProtegido::new(ruta)).unwrap();
+        assert!(!sesion.tiene_cookies());
     }
 
     #[tokio::test]
     async fn sin_conexion_es_un_error_de_red() {
         // Un puerto que se abre y se cierra enseguida: nadie escucha ahí.
         let puerto = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
-        let mut sesion = SesionMiel::new(&format!("http://127.0.0.1:{puerto}"), "es-419").unwrap();
+        let mut sesion = sesion(&format!("http://127.0.0.1:{puerto}"), "sin-conexion");
 
         assert_eq!(sesion.pedir(&navegar("/")).await, Err(ErrorDeMiel::Red));
     }
