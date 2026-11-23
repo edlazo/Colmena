@@ -1,0 +1,212 @@
+CREATE TABLE ajustes (
+     clave TEXT PRIMARY KEY NOT NULL,
+     valor TEXT NOT NULL
+   ) STRICT;
+
+CREATE TABLE comisiones (
+     id TEXT PRIMARY KEY NOT NULL,
+     nombre TEXT NOT NULL,
+     codigo TEXT NOT NULL,
+     comision TEXT NOT NULL,
+     rol TEXT NOT NULL,
+     orden INTEGER NOT NULL,
+     seguida INTEGER NOT NULL,
+     -- Contadores de la página principal la última vez que se leyó cada sección; NULL = nunca.
+     mensajes_sin_leer INTEGER,
+     foro_sin_leer INTEGER,
+     practicas_leidas_el TEXT
+   , material_leido_el TEXT, material_bajado_el TEXT) STRICT;
+
+CREATE TABLE mensajes (
+     id TEXT PRIMARY KEY NOT NULL,
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     fecha TEXT NOT NULL,
+     remitente TEXT NOT NULL,
+     asunto TEXT NOT NULL,
+     leido INTEGER NOT NULL,
+     adjunto INTEGER NOT NULL,
+     de_practica INTEGER NOT NULL,
+     previo INTEGER NOT NULL,
+     visto_el TEXT NOT NULL
+   , rol TEXT, texto TEXT) STRICT;
+
+CREATE INDEX mensajes_por_comision ON mensajes (comision_id, fecha);
+
+CREATE TABLE foro_temas (
+     id TEXT PRIMARY KEY NOT NULL,
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     titulo TEXT NOT NULL,
+     descripcion TEXT NOT NULL,
+     publico INTEGER NOT NULL,
+     abierto INTEGER NOT NULL,
+     mensajes INTEGER NOT NULL,
+     ultimo_mensaje TEXT,
+     sin_leer INTEGER NOT NULL,
+     previo INTEGER NOT NULL,
+     visto_el TEXT NOT NULL,
+     cambio_el TEXT NOT NULL
+   , leido_mensajes INTEGER, leido_hasta TEXT, abierto_el TEXT) STRICT;
+
+CREATE INDEX foro_temas_por_comision ON foro_temas (comision_id);
+
+CREATE TABLE practicas (
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     -- El 0 es "Otras prácticas" y se repite en todas las comisiones.
+     id TEXT NOT NULL,
+     nombre TEXT NOT NULL,
+     unidad TEXT NOT NULL,
+     tipo TEXT NOT NULL,
+     vencimiento TEXT,
+     entrega TEXT,
+     correccion TEXT,
+     estado TEXT,
+     nota TEXT,
+     previo INTEGER NOT NULL,
+     visto_el TEXT NOT NULL,
+     cambio_el TEXT NOT NULL, detalle_de TEXT,
+     PRIMARY KEY (comision_id, id)
+   ) STRICT;
+
+CREATE TABLE eventos (
+     id INTEGER PRIMARY KEY,
+     comision_id TEXT REFERENCES comisiones (id) ON DELETE CASCADE,
+     fecha TEXT NOT NULL,
+     curso TEXT NOT NULL,
+     nombre TEXT NOT NULL,
+     lugar TEXT NOT NULL,
+     horario TEXT NOT NULL,
+     previo INTEGER NOT NULL,
+     visto_el TEXT NOT NULL,
+     -- MIeL no les pone número: un evento se reconoce por estos tres datos.
+     UNIQUE (fecha, curso, nombre)
+   ) STRICT;
+
+CREATE TABLE peticiones (
+     id INTEGER PRIMARY KEY,
+     hora TEXT NOT NULL,
+     metodo TEXT NOT NULL,
+     pagina TEXT NOT NULL,
+     -- ok, error, frenada (el freno no la dejó salir) o cortada.
+     resultado TEXT NOT NULL,
+     estado INTEGER
+   ) STRICT;
+
+CREATE INDEX peticiones_por_hora ON peticiones (hora);
+
+CREATE TABLE foro_publicaciones (
+     id TEXT PRIMARY KEY NOT NULL,
+     tema_id TEXT NOT NULL REFERENCES foro_temas (id) ON DELETE CASCADE,
+     hilo_id TEXT NOT NULL,
+     autor TEXT NOT NULL,
+     rol TEXT NOT NULL,
+     fecha TEXT NOT NULL,
+     texto TEXT NOT NULL,
+     visto_el TEXT NOT NULL
+   , previo INTEGER NOT NULL DEFAULT 0) STRICT;
+
+CREATE INDEX foro_publicaciones_por_tema ON foro_publicaciones (tema_id, fecha);
+
+CREATE TABLE recordatorios (
+     id INTEGER PRIMARY KEY,
+     -- manual o miel.
+     origen TEXT NOT NULL,
+     -- por_verificar, confirmado, entregado, descartado o vencido.
+     estado TEXT NOT NULL,
+     titulo TEXT NOT NULL,
+     vence TEXT NOT NULL,
+     comision_id TEXT REFERENCES comisiones (id) ON DELETE SET NULL,
+     practica_id TEXT,
+     formato TEXT,
+     notas TEXT,
+     -- Prórroga detectada: la fecha nueva queda propuesta hasta que el usuario decida.
+     propuesta_vence TEXT,
+     propuesta_frase TEXT,
+     creado_el TEXT NOT NULL,
+     cambio_el TEXT NOT NULL
+   ) STRICT;
+
+CREATE INDEX recordatorios_por_vencimiento ON recordatorios (estado, vence);
+
+CREATE TABLE recordatorio_fuentes (
+     recordatorio_id INTEGER NOT NULL REFERENCES recordatorios (id) ON DELETE CASCADE,
+     -- mensaje, foro, practica o evento.
+     tipo TEXT NOT NULL,
+     fuente_id TEXT NOT NULL,
+     frase TEXT NOT NULL,
+     -- Ruta en MIeL para abrir el texto original.
+     enlace TEXT NOT NULL,
+     PRIMARY KEY (tipo, fuente_id, recordatorio_id)
+   ) STRICT;
+
+CREATE TABLE notificaciones (
+     id INTEGER PRIMARY KEY,
+     clave TEXT NOT NULL UNIQUE,
+     -- recordatorio, entrega, prorroga, practica, docente, correccion o freno.
+     tipo TEXT NOT NULL,
+     titulo TEXT NOT NULL,
+     cuerpo TEXT NOT NULL,
+     -- Ruta de MIeL relacionada, si la hay.
+     enlace TEXT,
+     creada_el TEXT NOT NULL,
+     leida_el TEXT
+   ) STRICT;
+
+CREATE INDEX notificaciones_por_fecha ON notificaciones (creada_el);
+
+CREATE TABLE practica_historial (
+     comision_id TEXT NOT NULL,
+     practica_id TEXT NOT NULL,
+     -- entrega o correccion.
+     tipo TEXT NOT NULL,
+     fecha TEXT NOT NULL,
+     -- De una entrega: número, archivo, grupo (solo el nombre, nunca los integrantes) y mensaje.
+     numero INTEGER,
+     archivo TEXT,
+     grupo TEXT,
+     mensaje TEXT,
+     -- De una corrección.
+     estado TEXT,
+     nota TEXT,
+     observaciones TEXT,
+     corrector TEXT,
+     visto_el TEXT NOT NULL,
+     PRIMARY KEY (comision_id, practica_id, tipo, fecha),
+     FOREIGN KEY (comision_id, practica_id) REFERENCES practicas (comision_id, id) ON DELETE CASCADE
+   ) STRICT;
+
+CREATE TABLE entregas_sin_confirmar (
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     practica_id TEXT NOT NULL,
+     archivo TEXT NOT NULL,
+     entregas_antes INTEGER NOT NULL,
+     enviada_el TEXT NOT NULL,
+     PRIMARY KEY (comision_id, practica_id, enviada_el)
+   ) STRICT;
+
+CREATE TABLE calendario_eventos (
+     recordatorio_id INTEGER PRIMARY KEY,
+     evento_id TEXT NOT NULL,
+     firma TEXT NOT NULL
+   ) STRICT;
+
+CREATE TABLE material (
+     comision_id TEXT NOT NULL REFERENCES comisiones (id) ON DELETE CASCADE,
+     id TEXT NOT NULL,
+     carpeta TEXT NOT NULL,
+     carpeta_descripcion TEXT,
+     seccion TEXT NOT NULL,
+     seccion_descripcion TEXT,
+     orden INTEGER NOT NULL,
+     -- archivo, link o video.
+     tipo TEXT NOT NULL,
+     nombre TEXT NOT NULL,
+     descripcion TEXT,
+     lectura TEXT NOT NULL,
+     subida TEXT NOT NULL,
+     bytes INTEGER,
+     -- Ruta de descarga en MIeL si es un archivo; la dirección completa si es un link o un video.
+     url TEXT NOT NULL,
+     archivo TEXT,
+     visto_el TEXT NOT NULL, bajado_de TEXT, intentos INTEGER NOT NULL DEFAULT 0, fallo TEXT, abierto_el TEXT,
+     PRIMARY KEY (comision_id, id)
+   ) STRICT;
