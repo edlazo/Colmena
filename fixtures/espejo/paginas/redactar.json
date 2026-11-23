@@ -1,0 +1,19 @@
+{
+  "docentes": [
+    {
+      "tipo": "tutores",
+      "id": "0",
+      "nombre": "Todos los tutores"
+    },
+    {
+      "tipo": "tutor",
+      "id": "501",
+      "nombre": "Docente, Ana"
+    },
+    {
+      "tipo": "tutor",
+      "id": "502",
+      "nombre": "AYUDANTE, BRUNO"
+    }
+  ]
+}

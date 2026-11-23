@@ -64,8 +64,33 @@ fn lee_el_detalle_de_una_practica_igual_que_electron() {
 
 #[test]
 fn lee_el_mensaje_igual_que_electron() {
-    let leido = json!({ "mensaje": mensaje(pagina!("mensaje")).unwrap() });
+    let html = pagina!("mensaje");
+    let leido = json!({ "mensaje": mensaje(html).unwrap(), "respuesta": formulario_de_respuesta(html).unwrap() });
     assert_eq!(leido, leido_por_electron!("mensaje"));
+}
+
+#[test]
+fn lee_redactar_igual_que_electron() {
+    let leido = json!({ "docentes": formulario_de_redactar(pagina!("redactar")).unwrap() });
+    assert_eq!(leido, leido_por_electron!("redactar"));
+}
+
+#[test]
+fn lee_los_enviados_igual_que_electron() {
+    let leido = json!({ "enviados": enviados(pagina!("enviados")).unwrap() });
+    assert_eq!(leido, leido_por_electron!("enviados"));
+}
+
+#[test]
+fn lee_un_enviado_igual_que_electron() {
+    let leido = json!({ "enviado": enviado(pagina!("enviado")).unwrap() });
+    assert_eq!(leido, leido_por_electron!("enviado"));
+}
+
+#[test]
+fn lee_el_material_igual_que_electron() {
+    let leido = json!({ "carpetas": material(pagina!("archivos")).unwrap() });
+    assert_eq!(leido, leido_por_electron!("archivos"));
 }
 
 #[test]
@@ -144,6 +169,114 @@ fn un_formulario_de_entrega_sin_docentes_es_un_error() {
     assert_eq!(formulario_de_entrega(&html), Err(error));
 }
 
+fn respuesta(responde_a: &str, tipo: &str, id: &str) -> Option<Respuesta> {
+    Some(Respuesta { responde_a: responde_a.into(), destinatario: Destinatario { tipo: tipo.into(), id: id.into() } })
+}
+
+const SIN_REMITENTE: &str = r"var remitente = \{.*\};";
+
+#[test]
+fn responder_lee_otro_tipo_de_contacto_y_un_nombre_con_punto_y_coma() {
+    let html = pagina!("mensaje")
+        .replace(r#""contactName":"Docente, Ana""#, r#""contactName":"Docente; Ana""#)
+        .replace(r#""contactType":"tutor""#, r#""contactType":"alumno_comision""#);
+    assert_eq!(formulario_de_respuesta(&html), Ok(respuesta("70002", "alumno_comision", "501")));
+}
+
+#[test]
+fn responder_sin_remitente_va_al_primer_destinatario_como_el_script_de_miel() {
+    let html = cambiar(pagina!("mensaje"), SIN_REMITENTE, "var remitente = null;").replace(
+        "var destinatario = [];",
+        r#"var destinatario = [{"contactId":502,"contactName":"AYUDANTE, BRUNO","contactType":"tutor"}];"#,
+    );
+    assert_eq!(formulario_de_respuesta(&html), Ok(respuesta("70002", "tutor", "502")));
+}
+
+#[test]
+fn sin_formulario_o_sin_remitente_no_se_puede_responder() {
+    assert_eq!(formulario_de_respuesta(pagina!("mensajes")), Ok(None));
+    assert_eq!(formulario_de_respuesta(&cambiar(pagina!("mensaje"), SIN_REMITENTE, "var remitente = null;")), Ok(None));
+    assert_eq!(formulario_de_respuesta(INGRESO), Err(ErrorDePagina::SinSesion));
+}
+
+#[test]
+fn con_otra_direccion_o_sin_el_texto_no_se_responde_a_ciegas() {
+    let html = pagina!("mensaje");
+    let otra = ErrorDePagina::Inesperada("el formulario de mensajes se manda a otra dirección".into());
+    assert_eq!(formulario_de_respuesta(&html.replace("event/enviarRespuesta", "event/otraCosa")), Err(otra));
+    let sin_texto = ErrorDePagina::Inesperada("al formulario de mensajes le falta #textoBase64[name=texto]".into());
+    assert_eq!(formulario_de_respuesta(&html.replace(r#"id="textoBase64""#, r#"id="otro""#)), Err(sin_texto));
+    let roto = ErrorDePagina::Inesperada("el remitente del mensaje no se puede leer".into());
+    assert_eq!(formulario_de_respuesta(&cambiar(html, SIN_REMITENTE, "var remitente = {roto};")), Err(roto));
+}
+
+#[test]
+fn redactar_lee_solo_los_docentes_y_nada_de_los_alumnos() {
+    let leido = serde_json::to_string(&formulario_de_redactar(pagina!("redactar")).unwrap()).unwrap();
+    for dato in ["CARLA", "DIEGO", "9001", "9002"] {
+        assert!(!leido.contains(dato), "{dato}");
+    }
+}
+
+#[test]
+fn redactar_con_otra_direccion_sin_asunto_o_sin_docentes_no_sirve() {
+    let html = pagina!("redactar");
+    let es_inesperada = |r: Resultado<Vec<Docente>>| matches!(r, Err(ErrorDePagina::Inesperada(_)));
+    assert!(es_inesperada(formulario_de_redactar(&html.replace("event/enviarMensaje", "event/guardarBorrador"))));
+    assert!(es_inesperada(formulario_de_redactar(&html.replace(r#"id="asunto""#, r#"id="otro""#))));
+    let sin_docentes = Regex::new(r#"data-type="tutor(es)?""#).unwrap().replace_all(html, r#"data-type="alumno""#);
+    assert!(es_inesperada(formulario_de_redactar(&sin_docentes)));
+}
+
+#[test]
+fn redactar_toma_el_nombre_del_title_o_del_texto_propio_del_enlace() {
+    let con_span = Regex::new(r"(</i>\s*)Docente, Ana").unwrap().replace(pagina!("redactar"), "$1<span>Docente, Ana</span>");
+    assert_eq!(formulario_de_redactar(&con_span).unwrap()[1].nombre, "Docente, Ana");
+    // Sin `title` y con el nombre dentro de otra etiqueta, el nombre quedaría vacío.
+    let sin_nombre = con_span.replace(r#" title="Docente, Ana">"#, ">");
+    let error = ErrorDePagina::Inesperada("hay un docente sin nombre".into());
+    assert_eq!(formulario_de_redactar(&sin_nombre), Err(error));
+}
+
+#[test]
+fn un_enviado_toma_el_numero_de_reenviar_y_no_de_un_enlace_del_texto() {
+    let con_enlace = pagina!("enviado").replace(
+        "<p>Gracias.</p>",
+        r#"<p>Como en <a href="https://miel.unlam.edu.ar/mensajeria/redactar/comision/1001/enviado/70999">el anterior</a>.</p>"#,
+    );
+    assert_eq!(enviado(&con_enlace).unwrap().id, "70601");
+}
+
+#[test]
+fn un_enviado_sin_para_no_sirve() {
+    let html = pagina!("enviado").replace(r#"<div class="w3-text-grey">Para: Docente, Ana</div>"#, "");
+    assert_eq!(enviado(&html), Err(ErrorDePagina::Inesperada("el mensaje enviado no dice a quién fue".into())));
+}
+
+#[test]
+fn una_comision_sin_material_no_tiene_carpetas() {
+    assert_eq!(material(r#"<main><h1>Archivos</h1><div class="w3-accordion"></div></main>"#).unwrap(), []);
+}
+
+#[test]
+fn avisa_si_un_archivo_del_material_no_tiene_enlace_de_descarga_o_numero() {
+    let sin_enlace = pagina!("archivos")
+        .replace("/contenido/event/descargarElemento/comision/1001/a/2001%5C_programa-2026.pdf/id/70001", "/otra/cosa");
+    let error = ErrorDePagina::Inesperada("un archivo del material no tiene enlace de descarga".into());
+    assert_eq!(material(&sin_enlace), Err(error));
+    let sin_numero = pagina!("archivos").replace(r#"data-id-archivo = "70003""#, r#"data-id-archivo = """#);
+    assert_eq!(material(&sin_numero), Err(ErrorDePagina::Inesperada("hay un link del material sin número".into())));
+}
+
+#[test]
+fn convierte_el_tamano_del_material_a_bytes() {
+    assert_eq!(tamano_en_bytes("1.289 KB"), Some(1289 * 1024));
+    assert_eq!(tamano_en_bytes("96 kb"), Some(96 * 1024));
+    assert_eq!(tamano_en_bytes("1,5 MB"), Some(1572864));
+    assert_eq!(tamano_en_bytes("512 B"), Some(512));
+    assert_eq!(tamano_en_bytes("---"), None);
+}
+
 #[test]
 fn distingue_a_los_docentes_de_los_alumnos() {
     assert!(es_docente("Tutor/a"));
@@ -210,6 +343,10 @@ fn lecturas() -> Vec<(&'static str, fn(&str) -> Result<Value, ErrorDePagina>)> {
         ("pagina_de_entrega", |h| pagina_de_entrega(h).map(valor)),
         ("mensaje", |h| mensaje(h).map(valor)),
         ("publicaciones", |h| publicaciones(h).map(valor)),
+        ("formulario_de_redactar", |h| formulario_de_redactar(h).map(valor)),
+        ("enviados", |h| enviados(h).map(valor)),
+        ("enviado", |h| enviado(h).map(valor)),
+        ("material", |h| material(h).map(valor)),
     ]
 }
 
@@ -242,6 +379,9 @@ fn no_confunde_una_pagina_con_otra() {
     assert!(matches!(mensaje(pagina!("mensajes")), Err(ErrorDePagina::Inesperada(_))));
     // La lista de temas dice "Temas abiertos": no pasa por un tema.
     assert!(matches!(publicaciones(pagina!("foro")), Err(ErrorDePagina::Inesperada(_))));
+    assert!(matches!(formulario_de_redactar(pagina!("mensajes")), Err(ErrorDePagina::Inesperada(_))));
+    assert!(matches!(enviados(pagina!("mensajes")), Err(ErrorDePagina::Inesperada(_))));
+    assert!(matches!(enviado(pagina!("mensajes")), Err(ErrorDePagina::Inesperada(_))));
 }
 
 #[test]
