@@ -7,14 +7,17 @@
 
 mod cifrado;
 mod espejo;
+mod materias;
 mod panel;
 mod tema;
 
+use chrono::{DateTime, FixedOffset};
+use rusqlite::Connection;
 use serde_json::Value;
 use tauri::webview::Color;
 use tauri::{Manager, State, Theme, WebviewUrl, WebviewWindowBuilder};
 
-use espejo::Espejo;
+use espejo::{ErrorDeEspejo, Espejo};
 
 /// La carpeta de datos, junto a la de la app de Electron ("Colmena") y separada de ella.
 const CARPETA_DE_DATOS: &str = "Colmena (Rust)";
@@ -34,16 +37,36 @@ fn auth_get_state(espejo: State<Espejo>) -> Value {
     espejo::estado_de_la_sesion(&espejo)
 }
 
+/// Lee de la base de la Colmena de Electron. Los errores le llegan a la interfaz como texto.
+fn con_la_base<T>(espejo: &Espejo, leer: impl FnOnce(&Connection) -> Result<T, ErrorDeEspejo>) -> Result<T, String> {
+    espejo.base().and_then(|base| leer(&base)).map_err(|err| err.mensaje().to_string())
+}
+
+fn ahora() -> DateTime<FixedOffset> {
+    chrono::Local::now().fixed_offset()
+}
+
 /// El panel, con los datos de la Colmena de Electron.
 #[tauri::command(async)]
 fn panel_get(espejo: State<Espejo>) -> Result<panel::Panel, String> {
-    let base = espejo.base().map_err(|err| err.mensaje().to_string())?;
-    let leido = espejo::ajuste(&base, "app_cerrada_el")
-        .and_then(|cerrada_el| {
-            panel::leer(&base, chrono::Local::now().fixed_offset(), cerrada_el.as_deref())
-                .map_err(|_| espejo::ErrorDeEspejo::Ilegible)
-        });
-    leido.map_err(|err| err.mensaje().to_string())
+    con_la_base(&espejo, |base| {
+        let cerrada_el = espejo::ajuste(base, "app_cerrada_el")?;
+        panel::leer(base, ahora(), cerrada_el.as_deref()).map_err(|_| ErrorDeEspejo::Ilegible)
+    })
+}
+
+#[tauri::command(async)]
+fn materias_list(espejo: State<Espejo>) -> Result<Vec<materias::Resumen>, String> {
+    con_la_base(&espejo, |base| materias::lista(base, ahora()).map_err(|_| ErrorDeEspejo::Ilegible))
+}
+
+/// `None` si la materia ya no está en MIeL.
+#[tauri::command(async)]
+fn materias_get(id: String, espejo: State<Espejo>) -> Result<Option<materias::Detalle>, String> {
+    if !materias::es_id_de_miel(&id) {
+        return Err("Materia inválida".to_string());
+    }
+    con_la_base(&espejo, |base| materias::detalle(base, ahora(), &id).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
 fn main() {
@@ -67,7 +90,13 @@ fn main() {
             ventana.set_background_color(Some(if oscuro { FONDO_OSCURO } else { FONDO_CLARO }))?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![auth_get_state, panel_get, tema::theme_set])
+        .invoke_handler(tauri::generate_handler![
+            auth_get_state,
+            panel_get,
+            materias_list,
+            materias_get,
+            tema::theme_set
+        ])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Colmena (Rust)");
 }
