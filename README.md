@@ -1,6 +1,6 @@
 # Colmena
 
-App de escritorio para MIeL (Electron + TypeScript). Especificación: <https://claude.ai/artifact/MHQHqZqrVqSqQ281pVFw77>
+App de escritorio para MIeL (Electron + TypeScript, en camino a Rust con Tauri: ver [Migración a Rust](#migración-a-rust)). Especificación: <https://claude.ai/artifact/MHQHqZqrVqSqQ281pVFw77>
 
 ## Comandos
 
@@ -109,3 +109,39 @@ Responder mensajes y escribirles a los docentes de una materia sin entrar a MIeL
 - [ ] De la lista de destinatarios de MIeL, que trae a toda la comisión, la app lee y guarda solo a los docentes
 
 Se da por buena cuando una respuesta y un mensaje nuevo mandados desde la app figuran en la bandeja de enviados de MIeL, una sola vez y con su texto.
+
+## Migración a Rust
+
+La app pasa de Electron a Rust con [Tauri](https://tauri.app), por partes. La interfaz React de `src/renderer` y `styles.css` se reusan; lo que pasa a Rust es la lógica (`src/core`), el proceso principal (`src/main`), la bandeja, las notificaciones y las actualizaciones.
+
+Mientras dura, **Colmena (Rust)** se publica al lado de la de Electron, como otra app: su propia carpeta de datos (`Colmena (Rust)`), su identificador (`ar.colmena.rust`) y su canal de versiones. Para no duplicar pedidos ni inicios de sesión en MIeL, no le pide nada al MIeL real hasta el cambio final: o lee los datos de la Colmena de Electron sin escribir en su carpeta (modo espejo), o habla con el MIeL falso.
+
+### Entorno
+
+Node, Rust y gh viven en `.herramientas/` (fuera de git), sin instalarse en la PC. En la PC hacen falta las Build Tools de Visual Studio 2022 con el paquete de C++ y WebView2, que ya trae Windows 11. Para armar `.herramientas/`: Node descomprimido en `node/`, gh en `gh/`, y Rust con `rustup-init` y las variables `RUSTUP_HOME` y `CARGO_HOME` apuntando a `rustup/` y `cargo/`. En cada terminal se activa con:
+
+```powershell
+. .\scripts\entorno.ps1
+```
+
+| Comando | Qué hace |
+| --- | --- |
+| `npm run dev:rust` | Abre Colmena (Rust) en desarrollo |
+| `npm run test:rust` | Tests de la parte en Rust |
+| `npm run instalador:rust` | Arma el instalador de Colmena (Rust) en `src-tauri/target/release/bundle/nsis/` |
+
+- `src-tauri/`: la app de Tauri. Cada método de `window.app` llama al comando de Rust de su canal (`auth:getState` → `auth_get_state`) y cada aviso llega como evento con el nombre del canal (`src/renderer/src/view/tauri-api.ts`). Una parte pasa a Rust implementando sus comandos; lo que todavía no está, la interfaz lo recibe como error.
+
+### Partes
+
+- [x] R0. Esqueleto: ventana con la misma interfaz, carpeta de datos propia y el modo claro u oscuro guardado
+- [ ] R1. Modo espejo: leer los archivos encriptados y la base de la Colmena de Electron, sin escribir en su carpeta
+- [ ] R1. Panel, materias, recordatorios y notificaciones de la ventana, desde el espejo
+- [ ] R2. Sesión con MIeL (cabeceras de Chrome, cookies encriptadas), solo contra el MIeL falso. Antes, decidir cómo salen los pedidos: hoy usan el motor de red de Chromium y un cliente de Rust deja otra huella TLS
+- [ ] R2. Lectura de las páginas de MIeL, con los fixtures de `fixtures/miel/`
+- [ ] R2. Inicio de sesión y freno
+- [ ] R2. Vuelta, horarios y sincronización
+- [ ] R2. Notificaciones de Windows y bandeja
+- [ ] R2. Recordatorios, entregas (con el modo simulación), Google Calendar y material
+- [ ] R3. Actualizaciones con el actualizador de Tauri
+- [ ] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real

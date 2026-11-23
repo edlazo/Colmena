@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "principal",
+  "description": "Lo que puede usar la interfaz de la ventana principal: escuchar los avisos de la lógica.",
+  "windows": ["principal"],
+  "permissions": ["core:event:default"]
+}
