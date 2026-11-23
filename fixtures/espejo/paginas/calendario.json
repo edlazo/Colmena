@@ -1,0 +1,20 @@
+{
+  "eventos": [
+    {
+      "fecha": "2026-10-30",
+      "comisionId": "1001",
+      "curso": "Álgebra y Geometría (Com: 01-1300)",
+      "nombre": "Primer parcial",
+      "lugar": "Aula 12",
+      "horario": "19:00"
+    },
+    {
+      "fecha": "2026-10-02",
+      "comisionId": "1002",
+      "curso": "PROGRAMACION INICIAL (Com: 04-2300)",
+      "nombre": "Recuerde completar encuesta \"Aula invertida\"",
+      "lugar": "",
+      "horario": ""
+    }
+  ]
+}
