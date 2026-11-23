@@ -1,0 +1,55 @@
+{
+  "historial": [
+    {
+      "tipo": "correccion",
+      "fecha": "2026-10-06T18:30:00",
+      "estado": "A CORREGIR",
+      "nota": "4",
+      "observaciones": "Falta justificar el ejercicio 3.\nVuelvan a entregar antes del 24/10.",
+      "corrector": "DOCENTE, ANA"
+    },
+    {
+      "tipo": "entrega",
+      "numero": 1,
+      "fecha": "2026-10-03T21:05:40",
+      "archivo": "guia-2-grupo-3.pdf",
+      "grupo": "Grupo 03",
+      "mensaje": "Entrega del grupo 3"
+    },
+    {
+      "tipo": "correccion",
+      "fecha": "2026-10-01T09:00:00",
+      "estado": "VENCIDO",
+      "nota": null,
+      "observaciones": null,
+      "corrector": "DOCENTE, ANA"
+    }
+  ],
+  "pagina": {
+    "form": {
+      "codPractica": "90001",
+      "docentes": [
+        {
+          "id": "0",
+          "nombre": "Todos los docentes de la comisión"
+        },
+        {
+          "id": "5001",
+          "nombre": "DOCENTE, ANA"
+        }
+      ],
+      "grupal": true,
+      "grupos": [
+        {
+          "id": "7003",
+          "nombre": "Grupo 03"
+        },
+        {
+          "id": "0",
+          "nombre": "Otro grupo"
+        }
+      ]
+    },
+    "entregas": 1
+  }
+}

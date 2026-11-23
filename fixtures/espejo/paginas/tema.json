@@ -1,0 +1,28 @@
+{
+  "publicaciones": [
+    {
+      "id": "81001",
+      "hiloId": "81001",
+      "autor": "Docente, Ana",
+      "rol": "Tutor/a",
+      "fecha": "2026-10-10T09:15:00",
+      "texto": "La clase de consulta del jueves 16/10 pasa al viernes 17/10 a las 18 hs."
+    },
+    {
+      "id": "81002",
+      "hiloId": "81001",
+      "autor": "ALUMNO, BRUNO",
+      "rol": "Alumno/a",
+      "fecha": "2026-10-12T20:41:10",
+      "texto": "¿Es presencial?"
+    },
+    {
+      "id": "81003",
+      "hiloId": "81001",
+      "autor": "Docente, Ana",
+      "rol": "Tutor/a",
+      "fecha": "2026-10-13T13:17:23",
+      "texto": "Sí, en el aula 12.\nTraigan sus dudas por escrito."
+    }
+  ]
+}

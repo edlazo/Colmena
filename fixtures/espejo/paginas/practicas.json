@@ -1,0 +1,26 @@
+{
+  "practicas": [
+    {
+      "id": "90001",
+      "nombre": "Guía de ejercicios N2",
+      "unidad": "2001-Álgebra y Geometría",
+      "tipo": "Obligatoria",
+      "vencimiento": null,
+      "entrega": null,
+      "correccion": null,
+      "estado": null,
+      "nota": null
+    },
+    {
+      "id": "0",
+      "nombre": "Otras prácticas",
+      "unidad": "Otras prácticas",
+      "tipo": "Opcional",
+      "vencimiento": null,
+      "entrega": null,
+      "correccion": null,
+      "estado": null,
+      "nota": null
+    }
+  ]
+}
