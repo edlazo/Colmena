@@ -7,6 +7,8 @@
 
 #[allow(dead_code)] // Lo usa la sesión, que todavía se usa solo en los tests.
 mod archivo_protegido;
+#[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con el inicio de sesión.
+mod base;
 #[allow(dead_code)] // La usa la sesión, que todavía se usa solo en los tests.
 mod chrome;
 mod cifrado;
@@ -14,6 +16,8 @@ mod cifrado;
 mod cliente;
 #[allow(dead_code)] // Todavía las usan solo los tests: se conectan a la app con el inicio de sesión.
 mod credenciales;
+#[allow(dead_code)] // Todavía los usan solo los tests: se conectan a la app con la ventana.
+mod cuenta;
 mod espejo;
 #[allow(dead_code)] // Todavía lo usan solo los tests: se conecta a la app con la sesión.
 mod freno;
