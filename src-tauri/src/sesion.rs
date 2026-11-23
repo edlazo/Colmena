@@ -99,6 +99,7 @@ impl SesionMiel {
     }
 
     /// El MIeL al que apunta: el de la carrera o el de ingreso.
+    #[allow(dead_code)] // Lo usan los enlaces a MIeL del panel, que llegan con las vueltas.
     pub fn origen(&self) -> &str {
         &self.origen
     }

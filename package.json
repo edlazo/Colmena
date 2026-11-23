@@ -18,7 +18,7 @@
     "test": "vitest run",
     "instalador": "npm run build && electron-builder --win",
     "publicar": "npm run build && node scripts/publicar.mjs",
-    "dev:rust": "tauri dev",
+    "dev:rust": "node scripts/dev-rust.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "instalador:rust": "tauri build"
   },

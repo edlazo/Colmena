@@ -3,23 +3,17 @@
 
 //! Colmena (Rust): la misma interfaz de `src/renderer`, con la lógica en Rust. Convive con la app
 //! de Electron: tiene su propia carpeta de datos, no le pide nada a MIeL y muestra los datos de la
-//! de Electron (el modo espejo).
+//! de Electron (el modo espejo). En desarrollo, con `npm run dev:rust`, entra al MIeL falso con su
+//! propia sesión (el modo pruebas).
 
-#[allow(dead_code)] // Lo usa la sesión, que todavía se usa solo en los tests.
 mod archivo_protegido;
-#[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con el inicio de sesión.
 mod base;
-#[allow(dead_code)] // La usa la sesión, que todavía se usa solo en los tests.
 mod chrome;
 mod cifrado;
-#[allow(dead_code)] // Todavía lo usan solo los tests: se conecta a la app con el inicio de sesión.
 mod cliente;
-#[allow(dead_code)] // Todavía las usan solo los tests: se conectan a la app con el inicio de sesión.
 mod credenciales;
-#[allow(dead_code)] // Todavía los usan solo los tests: se conectan a la app con la ventana.
 mod cuenta;
 mod espejo;
-#[allow(dead_code)] // Todavía lo usan solo los tests: se conecta a la app con la sesión.
 mod freno;
 mod materias;
 #[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con las vueltas.
@@ -27,12 +21,11 @@ mod paginas;
 mod panel;
 #[cfg(test)]
 mod paridad;
+mod pruebas;
 mod recordatorios;
-#[allow(dead_code)] // Todavía lo usan solo los tests: se conecta a la app con la ventana.
+mod registro;
 mod servicio_de_sesion;
-#[allow(dead_code)] // Todavía la usan solo los tests: la sesión se conecta a la app con el inicio de sesión.
 mod sesion;
-#[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con el inicio de sesión.
 mod sesion_frenada;
 mod tema;
 mod vigia;
@@ -43,10 +36,20 @@ use serde_json::Value;
 use tauri::webview::Color;
 use tauri::{Manager, State, Theme, WebviewUrl, WebviewWindowBuilder};
 
+use credenciales::Sitio;
 use espejo::{ErrorDeEspejo, Espejo};
+use freno::EstadoDelFreno;
+use pruebas::Pruebas;
+use servicio_de_sesion::EstadoDeSesion;
 
 /// La carpeta de datos, junto a la de la app de Electron ("Colmena") y separada de ella.
 const CARPETA_DE_DATOS: &str = "Colmena (Rust)";
+
+/// La carpeta del modo pruebas, aparte de la de siempre, como "(pruebas)" en la app de Electron.
+const CARPETA_DE_PRUEBAS: &str = "Colmena (Rust) (pruebas)";
+
+/// El largo máximo del usuario y la contraseña que llegan de la ventana, como en Electron.
+const LARGO_MAXIMO: usize = 256;
 
 /// La carpeta de la app de Electron que se muestra. En desarrollo, la de `npm run dev:fake`, para no
 /// mezclarse con la cuenta real.
@@ -56,16 +59,92 @@ const CARPETA_DE_ELECTRON: &str = if cfg!(debug_assertions) { "Colmena (pruebas)
 const FONDO_CLARO: Color = Color(0xF4, 0xFA, 0xF4, 0xFF);
 const FONDO_OSCURO: Color = Color(0x0B, 0x18, 0x13, 0xFF);
 
-/// Mientras la sesión no esté en Rust, la de la Colmena de Electron. Los comandos del espejo leen y
-/// desencriptan la base entera: con `async` corren fuera del hilo de la ventana y no la traban.
-#[tauri::command(async)]
-fn auth_get_state(espejo: State<Espejo>) -> Value {
-    espejo::estado_de_la_sesion(&espejo)
+/// De dónde salen los datos que muestra la ventana.
+enum Modo {
+    /// Los de la Colmena de Electron, sin pedirle nada a MIeL.
+    Espejo(Espejo),
+    /// Los propios, con la sesión del MIeL falso. Solo en desarrollo.
+    Pruebas(Pruebas),
 }
 
-/// Lee de la base de la Colmena de Electron. Los errores le llegan a la interfaz como texto.
-fn con_la_base<T>(espejo: &Espejo, leer: impl FnOnce(&Connection) -> Result<T, ErrorDeEspejo>) -> Result<T, String> {
-    espejo.base().and_then(|base| leer(&base)).map_err(|err| err.mensaje().to_string())
+impl Modo {
+    /// La sesión del modo pruebas. En modo espejo la sesión es la de Electron: no se puede tocar.
+    fn pruebas(&self) -> Result<&Pruebas, String> {
+        match self {
+            Modo::Pruebas(pruebas) => Ok(pruebas),
+            Modo::Espejo(_) => Err("En modo espejo, la sesión es la de la Colmena de Electron".to_string()),
+        }
+    }
+}
+
+/// En modo espejo, la de la Colmena de Electron. Los comandos del espejo leen y desencriptan la base
+/// entera: con `async` corren fuera del hilo de la ventana y no la traban.
+#[tauri::command(async)]
+fn auth_get_state(modo: State<Modo>) -> Value {
+    match modo.inner() {
+        Modo::Espejo(espejo) => espejo::estado_de_la_sesion(espejo),
+        Modo::Pruebas(pruebas) => serde_json::to_value(pruebas.servicio.estado()).unwrap_or_default(),
+    }
+}
+
+/// Lo que llega de la ventana se revisa antes de usarlo: el usuario y la contraseña no vacíos y no
+/// más largos que en Electron (que cuenta en UTF-16), y el MIeL, uno de los dos.
+fn validar_ingreso(usuario: &str, clave: &str, sitio: &str) -> Result<Sitio, String> {
+    let campo_valido = |campo: &str| !campo.is_empty() && campo.encode_utf16().count() <= LARGO_MAXIMO;
+    if !campo_valido(usuario) || !campo_valido(clave) {
+        return Err("Usuario o contraseña inválidos".to_string());
+    }
+    match sitio {
+        "miel" => Ok(Sitio::Miel),
+        "ingreso" => Ok(Sitio::Ingreso),
+        _ => Err("MIeL inválido".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn auth_sign_in(usuario: String, clave: String, sitio: String, modo: State<'_, Modo>) -> Result<EstadoDeSesion, String> {
+    let sitio = validar_ingreso(&usuario, &clave, &sitio)?;
+    Ok(modo.pruebas()?.servicio.entrar(usuario.trim().to_string(), clave, sitio).await)
+}
+
+#[tauri::command]
+async fn auth_sign_out(modo: State<'_, Modo>) -> Result<EstadoDeSesion, String> {
+    Ok(modo.pruebas()?.servicio.salir().await)
+}
+
+#[tauri::command]
+async fn auth_retry(modo: State<'_, Modo>) -> Result<EstadoDeSesion, String> {
+    Ok(modo.pruebas()?.servicio.retomar().await)
+}
+
+#[tauri::command]
+fn brake_get_state(modo: State<Modo>) -> Result<EstadoDelFreno, String> {
+    Ok(modo.pruebas()?.freno.lock().unwrap().estado())
+}
+
+#[tauri::command]
+fn brake_stop(modo: State<Modo>) -> Result<EstadoDelFreno, String> {
+    let mut freno = modo.pruebas()?.freno.lock().unwrap();
+    freno.frenar("Lo detuviste con \"Detener todo\".".to_string(), None);
+    Ok(freno.estado())
+}
+
+#[tauri::command]
+fn brake_resume(modo: State<Modo>) -> Result<EstadoDelFreno, String> {
+    let mut freno = modo.pruebas()?.freno.lock().unwrap();
+    freno.reanudar();
+    Ok(freno.estado())
+}
+
+/// Lee de la base del modo: la de la Colmena de Electron o la propia. Los errores le llegan a la
+/// interfaz como texto.
+fn con_la_base<T>(modo: &Modo, leer: impl FnOnce(&Connection) -> Result<T, ErrorDeEspejo>) -> Result<T, String> {
+    match modo {
+        Modo::Espejo(espejo) => espejo.base().and_then(|base| leer(&base)).map_err(|err| err.mensaje().to_string()),
+        Modo::Pruebas(pruebas) => {
+            leer(pruebas.base.lock().unwrap().conexion()).map_err(|_| "No se pudo leer la base de datos".to_string())
+        }
+    }
 }
 
 fn ahora() -> DateTime<FixedOffset> {
@@ -74,49 +153,58 @@ fn ahora() -> DateTime<FixedOffset> {
 
 /// El panel, con los datos de la Colmena de Electron.
 #[tauri::command(async)]
-fn panel_get(espejo: State<Espejo>) -> Result<panel::Panel, String> {
-    con_la_base(&espejo, |base| {
+fn panel_get(modo: State<Modo>) -> Result<panel::Panel, String> {
+    con_la_base(&modo, |base| {
         let cerrada_el = espejo::ajuste(base, "app_cerrada_el")?;
         panel::leer(base, ahora(), cerrada_el.as_deref()).map_err(|_| ErrorDeEspejo::Ilegible)
     })
 }
 
 #[tauri::command(async)]
-fn materias_list(espejo: State<Espejo>) -> Result<Vec<materias::Resumen>, String> {
-    con_la_base(&espejo, |base| materias::lista(base, ahora()).map_err(|_| ErrorDeEspejo::Ilegible))
+fn materias_list(modo: State<Modo>) -> Result<Vec<materias::Resumen>, String> {
+    con_la_base(&modo, |base| materias::lista(base, ahora()).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
 /// `None` si la materia ya no está en MIeL.
 #[tauri::command(async)]
-fn materias_get(id: String, espejo: State<Espejo>) -> Result<Option<materias::Detalle>, String> {
+fn materias_get(id: String, modo: State<Modo>) -> Result<Option<materias::Detalle>, String> {
     if !materias::es_id_de_miel(&id) {
         return Err("Materia inválida".to_string());
     }
-    con_la_base(&espejo, |base| materias::detalle(base, ahora(), &id).map_err(|_| ErrorDeEspejo::Ilegible))
+    con_la_base(&modo, |base| materias::detalle(base, ahora(), &id).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
 #[tauri::command(async)]
-fn reminder_list(espejo: State<Espejo>) -> Result<Vec<recordatorios::Recordatorio>, String> {
-    con_la_base(&espejo, |base| recordatorios::recordatorios(base).map_err(|_| ErrorDeEspejo::Ilegible))
+fn reminder_list(modo: State<Modo>) -> Result<Vec<recordatorios::Recordatorio>, String> {
+    con_la_base(&modo, |base| recordatorios::recordatorios(base).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
 #[tauri::command(async)]
-fn notifications_list(espejo: State<Espejo>) -> Result<Vec<recordatorios::Notificacion>, String> {
-    con_la_base(&espejo, |base| recordatorios::notificaciones(base).map_err(|_| ErrorDeEspejo::Ilegible))
+fn notifications_list(modo: State<Modo>) -> Result<Vec<recordatorios::Notificacion>, String> {
+    con_la_base(&modo, |base| recordatorios::notificaciones(base).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
 #[tauri::command(async)]
-fn notifications_unread(espejo: State<Espejo>) -> Result<i64, String> {
-    con_la_base(&espejo, |base| recordatorios::sin_leer(base).map_err(|_| ErrorDeEspejo::Ilegible))
+fn notifications_unread(modo: State<Modo>) -> Result<i64, String> {
+    con_la_base(&modo, |base| recordatorios::sin_leer(base).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let datos = app.path().data_dir()?;
-            let electron = datos.join(CARPETA_DE_ELECTRON);
-            app.manage(Espejo::new(electron.clone()));
-            vigia::vigilar(app.handle().clone(), vec![electron.join("datos.db"), electron.join("credenciales.bin")]);
+            match pruebas::miel_falso() {
+                Some(miel) => {
+                    let pruebas = pruebas::armar(app.handle(), &datos.join(CARPETA_DE_PRUEBAS), miel)?;
+                    app.manage(Modo::Pruebas(pruebas));
+                }
+                None => {
+                    let electron = datos.join(CARPETA_DE_ELECTRON);
+                    app.manage(Modo::Espejo(Espejo::new(electron.clone())));
+                    let archivos = vec![electron.join("datos.db"), electron.join("credenciales.bin")];
+                    vigia::vigilar(app.handle().clone(), Espejo::new(electron), archivos);
+                }
+            }
             let carpeta = datos.join(CARPETA_DE_DATOS);
             let archivo_del_tema = carpeta.join("tema.txt");
             let modo = tema::guardado(&archivo_del_tema);
@@ -135,6 +223,12 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             auth_get_state,
+            auth_sign_in,
+            auth_sign_out,
+            auth_retry,
+            brake_get_state,
+            brake_stop,
+            brake_resume,
             panel_get,
             materias_list,
             materias_get,
@@ -145,4 +239,23 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Colmena (Rust)");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valida_el_ingreso_que_llega_de_la_ventana_como_electron() {
+        assert_eq!(validar_ingreso("alumno", "clave", "miel"), Ok(Sitio::Miel));
+        assert_eq!(validar_ingreso("alumno", "clave", "ingreso"), Ok(Sitio::Ingreso));
+        let invalidos = Err("Usuario o contraseña inválidos".to_string());
+        assert_eq!(validar_ingreso("", "clave", "miel"), invalidos);
+        assert_eq!(validar_ingreso("alumno", "", "miel"), invalidos);
+        // 256 letras en UTF-16 entran; una más, no. Una ñ cuenta como una.
+        assert_eq!(validar_ingreso(&"ñ".repeat(LARGO_MAXIMO), "clave", "miel"), Ok(Sitio::Miel));
+        assert_eq!(validar_ingreso(&"a".repeat(LARGO_MAXIMO + 1), "clave", "miel"), invalidos);
+        assert_eq!(validar_ingreso("alumno", &"😀".repeat(LARGO_MAXIMO / 2 + 1), "miel"), invalidos);
+        assert_eq!(validar_ingreso("alumno", "clave", "Miel"), Err("MIeL inválido".to_string()));
+    }
 }

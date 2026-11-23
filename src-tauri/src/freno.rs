@@ -210,11 +210,13 @@ impl Freno {
     }
 
     /// Pedidos que salieron hoy, sin los de la primera bajada del material.
+    #[allow(dead_code)] // Lo usan las vueltas, que todavía no están en Rust.
     pub fn pedidos_de_hoy(&self) -> u32 {
         if self.datos.dia == dia_local((self.reloj)()) { self.datos.en_el_dia } else { 0 }
     }
 
     /// Pedidos que le quedan a la vuelta en curso antes de su límite.
+    #[allow(dead_code)] // Lo usan las vueltas, que todavía no están en Rust.
     pub fn lugar_en_la_vuelta(&self) -> u32 {
         POR_VUELTA - self.vuelta.as_ref().map_or(0, |v| v.cuenta)
     }
@@ -336,11 +338,13 @@ impl Freno {
     }
 
     /// Las vueltas de sincronización se cuentan aparte para los límites por vuelta.
+    #[allow(dead_code)] // Lo usan las vueltas, que todavía no están en Rust.
     pub fn empezar_vuelta(&mut self) {
         self.vuelta = Some(Vuelta { cuenta: 0, paginas: HashMap::new() });
     }
 
     /// Termina la vuelta y guarda los conteos que quedaron pendientes.
+    #[allow(dead_code)] // Lo usan las vueltas, que todavía no están en Rust.
     pub fn terminar_vuelta(&mut self) {
         self.vuelta = None;
         if self.sin_guardar {

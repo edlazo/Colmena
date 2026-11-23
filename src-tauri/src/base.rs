@@ -48,6 +48,8 @@ impl fmt::Display for ErrorDeBase {
     }
 }
 
+impl std::error::Error for ErrorDeBase {}
+
 impl From<rusqlite::Error> for ErrorDeBase {
     fn from(err: rusqlite::Error) -> Self {
         ErrorDeBase::Sqlite(err)
