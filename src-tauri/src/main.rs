@@ -33,8 +33,7 @@ mod vigia;
 use chrono::{DateTime, FixedOffset};
 use rusqlite::Connection;
 use serde_json::Value;
-use tauri::webview::Color;
-use tauri::{Manager, State, Theme, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use credenciales::Sitio;
 use espejo::{ErrorDeEspejo, Espejo};
@@ -54,10 +53,6 @@ const LARGO_MAXIMO: usize = 256;
 /// La carpeta de la app de Electron que se muestra. En desarrollo, la de `npm run dev:fake`, para no
 /// mezclarse con la cuenta real.
 const CARPETA_DE_ELECTRON: &str = if cfg!(debug_assertions) { "Colmena (pruebas)" } else { "Colmena" };
-
-/// El fondo de la ventana mientras carga la interfaz: el de cada modo, sin destellos.
-const FONDO_CLARO: Color = Color(0xF4, 0xFA, 0xF4, 0xFF);
-const FONDO_OSCURO: Color = Color(0x0B, 0x18, 0x13, 0xFF);
 
 /// De dónde salen los datos que muestra la ventana.
 enum Modo {
@@ -209,16 +204,16 @@ fn main() {
             let archivo_del_tema = carpeta.join("tema.txt");
             let modo = tema::guardado(&archivo_del_tema);
             app.manage(tema::ArchivoDelTema(archivo_del_tema));
+            // El modo va solo en la app, no en la ventana: en Windows el tema propio de la ventana le
+            // gana al de la app, y `theme_set` dejaría de cambiarla. La ventana nace con el de la app.
             app.set_theme(modo.tema());
 
             let ventana = WebviewWindowBuilder::new(app, "principal", WebviewUrl::App("tauri.html".into()))
                 .title("Colmena")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(1024.0, 640.0)
-                .theme(modo.tema())
                 .build()?;
-            let oscuro = ventana.theme()? == Theme::Dark;
-            ventana.set_background_color(Some(if oscuro { FONDO_OSCURO } else { FONDO_CLARO }))?;
+            tema::pintar_el_fondo(&ventana)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
