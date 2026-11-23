@@ -24,7 +24,8 @@ ego-tree = "0.11"
 regex = "1"
 unicode-normalization = "0.1.26"
 tokio-util = "0.7.20"
+tokio = { version = "1", features = ["macros"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }

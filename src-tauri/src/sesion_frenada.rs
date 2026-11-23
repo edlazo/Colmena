@@ -1,0 +1,202 @@
+//! La sesión de MIeL con el freno de emergencia en el medio, como `src/core/brake/braked-session.ts`:
+//! todo pedido le pide permiso al freno antes de salir y le informa cómo le fue. Si el freno salta con
+//! un pedido en camino, lo corta. Cada pedido queda anotado en el registro local, si hay uno.
+
+use std::future::pending;
+use std::sync::{Arc, Mutex};
+
+use tokio_util::sync::CancellationToken;
+
+use crate::freno::{self, EstadoDelFreno, Freno};
+use crate::panel::iso;
+use crate::sesion::{ErrorDeMiel, Metodo, Pedido, Respuesta, SesionMiel};
+
+/// Por donde salen los pedidos: la sesión de MIeL, o una de mentira en los tests.
+pub(crate) trait Canal {
+    async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel>;
+}
+
+impl Canal for SesionMiel {
+    async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel> {
+        SesionMiel::pedir(self, pedido).await
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ErrorDePedido {
+    Miel(ErrorDeMiel),
+    /// El freno no dejó salir el pedido, o lo cortó en camino.
+    Frenado(String),
+    /// Lo cortó quien lo pidió, por ejemplo al cerrar la app.
+    Cancelado,
+}
+
+impl ErrorDePedido {
+    pub fn mensaje(&self) -> String {
+        match self {
+            ErrorDePedido::Miel(err) => err.mensaje().to_string(),
+            ErrorDePedido::Frenado(motivo) => motivo.clone(),
+            ErrorDePedido::Cancelado => "Se canceló el pedido a MIeL".to_string(),
+        }
+    }
+}
+
+/// Cómo terminó un pedido, para el registro (`RequestResult` de Electron).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Final {
+    Ok,
+    /// Respondió con un error (400 o más) o no respondió.
+    Error,
+    /// El freno no lo dejó salir.
+    Frenado,
+    /// Lo cortó el freno o quien lo pidió.
+    Cortado,
+}
+
+impl Final {
+    pub fn texto(self) -> &'static str {
+        match self {
+            Final::Ok => "ok",
+            Final::Error => "error",
+            Final::Frenado => "frenada",
+            Final::Cortado => "cortada",
+        }
+    }
+}
+
+/// Una entrada del registro local de pedidos (`RequestLogEntry`). Nunca lleva el formulario: ahí viaja
+/// la contraseña.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Anotacion {
+    /// Cuándo terminó, como texto ISO.
+    pub hora: String,
+    pub metodo: Metodo,
+    /// La ruta pedida, sin parámetros.
+    pub pagina: String,
+    pub resultado: Final,
+    pub estado: Option<u16>,
+}
+
+/// El registro local de cada pedido, para revisar después qué hizo saltar el freno. Lo que no se pueda
+/// anotar no cambia lo que pasa con el pedido.
+pub trait Registro: Send {
+    fn anotar(&mut self, anotacion: Anotacion);
+}
+
+pub struct SesionFrenada<C> {
+    canal: C,
+    freno: Arc<Mutex<Freno>>,
+    registro: Option<Box<dyn Registro>>,
+}
+
+/// En qué terminó la espera de un pedido que salió.
+enum Espera {
+    CortadoPorElFreno,
+    Cancelado,
+    Respondido(Result<Respuesta, ErrorDeMiel>),
+}
+
+impl<C: Canal> SesionFrenada<C> {
+    pub fn new(canal: C, freno: Arc<Mutex<Freno>>) -> SesionFrenada<C> {
+        SesionFrenada { canal, freno, registro: None }
+    }
+
+    /// Anota cada pedido en `registro`.
+    pub fn con_registro(mut self, registro: Box<dyn Registro>) -> SesionFrenada<C> {
+        self.registro = Some(registro);
+        self
+    }
+
+    pub fn canal(&mut self) -> &mut C {
+        &mut self.canal
+    }
+
+    /// Pide permiso al freno, manda el pedido y le informa cómo le fue. Si `cancelar` se corta, el
+    /// pedido se deja de esperar y no cuenta como error de MIeL.
+    pub async fn pedir(
+        &mut self,
+        pedido: &Pedido,
+        clase: freno::Clase,
+        cancelar: Option<&CancellationToken>,
+    ) -> Result<Respuesta, ErrorDePedido> {
+        // La señal se toma antes de pedir permiso: si el freno salta mientras tanto, queda cortada.
+        let (corte, admitido) = {
+            let mut freno = self.freno.lock().unwrap();
+            let corte = freno.senal();
+            (corte, freno.admitir(&pedido.ruta, clase))
+        };
+        if let Err(err) = admitido {
+            self.anotar(pedido, Final::Frenado, None);
+            return Err(ErrorDePedido::Frenado(err.0));
+        }
+        if corte.is_cancelled() {
+            self.anotar(pedido, Final::Frenado, None);
+            return Err(self.cortado());
+        }
+
+        let cancelado = async {
+            match cancelar {
+                Some(cancelar) => cancelar.cancelled().await,
+                None => pending().await,
+            }
+        };
+        let espera = tokio::select! {
+            biased;
+            _ = corte.cancelled() => Espera::CortadoPorElFreno,
+            _ = cancelado => Espera::Cancelado,
+            resultado = self.canal.pedir(pedido) => Espera::Respondido(resultado),
+        };
+
+        let resultado = match espera {
+            Espera::CortadoPorElFreno => {
+                self.anotar(pedido, Final::Cortado, None);
+                return Err(self.cortado());
+            }
+            Espera::Cancelado => {
+                self.anotar(pedido, Final::Cortado, None);
+                return Err(ErrorDePedido::Cancelado);
+            }
+            Espera::Respondido(resultado) => resultado,
+        };
+        let registrado = match &resultado {
+            Ok(respuesta) => freno::Resultado::Estado(respuesta.estado),
+            Err(_) => freno::Resultado::Fallo,
+        };
+        self.freno.lock().unwrap().registrar(registrado);
+        match resultado {
+            Ok(respuesta) => {
+                let final_ = if respuesta.estado < 400 { Final::Ok } else { Final::Error };
+                self.anotar(pedido, final_, Some(respuesta.estado));
+                Ok(respuesta)
+            }
+            Err(err) => {
+                self.anotar(pedido, Final::Error, None);
+                Err(ErrorDePedido::Miel(err))
+            }
+        }
+    }
+
+    fn anotar(&mut self, pedido: &Pedido, resultado: Final, estado: Option<u16>) {
+        let Some(registro) = self.registro.as_mut() else { return };
+        registro.anotar(Anotacion {
+            hora: iso(chrono::Utc::now().fixed_offset()),
+            metodo: pedido.metodo,
+            pagina: pedido.ruta.split('?').next().unwrap_or(&pedido.ruta).to_string(),
+            resultado,
+            estado,
+        });
+    }
+
+    fn cortado(&self) -> ErrorDePedido {
+        let motivo = match self.freno.lock().unwrap().estado() {
+            EstadoDelFreno::Frenado { motivo, .. } | EstadoDelFreno::Esperando { motivo, .. } => {
+                format!("Freno de emergencia activado: {motivo}")
+            }
+            EstadoDelFreno::EnMarcha => "Freno de emergencia activado".to_string(),
+        };
+        ErrorDePedido::Frenado(motivo)
+    }
+}
+
+#[cfg(test)]
+mod tests;
