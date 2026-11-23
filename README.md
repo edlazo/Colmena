@@ -135,7 +135,7 @@ Node, Rust y gh viven en `.herramientas/` (fuera de git), sin instalarse en la P
 ### Partes
 
 - [x] R0. Esqueleto: ventana con la misma interfaz, carpeta de datos propia y el modo claro u oscuro guardado
-- [ ] R1. Modo espejo: leer los archivos encriptados y la base de la Colmena de Electron, sin escribir en su carpeta
+- [x] R1. Modo espejo: leer los archivos encriptados y la base de la Colmena de Electron, sin escribir en su carpeta. La sesión que se muestra es la de esa app. En desarrollo lee la carpeta de `npm run dev:fake` ("Colmena (pruebas)"), y la app instalada, la de la cuenta real ("Colmena")
 - [ ] R1. Panel, materias, recordatorios y notificaciones de la ventana, desde el espejo
 - [ ] R2. Sesión con MIeL (cabeceras de Chrome, cookies encriptadas), solo contra el MIeL falso. Antes, decidir cómo salen los pedidos: hoy usan el motor de red de Chromium y un cliente de Rust deja otra huella TLS
 - [ ] R2. Lectura de las páginas de MIeL, con los fixtures de `fixtures/miel/`
