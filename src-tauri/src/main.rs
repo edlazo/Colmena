@@ -28,6 +28,8 @@ mod panel;
 #[cfg(test)]
 mod paridad;
 mod recordatorios;
+#[allow(dead_code)] // Todavía lo usan solo los tests: se conecta a la app con la ventana.
+mod servicio_de_sesion;
 #[allow(dead_code)] // Todavía la usan solo los tests: la sesión se conecta a la app con el inicio de sesión.
 mod sesion;
 #[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con el inicio de sesión.

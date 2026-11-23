@@ -3,6 +3,7 @@
 //! un pedido en camino, lo corta. Cada pedido queda anotado en el registro local, si hay uno.
 
 use std::future::pending;
+use std::io;
 use std::sync::{Arc, Mutex};
 
 use tokio_util::sync::CancellationToken;
@@ -14,8 +15,19 @@ use crate::sesion::{ErrorDeMiel, Metodo, Pedido, Respuesta, SesionMiel};
 /// Por donde salen los pedidos: la sesión de MIeL, o una de mentira en los tests.
 pub(crate) trait Canal {
     async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel>;
-    /// Dirección de la página abierta, o `None` si todavía no se abrió ninguna.
-    fn pagina_abierta(&self) -> Option<&str>;
+    /// ¿Hay una página abierta, como en una pestaña?
+    fn hay_pagina_abierta(&self) -> bool;
+}
+
+/// Lo que el servicio de sesión necesita de la sesión, además de pedir: sus cookies y a qué MIeL apunta.
+pub(crate) trait SesionDeMiel: Canal {
+    fn tiene_cookies(&self) -> bool;
+    /// Guarda las cookies para la próxima vez que se abra la app.
+    fn guardar(&self) -> io::Result<()>;
+    /// Borra las cookies de la memoria y del disco, y cierra la página abierta.
+    fn borrar(&mut self) -> io::Result<()>;
+    /// Cambia de MIeL. Se llama antes de entrar, nunca con un pedido en curso.
+    fn cambiar_origen(&mut self, origen: &str);
 }
 
 impl Canal for SesionMiel {
@@ -23,8 +35,26 @@ impl Canal for SesionMiel {
         SesionMiel::pedir(self, pedido).await
     }
 
-    fn pagina_abierta(&self) -> Option<&str> {
-        SesionMiel::pagina_abierta(self)
+    fn hay_pagina_abierta(&self) -> bool {
+        self.pagina_abierta().is_some()
+    }
+}
+
+impl SesionDeMiel for SesionMiel {
+    fn tiene_cookies(&self) -> bool {
+        SesionMiel::tiene_cookies(self)
+    }
+
+    fn guardar(&self) -> io::Result<()> {
+        SesionMiel::guardar(self)
+    }
+
+    fn borrar(&mut self) -> io::Result<()> {
+        SesionMiel::borrar(self)
+    }
+
+    fn cambiar_origen(&mut self, origen: &str) {
+        SesionMiel::cambiar_origen(self, origen);
     }
 }
 
