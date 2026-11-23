@@ -140,7 +140,7 @@ Node, Rust y gh viven en `.herramientas/` (fuera de git), sin instalarse en la P
 - [x] R1. Materias (la lista y el detalle), desde el espejo
 - [x] R1. Recordatorios y notificaciones de la ventana (el historial y cuántas hay sin leer), desde el espejo
 - [ ] R1. Lo que cambia algo (confirmar, seguir una materia, abrir en MIeL) avisa que se hace en la Colmena de Electron
-- [ ] R1. Avisar a la interfaz cuando cambian los datos de la Colmena de Electron
+- [x] R1. Avisar a la interfaz cuando cambian los datos de la Colmena de Electron: se miran `datos.db` y `credenciales.bin` cada 2 segundos
 - [ ] R2. Sesión con MIeL (cabeceras de Chrome, cookies encriptadas), solo contra el MIeL falso. Antes, decidir cómo salen los pedidos: hoy usan el motor de red de Chromium y un cliente de Rust deja otra huella TLS
 - [ ] R2. Lectura de las páginas de MIeL, con los fixtures de `fixtures/miel/`
 - [ ] R2. Inicio de sesión y freno
