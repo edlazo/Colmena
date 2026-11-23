@@ -118,7 +118,7 @@ Mientras dura, **Colmena (Rust)** se publica al lado de la de Electron, como otr
 
 ### Entorno
 
-Node, Rust y gh viven en `.herramientas/` (fuera de git), sin instalarse en la PC. En la PC hacen falta las Build Tools de Visual Studio 2022 con el paquete de C++ y WebView2, que ya trae Windows 11. Para armar `.herramientas/`: Node descomprimido en `node/`, gh en `gh/`, y Rust con `rustup-init` y las variables `RUSTUP_HOME` y `CARGO_HOME` apuntando a `rustup/` y `cargo/`. En cada terminal se activa con:
+Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git), sin instalarse en la PC. En la PC hacen falta las Build Tools de Visual Studio 2022 con el paquete de C++ y WebView2, que ya trae Windows 11. Para armar `.herramientas/`: Node descomprimido en `node/`, gh en `gh/`, CMake en `cmake/`, NASM en `nasm/`, solo `bin/libclang.dll` del paquete de LLVM para Windows en `llvm/bin/` (CMake, NASM y libclang los usa wreq para compilar BoringSSL), y Rust con `rustup-init` y las variables `RUSTUP_HOME` y `CARGO_HOME` apuntando a `rustup/` y `cargo/`. En cada terminal se activa con:
 
 ```powershell
 . .\scripts\entorno.ps1
@@ -141,7 +141,8 @@ Node, Rust y gh viven en `.herramientas/` (fuera de git), sin instalarse en la P
 - [x] R1. Recordatorios y notificaciones de la ventana (el historial y cuántas hay sin leer), desde el espejo
 - [ ] R1. Lo que cambia algo (confirmar, seguir una materia, abrir en MIeL) avisa que se hace en la Colmena de Electron
 - [x] R1. Avisar a la interfaz cuando cambian los datos de la Colmena de Electron: se miran `datos.db` y `credenciales.bin` cada 2 segundos
-- [ ] R2. Sesión con MIeL (cabeceras de Chrome, cookies encriptadas), solo contra el MIeL falso. Antes, decidir cómo salen los pedidos: hoy usan el motor de red de Chromium y un cliente de Rust deja otra huella TLS
+- [x] R2. Sesión con MIeL, solo contra el MIeL falso: los pedidos salen con wreq, que imita la huella TLS y HTTP/2 de Chrome (perfil Chrome 149 de wreq-util), con las cabeceras de Chrome de esa misma versión. Cookies en memoria, página abierta, redirecciones y tiempos de espera
+- [ ] R2. Guardar las cookies encriptadas para la próxima vez que se abra la app
 - [ ] R2. Lectura de las páginas de MIeL, con los fixtures de `fixtures/miel/`
 - [ ] R2. Inicio de sesión y freno
 - [ ] R2. Vuelta, horarios y sincronización
