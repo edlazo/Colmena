@@ -37,6 +37,10 @@ impl Canal for Falsa {
             None => pending().await,
         }
     }
+
+    fn pagina_abierta(&self) -> Option<&str> {
+        None
+    }
 }
 
 fn freno() -> Arc<Mutex<Freno>> {
