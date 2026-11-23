@@ -136,7 +136,7 @@ Node, Rust y gh viven en `.herramientas/` (fuera de git), sin instalarse en la P
 
 - [x] R0. Esqueleto: ventana con la misma interfaz, carpeta de datos propia y el modo claro u oscuro guardado
 - [x] R1. Modo espejo: leer los archivos encriptados y la base de la Colmena de Electron, sin escribir en su carpeta. La sesión que se muestra es la de esa app. En desarrollo lee la carpeta de `npm run dev:fake` ("Colmena (pruebas)"), y la app instalada, la de la cuenta real ("Colmena")
-- [x] R1. Panel, desde el espejo. Las consultas de Rust usan el esquema de `fixtures/espejo/esquema.sql`, que `tests/esquema-espejo.test.ts` mantiene igual al de las migraciones
+- [x] R1. Panel, desde el espejo. Las consultas de Rust usan el esquema de `fixtures/espejo/esquema.sql`, que `tests/esquema-espejo.test.ts` mantiene igual al de las migraciones. `tests/consultas-espejo.test.ts` guarda en `fixtures/espejo/consultas/` lo que devuelve la app de Electron del panel, las materias, los recordatorios y las notificaciones con la base inventada de `fixtures/espejo/datos.sql`, y los tests de Rust comparan contra eso
 - [x] R1. Materias (la lista y el detalle), desde el espejo
 - [x] R1. Recordatorios y notificaciones de la ventana (el historial y cuántas hay sin leer), desde el espejo
 - [ ] R1. Lo que cambia algo (confirmar, seguir una materia, abrir en MIeL) avisa que se hace en la Colmena de Electron

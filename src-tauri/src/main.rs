@@ -9,6 +9,8 @@ mod cifrado;
 mod espejo;
 mod materias;
 mod panel;
+#[cfg(test)]
+mod paridad;
 mod recordatorios;
 mod tema;
 

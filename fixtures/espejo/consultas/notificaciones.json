@@ -1,0 +1,32 @@
+{
+  "lista": [
+    {
+      "id": 3,
+      "tipo": "correccion",
+      "titulo": "Corrección de TP 1 grupal",
+      "cuerpo": "Aprobado, nota 8",
+      "enlace": null,
+      "creadaEl": "2026-10-13T12:15:00.000Z",
+      "leida": false
+    },
+    {
+      "id": 2,
+      "tipo": "docente",
+      "titulo": "Mensaje de Quiroga, Mariana",
+      "cuerpo": "Cambio de fecha del TP 2",
+      "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m1",
+      "creadaEl": "2026-10-13T12:15:00.000Z",
+      "leida": false
+    },
+    {
+      "id": 1,
+      "tipo": "recordatorio",
+      "titulo": "Nuevo recordatorio",
+      "cuerpo": "Entrega TP 2, el 25/10",
+      "enlace": "/recordatorios",
+      "creadaEl": "2026-10-12T10:00:00.000Z",
+      "leida": true
+    }
+  ],
+  "sinLeer": 2
+}
