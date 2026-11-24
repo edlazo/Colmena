@@ -1,6 +1,6 @@
-//! Los casos centrales de `tests/round.test.ts`, con un MIeL de mentira como `FakePages` y la base propia.
-//! Quedan afuera los que dependen de partes que todavía no están en Rust: las entregas sin confirmar, seguir
-//! y dejar de seguir una materia, y las notificaciones.
+//! Los casos de `tests/round.test.ts`, con un MIeL de mentira como `FakePages` y la base propia. Quedan
+//! afuera los que dependen de partes que todavía no están en Rust: las entregas sin confirmar, seguir y
+//! dejar de seguir una materia, y las notificaciones.
 
 use std::collections::HashMap;
 use std::fs;
@@ -68,6 +68,10 @@ fn practica(id: &str) -> Practica {
     }
 }
 
+fn corregida(id: &str, correccion: &str) -> Practica {
+    Practica { entrega: Some("2026-10-03T21:05:40".into()), correccion: Some(correccion.into()), ..practica(id) }
+}
+
 fn evento(nombre: &str, comision_id: Option<&str>) -> Evento {
     Evento {
         fecha: "2026-10-30".into(),
@@ -104,6 +108,17 @@ fn carpeta(nombre: &str, secciones: Vec<(&str, Vec<ElementoMaterial>)>) -> Carpe
     }
 }
 
+fn docente(id: &str, rol: &str, texto: &str) -> PublicacionForo {
+    PublicacionForo {
+        id: id.into(),
+        hilo_id: "90".into(),
+        autor: if rol == "Tutor/a" { "Docente, Ana".into() } else { "ALUMNO, BRUNO".into() },
+        rol: rol.into(),
+        fecha: "2026-10-14T09:00:00".into(),
+        texto: texto.into(),
+    }
+}
+
 /// Un MIeL de mentira: devuelve lo que se le cargue y anota qué páginas se pidieron.
 struct PaginasFalsas {
     abiertas: Vec<String>,
@@ -125,6 +140,8 @@ struct PaginasFalsas {
     frena: Option<String>,
     /// Página en la que se cierra la sesión mientras viene en camino: corta la vuelta y llega igual.
     corta: Option<(String, CancellationToken)>,
+    /// Página que, al pedirse, cambia la base con este SQL: así se hace fallar lo que viene después.
+    cambia_la_base: Option<(String, Arc<Mutex<Base>>, &'static str)>,
 }
 
 fn lista<T>(pares: Vec<(&str, Vec<T>)>) -> HashMap<String, Vec<T>> {
@@ -149,6 +166,7 @@ impl PaginasFalsas {
             falla: None,
             frena: None,
             corta: None,
+            cambia_la_base: None,
         }
     }
 
@@ -157,6 +175,11 @@ impl PaginasFalsas {
         if let Some((donde, cancelar)) = &self.corta {
             if *donde == pagina {
                 cancelar.cancel();
+            }
+        }
+        if let Some((donde, base, sql)) = &self.cambia_la_base {
+            if *donde == pagina {
+                base.lock().unwrap().conexion().execute_batch(sql).unwrap();
             }
         }
         if self.falla.as_ref() == Some(&pagina) {
@@ -467,6 +490,108 @@ async fn las_practicas_y_el_calendario_se_revisan_cada_cuatro_horas() {
 }
 
 #[tokio::test]
+async fn una_practica_nueva_una_correccion_y_un_evento_nuevo_cuentan_como_novedad() {
+    let mut p = prueba("novedades-completas");
+    p.despues_de_la_primera().await;
+    p.avanzar_minutos(4 * 60);
+    p.paginas.practicas.insert("1001".into(), vec![Practica { estado: Some("Aprobado".into()), ..practica("90001") }, practica("90002")]);
+    p.paginas.eventos = vec![evento("Primer parcial", Some("1001")), evento("Recuperatorio", Some("1002"))];
+
+    assert_eq!(p.vuelta().await.unwrap().novedades, 3);
+    let cambio = iso(*p.ahora.lock().unwrap());
+    assert_eq!(p.contar("practicas", &format!("id = '90001' AND estado = 'Aprobado' AND previo = 1 AND cambio_el = '{cambio}'")), 1);
+    assert_eq!(p.contar("eventos", "nombre = 'Recuperatorio' AND previo = 0"), 1);
+}
+
+#[tokio::test]
+async fn un_evento_que_cambia_de_fecha_no_queda_repetido_y_uno_cancelado_desaparece() {
+    let mut p = prueba("eventos");
+    p.paginas.eventos = vec![evento("Primer parcial", Some("1001")), evento("Estudiar", None)];
+    p.despues_de_la_primera().await;
+    p.avanzar_minutos(4 * 60);
+    p.paginas.eventos = vec![Evento { fecha: "2026-11-06".into(), ..evento("Primer parcial", Some("1001")) }];
+
+    assert_eq!(p.vuelta().await.unwrap().novedades, 1);
+    assert_eq!(p.texto("SELECT nombre || ' ' || fecha || ' ' || previo FROM eventos"), ["Primer parcial 2026-11-06 0"]);
+}
+
+#[tokio::test]
+async fn si_la_fecha_de_la_ultima_revision_completa_es_ilegible_la_hace_de_nuevo() {
+    let mut p = prueba("revision-ilegible");
+    p.despues_de_la_primera().await;
+    let consulta = "UPDATE ajustes SET valor = 'cualquier cosa' WHERE clave = 'ultima_revision_completa'";
+    p.base.lock().unwrap().escribir(|tx| tx.execute(consulta, [])).unwrap();
+
+    assert!(p.vuelta().await.unwrap().completa);
+}
+
+#[tokio::test]
+async fn guarda_los_eventos_personales_y_descarta_los_de_comisiones_que_no_se_siguen() {
+    let mut p = prueba("eventos-seguidas");
+    p.paginas.eventos = vec![evento("Tutoría grupal", Some("9001")), evento("Estudiar", None), evento("Primer parcial", Some("1001"))];
+
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.texto("SELECT nombre FROM eventos ORDER BY nombre"), ["Estudiar", "Primer parcial"]);
+}
+
+#[tokio::test]
+async fn una_comision_nueva_se_agrega_y_su_contenido_queda_como_punto_de_partida() {
+    let mut p = prueba("comision-nueva");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones.push(comision("1003", "2003", 2, 0));
+    p.paginas.bandejas.insert("1003".into(), vec![mensaje("70010"), mensaje("70011")]);
+
+    let resultado = p.vuelta().await.unwrap();
+
+    let esperadas = ["principal", "mensajes 1003", "mensaje 70011", "mensaje 70010", "foro 1003", "practicas 1003", "material 1003"];
+    assert_eq!(p.abiertas(), esperadas);
+    assert_eq!(resultado.novedades, 0);
+    assert_eq!(p.contar("mensajes", "comision_id = '1003' AND previo = 1"), 2);
+}
+
+#[tokio::test]
+async fn una_comision_que_ya_no_esta_en_miel_se_borra_con_todos_sus_datos() {
+    let mut p = prueba("comision-borrada");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones.retain(|c| c.id != "1001");
+
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.texto("SELECT id FROM comisiones ORDER BY id"), ["1002", "9001"]);
+    for tabla in ["mensajes", "foro_temas", "material", "eventos"] {
+        assert_eq!(p.contar(tabla, "1 = 1"), 0, "{tabla}");
+    }
+    assert_eq!(p.contar("practicas", "comision_id = '1001'"), 0);
+}
+
+#[tokio::test]
+async fn si_miel_no_muestra_ninguna_materia_no_borra_nada() {
+    let mut p = prueba("sin-materias");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones.clear();
+
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.contar("comisiones", "1 = 1"), 3);
+    assert_eq!(p.contar("mensajes", "1 = 1"), 1);
+}
+
+#[tokio::test]
+async fn el_material_se_lee_la_primera_vez_y_despues_una_vez_por_dia() {
+    let mut p = prueba("material-por-dia");
+    p.despues_de_la_primera().await;
+    p.vuelta().await.unwrap();
+    assert!(p.abiertas_que_empiezan("material").is_empty());
+
+    p.avanzar_minutos(24 * 60);
+    p.vuelta().await.unwrap();
+    let mut material = p.abiertas_que_empiezan("material");
+    material.sort();
+    assert_eq!(material, ["material 1001", "material 1002"]);
+}
+
+#[tokio::test]
 async fn recupera_la_sesion_una_vez_y_vuelve_a_pedir_la_pagina_principal() {
     let mut p = prueba("recupera");
     p.paginas.errores_de_la_principal = vec![ErrorDeLectura::Pagina(ErrorDePagina::SinSesion)];
@@ -515,6 +640,19 @@ async fn si_una_seccion_no_se_puede_leer_sigue_con_las_demas_y_avisa_cuales_fall
     assert!(p.abiertas().contains(&"calendario"));
     assert_eq!(p.contar("mensajes", "1 = 1"), 1);
     assert_eq!(p.contar("eventos", "1 = 1"), 1);
+}
+
+#[tokio::test]
+async fn si_no_se_puede_calcular_que_abrir_despues_de_una_seccion_cuenta_como_fallida_y_sigue() {
+    let mut p = prueba("despues-falla");
+    // Sin la columna `texto`, se guarda la bandeja pero no se pueden buscar los mensajes por abrir.
+    p.paginas.cambia_la_base = Some(("mensajes 1001".into(), p.base.clone(), "ALTER TABLE mensajes RENAME COLUMN texto TO otro"));
+
+    let (fallidas, _) = fallidas(p.vuelta().await);
+
+    assert!(fallidas.iter().any(|f| f.starts_with("mensajes de Materia 1001 (")), "{fallidas:?}");
+    assert!(p.abiertas().contains(&"calendario"));
+    assert_eq!(p.contar("mensajes", "1 = 1"), 1);
 }
 
 #[tokio::test]
@@ -571,4 +709,243 @@ async fn si_una_pagina_llega_despues_de_cerrar_sesion_la_otra_cuenta_no_hereda_n
         assert_eq!(p.contar("comisiones", "1 = 1"), 0, "{donde}");
         assert_eq!(p.contar("eventos", "1 = 1"), 0, "{donde}");
     }
+}
+
+#[tokio::test]
+async fn lo_ya_entregado_o_corregido_se_abre_una_vez_para_buscar_plazos_sin_ser_novedad() {
+    let mut p = prueba("detalle-previo");
+    p.paginas.practicas.insert("1001".into(), vec![corregida("90001", "2026-10-12T18:30:00")]);
+    p.paginas.historiales.insert("1001/90001".into(), historial());
+
+    assert_eq!(p.vuelta().await.unwrap().novedades, 0);
+    assert_eq!(p.abiertas_que_empiezan("practica "), ["practica 1001/90001"]);
+    assert_eq!(p.contar("practica_historial", "1 = 1"), 2);
+
+    p.limpiar();
+    p.avanzar_minutos(4 * 60);
+    p.vuelta().await.unwrap();
+    assert!(p.abiertas_que_empiezan("practica ").is_empty());
+}
+
+fn historial() -> Vec<PasoHistorial> {
+    vec![
+        PasoHistorial::Correccion {
+            fecha: "2026-10-06T18:30:00".into(),
+            estado: Some("A CORREGIR".into()),
+            nota: Some("4".into()),
+            observaciones: Some("Entregar antes del 24/10.".into()),
+            corrector: Some("DOCENTE, ANA".into()),
+        },
+        PasoHistorial::Entrega { numero: Some(1), fecha: "2026-10-03T21:05:40".into(), archivo: Some("tp.pdf".into()), grupo: None, mensaje: None },
+    ]
+}
+
+#[tokio::test]
+async fn cuando_cambia_la_correccion_abre_el_detalle_enseguida_y_guarda_el_historial() {
+    let mut p = prueba("detalle-cambia");
+    p.despues_de_la_primera().await;
+    p.paginas.practicas.insert("1001".into(), vec![corregida("90001", "2026-10-06T18:30:00")]);
+    p.paginas.historiales.insert("1001/90001".into(), historial());
+    p.avanzar_minutos(4 * 60);
+
+    let resultado = p.vuelta().await.unwrap();
+
+    let abiertas = p.abiertas();
+    let lista = abiertas.iter().position(|a| *a == "practicas 1001").unwrap();
+    assert_eq!(abiertas[lista + 1], "practica 1001/90001");
+    let guardado = p.texto("SELECT tipo || ' ' || fecha FROM practica_historial ORDER BY fecha DESC");
+    assert_eq!(guardado, ["correccion 2026-10-06T18:30:00", "entrega 2026-10-03T21:05:40"]);
+    // La corrección en la lista y las dos del historial.
+    assert_eq!(resultado.novedades, 3);
+
+    p.limpiar();
+    p.avanzar_minutos(4 * 60);
+    p.vuelta().await.unwrap();
+    assert!(!p.abiertas().contains(&"practica 1001/90001"));
+}
+
+#[tokio::test]
+async fn una_practica_sin_entregas_ni_correcciones_no_se_abre() {
+    let mut p = prueba("practica-sin-nada");
+    p.despues_de_la_primera().await;
+    p.paginas.practicas.insert("1001".into(), vec![practica("90001"), practica("90002")]);
+    p.avanzar_minutos(4 * 60);
+
+    p.vuelta().await.unwrap();
+
+    assert!(p.abiertas_que_empiezan("practica ").is_empty());
+}
+
+#[tokio::test]
+async fn si_el_detalle_no_se_puede_leer_lo_reintenta_sin_releer_la_lista() {
+    let mut p = prueba("detalle-falla");
+    p.despues_de_la_primera().await;
+    p.paginas.practicas.insert("1001".into(), vec![corregida("90001", "2026-10-06T18:30:00")]);
+    p.paginas.falla = Some("practica 1001/90001".into());
+    p.avanzar_minutos(4 * 60);
+    let _ = p.vuelta().await;
+
+    p.paginas.falla = None;
+    p.limpiar();
+    p.avanzar_minutos(20);
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.abiertas(), ["principal", "practica 1001/90001"]);
+}
+
+#[tokio::test]
+async fn guarda_el_texto_y_el_rol_de_cada_mensaje_nuevo() {
+    let mut p = prueba("texto-del-mensaje");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones[0] = comision("1001", "2001", 1, 0);
+    p.paginas.bandejas.insert("1001".into(), vec![mensaje("70002"), mensaje("70001")]);
+    p.paginas.textos.insert("70002".into(), "La entrega del TP 1 es el viernes 17/10.".into());
+
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.texto("SELECT rol || ' | ' || texto FROM mensajes WHERE id = '70002'"), ["Tutor/a | La entrega del TP 1 es el viernes 17/10."]);
+}
+
+#[tokio::test]
+async fn lo_de_la_primera_lectura_se_abre_para_buscar_plazos_pero_sigue_siendo_lo_previo() {
+    let mut p = prueba("previo-se-abre");
+    p.vuelta().await.unwrap();
+
+    let abiertas: Vec<_> = p.abiertas().into_iter().filter(|a| a.starts_with("mensaje ") || a.starts_with("tema ")).collect();
+    assert_eq!(abiertas, ["mensaje 70001", "tema 80001"]);
+    assert_eq!(p.contar("mensajes", "id = '70001' AND texto = 'Texto del mensaje' AND previo = 1"), 1);
+
+    p.limpiar();
+    p.avanzar_minutos(20);
+    p.vuelta().await.unwrap();
+    assert_eq!(p.abiertas(), ["principal"]);
+}
+
+#[tokio::test]
+async fn de_lo_previo_abre_solo_lo_de_la_ultima_semana() {
+    let mut p = prueba("ultima-semana");
+    p.paginas.bandejas.insert(
+        "1001".into(),
+        vec![MensajeResumen { fecha: "2026-10-08".into(), ..mensaje("70002") }, MensajeResumen { fecha: "2026-10-06".into(), ..mensaje("70001") }],
+    );
+    p.paginas.temas.insert("1001".into(), vec![tema("80001", 3, "2026-10-06T10:00:00")]);
+    p.paginas.practicas.insert("1001".into(), vec![Practica { entrega: Some("2026-10-05T21:05:40".into()), ..practica("90001") }]);
+
+    p.vuelta().await.unwrap();
+
+    let abiertas: Vec<_> = p.abiertas().into_iter().filter(|a| ["mensaje ", "tema ", "practica "].iter().any(|x| a.starts_with(x))).collect();
+    assert_eq!(abiertas, ["mensaje 70002"]);
+}
+
+#[tokio::test]
+async fn de_lo_previo_abre_como_mucho_4_por_vuelta_y_despues_de_lo_nuevo() {
+    let mut p = prueba("tope-de-lo-previo");
+    let viejos: Vec<_> = (0..6).map(|i| MensajeResumen { leido: true, ..mensaje(&(70100 + i).to_string()) }).collect();
+    p.paginas.bandejas.insert("1001".into(), viejos.clone());
+    p.vuelta().await.unwrap();
+    assert_eq!(p.abiertas_que_empiezan("mensaje ").len() as i64, PREVIO_POR_VUELTA);
+
+    p.limpiar();
+    p.avanzar_minutos(20);
+    p.paginas.comisiones[0] = comision("1001", "2001", 1, 0);
+    let nuevo = MensajeResumen { fecha: "2026-10-14".into(), ..mensaje("70200") };
+    p.paginas.bandejas.insert("1001".into(), std::iter::once(nuevo).chain(viejos).collect());
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.abiertas_que_empiezan("mensaje "), ["mensaje 70200", "mensaje 70101", "mensaje 70100"]);
+}
+
+#[tokio::test]
+async fn de_un_tema_guarda_solo_lo_de_docentes_y_no_lo_vuelve_a_abrir_si_no_cambia() {
+    let mut p = prueba("publicaciones");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones[0] = comision("1001", "2001", 0, 1);
+    p.paginas.temas.insert("1001".into(), vec![TemaForo { sin_leer: 1, ..tema("80001", 5, "2026-10-14T09:30:00") }]);
+    p.paginas.publicaciones.insert(
+        "80001".into(),
+        vec![docente("91", "Tutor/a", "El parcial pasa al 24/10."), docente("92", "Alumno/a", "¿A qué hora?")],
+    );
+    p.vuelta().await.unwrap();
+    p.limpiar();
+
+    p.paginas.comisiones[0] = comision("1001", "2001", 0, 0);
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.texto("SELECT id || ' ' || autor FROM foro_publicaciones"), ["91 Docente, Ana"]);
+    assert_eq!(p.abiertas(), ["principal"]);
+}
+
+#[tokio::test]
+async fn abre_como_mucho_10_por_vuelta_y_deja_el_resto_para_las_siguientes() {
+    let mut p = prueba("tope-por-vuelta");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones[0] = comision("1001", "2001", 12, 0);
+    p.paginas.bandejas.insert("1001".into(), (0..12).map(|i| mensaje(&(71000 + i).to_string())).collect());
+
+    p.vuelta().await.unwrap();
+    assert_eq!(p.abiertas_que_empiezan("mensaje ").len() as i64, ABRIR_POR_VUELTA);
+    p.limpiar();
+
+    p.paginas.comisiones[0] = comision("1001", "2001", 2, 0);
+    p.avanzar_minutos(20);
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.abiertas(), ["principal", "mensaje 71001", "mensaje 71000"]);
+}
+
+#[tokio::test]
+async fn si_un_mensaje_no_se_puede_abrir_sigue_con_el_resto_y_lo_reintenta_despues() {
+    let mut p = prueba("mensaje-falla");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones[0] = comision("1001", "2001", 2, 0);
+    p.paginas.bandejas.insert("1001".into(), vec![mensaje("70003"), mensaje("70002"), mensaje("70001")]);
+    p.paginas.falla = Some("mensaje 70003".into());
+
+    let (fallidas, _) = fallidas(p.vuelta().await);
+
+    assert_eq!(fallidas, ["mensaje 70003 de Materia 1001 (No se pudo leer la página de MIeL: la página cambió)"]);
+    assert!(p.abiertas().contains(&"mensaje 70002"));
+
+    p.paginas.falla = None;
+    p.limpiar();
+    p.vuelta().await.unwrap();
+    assert!(p.abiertas().contains(&"mensaje 70003"));
+}
+
+#[tokio::test]
+async fn deja_de_abrir_un_mensaje_que_fallo_3_veces_sin_frenar_a_los_demas() {
+    let mut p = prueba("mensaje-abandonado");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones[0] = comision("1001", "2001", 1, 0);
+    p.paginas.bandejas.insert("1001".into(), vec![mensaje("70003"), mensaje("70001")]);
+    p.paginas.falla = Some("mensaje 70003".into());
+    for _ in 0..INTENTOS_POR_PAGINA {
+        let _ = p.vuelta().await;
+    }
+    assert_eq!(p.abiertas().iter().filter(|a| **a == "mensaje 70003").count() as u32, INTENTOS_POR_PAGINA);
+
+    p.limpiar();
+    p.paginas.comisiones[0] = comision("1001", "2001", 2, 0);
+    p.paginas.bandejas.insert("1001".into(), vec![mensaje("70004"), mensaje("70003"), mensaje("70001")]);
+    p.vuelta().await.unwrap();
+
+    assert_eq!(p.abiertas(), ["principal", "mensajes 1001", "mensaje 70004"]);
+}
+
+#[tokio::test]
+async fn el_freno_no_cuenta_como_intento_fallido() {
+    let mut p = prueba("freno-no-cuenta");
+    p.despues_de_la_primera().await;
+    p.paginas.comisiones[0] = comision("1001", "2001", 1, 0);
+    p.paginas.bandejas.insert("1001".into(), vec![mensaje("70003"), mensaje("70001")]);
+    p.paginas.frena = Some("mensaje 70003".into());
+    for _ in 0..INTENTOS_POR_PAGINA {
+        let _ = p.vuelta().await;
+    }
+
+    p.paginas.frena = None;
+    p.limpiar();
+    p.vuelta().await.unwrap();
+
+    assert!(p.abiertas().contains(&"mensaje 70003"));
 }
