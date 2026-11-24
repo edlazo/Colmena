@@ -15,6 +15,8 @@ mod credenciales;
 mod cuenta;
 mod espejo;
 mod freno;
+#[allow(dead_code)] // Todavía lo usan solo los tests: lo usa la vuelta.
+mod guardado;
 mod materias;
 #[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con las vueltas.
 mod paginas;

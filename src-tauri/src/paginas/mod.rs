@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use scraper::{ElementRef, Html};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
@@ -41,13 +41,13 @@ fn inesperada<T>(detalle: impl Into<String>) -> Resultado<T> {
     Err(ErrorDePagina::Inesperada(detalle.into()))
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SinLeer {
     pub mensajes: i64,
     pub foro: i64,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Comision {
     pub id: String,
@@ -61,7 +61,7 @@ pub struct Comision {
     pub sin_leer: SinLeer,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MensajeResumen {
     pub id: String,
@@ -74,14 +74,14 @@ pub struct MensajeResumen {
     pub de_practica: bool,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BandejaDeEntrada {
     pub mensajes: Vec<MensajeResumen>,
     /// Cantidad de páginas de la bandeja; `mensajes` trae solo la primera.
     pub paginas: i64,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TemaForo {
     pub id: String,
@@ -94,7 +94,7 @@ pub struct TemaForo {
     pub sin_leer: i64,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Evento {
     pub fecha: String,
@@ -107,7 +107,7 @@ pub struct Evento {
     pub horario: String,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Practica {
     /// `0` es el renglón "Otras prácticas", que existe en todas las comisiones.
     pub id: String,
@@ -124,7 +124,7 @@ pub struct Practica {
 }
 
 /// Un paso del historial de una práctica: una entrega hecha o una corrección del docente.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "lowercase")]
 pub enum PasoHistorial {
     Entrega {
@@ -148,14 +148,14 @@ pub enum PasoHistorial {
     },
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpcionDeEntrega {
     pub id: String,
     pub nombre: String,
 }
 
 /// El formulario de entrega de una práctica, como `FormularioDeEntrega` de `src/shared/entregas.ts`.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FormularioDeEntrega {
     /// Lo que MIeL manda como `codPractica`.
@@ -169,14 +169,14 @@ pub struct FormularioDeEntrega {
 }
 
 /// La página de una práctica, leída una vez: su formulario de entrega y cuántas entregas muestra.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaginaDeEntrega {
     pub form: Option<FormularioDeEntrega>,
     pub entregas: usize,
 }
 
 /// Un mensaje abierto. Abrirlo lo marca como leído en MIeL.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MensajeCompleto {
     pub id: String,
     pub asunto: String,
@@ -189,7 +189,7 @@ pub struct MensajeCompleto {
 }
 
 /// Una publicación dentro de un tema del foro.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicacionForo {
     pub id: String,
@@ -204,14 +204,14 @@ pub struct PublicacionForo {
 
 /// A quién se le escribe, como lo manda MIeL: un campo `<tipo>[]` con el número. `tutores` con `0` es
 /// "Todos los tutores".
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Destinatario {
     pub tipo: String,
     pub id: String,
 }
 
 /// Un docente de la lista de destinatarios.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Docente {
     pub tipo: String,
     pub id: String,
@@ -219,7 +219,7 @@ pub struct Docente {
 }
 
 /// Lo que hace falta para responder un mensaje recibido: a quién y el número del mensaje.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Respuesta {
     pub responde_a: String,
@@ -228,7 +228,7 @@ pub struct Respuesta {
 }
 
 /// Una fila de la bandeja de enviados. La fecha va sin hora.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MensajeEnviado {
     pub id: String,
     pub fecha: String,
@@ -237,7 +237,7 @@ pub struct MensajeEnviado {
 }
 
 /// Un mensaje enviado abierto.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MensajeEnviadoCompleto {
     pub id: String,
     pub asunto: String,
@@ -247,7 +247,7 @@ pub struct MensajeEnviadoCompleto {
 }
 
 /// Una carpeta del material de una comisión (MIeL las arma por tema), con sus secciones en orden.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CarpetaMaterial {
     pub nombre: String,
     pub descripcion: Option<String>,
@@ -255,7 +255,7 @@ pub struct CarpetaMaterial {
 }
 
 /// Un grupo dentro de una carpeta: una clase, las guías, la bibliografía.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeccionMaterial {
     pub nombre: String,
     pub descripcion: Option<String>,
@@ -263,7 +263,7 @@ pub struct SeccionMaterial {
 }
 
 /// Los archivos se bajan; de los links y los videos se guarda solo la dirección.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TipoDeElemento {
     Archivo,
@@ -271,7 +271,7 @@ pub enum TipoDeElemento {
     Video,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ElementoMaterial {
     pub id: String,
     pub tipo: TipoDeElemento,
