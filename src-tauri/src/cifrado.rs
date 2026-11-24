@@ -1,4 +1,5 @@
-//! Cómo están encriptados los datos de la Colmena de Electron, para leerlos sin escribir nada.
+//! Cómo están encriptados los datos de la Colmena de Electron, para leerlos sin escribir nada, y la base
+//! propia de Colmena (Rust), que se encripta igual que `datos.db`.
 //!
 //! - Los `.bin` (clave de la base, credenciales, sesión, freno) los encripta `safeStorage` de Electron:
 //!   `v10` + nonce (12) + AES-256-GCM + sello (16), con una clave que guarda "Local State"
@@ -6,7 +7,7 @@
 //! - `datos.db` es la base SQLite entera, encriptada con su propia clave (ver `src/core/db/cipher.ts`):
 //!   `NUDB` + versión 1 + nonce (12) + AES-256-GCM + sello (16), con la cabecera como dato asociado.
 
-use aes_gcm::aead::{Aead, Payload};
+use aes_gcm::aead::{Aead, AeadCore, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use base64::prelude::*;
 
@@ -53,6 +54,21 @@ pub fn clave_de_la_base(texto: &[u8]) -> Option<[u8; 32]> {
 /// Los bytes de la base SQLite que guarda `datos.db`.
 pub fn abrir_base(clave: &[u8; 32], sellada: &[u8]) -> Option<Vec<u8>> {
     abrir_gcm(clave, sellada.strip_prefix(CABECERA_BASE)?, CABECERA_BASE)
+}
+
+/// La base SQLite encriptada para guardarla, como `seal`. Un nonce nuevo por cada guardado: nunca se
+/// repite con la misma clave.
+pub fn sellar_base(clave: &[u8; 32], sqlite: &[u8]) -> Vec<u8> {
+    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+    let cuerpo = Aes256Gcm::new(clave.into())
+        .encrypt(&nonce, Payload { msg: sqlite, aad: CABECERA_BASE })
+        .expect("AES-GCM no falla al encriptar");
+    [CABECERA_BASE, nonce.as_slice(), &cuerpo].concat()
+}
+
+/// Una clave nueva para la base, al azar.
+pub fn clave_nueva() -> [u8; 32] {
+    Aes256Gcm::generate_key(&mut OsRng).into()
 }
 
 /// La protección de datos de Windows (DPAPI), atada al usuario de Windows.
