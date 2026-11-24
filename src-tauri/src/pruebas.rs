@@ -9,19 +9,22 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, Local};
 
 use tauri::{AppHandle, Emitter, Url};
 
 use crate::archivo_protegido::ArchivoProtegido;
-use crate::base::{abrir_la_base, Base, Reloj};
+use crate::avisos::Avisador;
+use crate::base::{abrir_la_base, Base, ErrorDeBase, Reloj};
 use crate::ciclo::{Ciclo, CorrerVuelta, HistorialEnLaBase};
 use crate::cliente::ClienteMiel;
 use crate::credenciales::ArchivoDeCredenciales;
 use crate::cuenta::DatosEnLaBase;
+use crate::escritorio;
 use crate::freno::{EstadoDelFreno, Freno};
 use crate::guardado::Guardado;
 use crate::horarios::Horarios;
+use crate::panel::{self, iso};
 use crate::registro::RegistroEnLaBase;
 use crate::servicio_de_sesion::{EstadoDeSesion, PaginasDeLaSesion, ServicioDeSesion};
 use crate::sesion::SesionMiel;
@@ -35,6 +38,14 @@ const VARIABLE: &str = "COLMENA_MIEL";
 /// final hay que leerlo de Windows, como `app.getLocale()`.
 const IDIOMA: &str = "es-419";
 
+/// Lo más que espera "Salir" a que termine la vuelta en curso y se guarde lo pendiente, como `QUIT_TIMEOUT_MS`:
+/// salir nunca queda colgado.
+const ESPERA_AL_SALIR: Duration = Duration::from_secs(10);
+
+/// Cada cuánto se mira si la PC volvió de estar suspendida.
+const REVISAR_LA_SUSPENSION: Duration = Duration::from_secs(10);
+
+#[derive(Clone)]
 pub struct Pruebas {
     pub servicio: Arc<ServicioDeSesion<SesionMiel>>,
     pub ciclo: Arc<Ciclo>,
@@ -96,11 +107,15 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         }
     });
     let servicio = Arc::new(servicio);
-    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone());
+    let avisador = armar_el_avisador(app, base.clone());
+    // La bandeja se arma al final, pero el freno y el ciclo la actualizan desde antes.
+    let bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>> = Arc::default();
+    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), avisador.clone(), bandeja.clone());
     let _ = ciclo_de_la_sesion.set(ciclo.clone());
 
     let ventana = app.clone();
     let servicio_del_freno = servicio.clone();
+    let (avisador_del_freno, bandeja_del_freno) = (avisador.clone(), bandeja.clone());
     let (avisar_cambio, cambios) = mpsc::channel();
     let mut freno_abierto = freno.lock().unwrap();
     let anterior = Mutex::new(freno_abierto.estado());
@@ -112,7 +127,16 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
             let servicio = servicio_del_freno.clone();
             tauri::async_runtime::spawn(async move { servicio.retomar().await });
         }
+        if let Some((motivo, desde)) = aviso_del_freno(&anterior, estado) {
+            if let Err(err) = avisador_del_freno.freno_activado(motivo, desde) {
+                eprintln!("No se pudo avisar que saltó el freno: {err}");
+            }
+        }
         *anterior = estado.clone();
+        // El freno está tomado mientras avisa: la bandeja, que lo consulta, se actualiza aparte.
+        if let Some(actualizar) = bandeja_del_freno.get().cloned() {
+            std::thread::spawn(move || actualizar());
+        }
     });
     drop(freno_abierto);
 
@@ -136,19 +160,104 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         freno_que_vence.lock().unwrap().estado();
     });
 
-    let servicio_al_abrir = servicio.clone();
+    let pruebas = Pruebas { servicio, ciclo, freno, base };
+    let _ = bandeja.set(escritorio::armar_la_bandeja(app, pruebas.clone())?);
+
+    // Los avisos de entregas cercanas no dependen de MIeL: salen aunque la sincronización esté en pausa.
+    let avisador_por_minuto = avisador.clone();
+    std::thread::spawn(move || loop {
+        if let Err(err) = avisador_por_minuto.cada_minuto() {
+            eprintln!("No se pudieron revisar las entregas cercanas: {err}");
+        }
+        std::thread::sleep(Duration::from_secs(60));
+    });
+
+    // Al volver de una suspensión se recalcula la próxima vuelta y se revisan las entregas cercanas enseguida,
+    // como `powerMonitor.on('resume')`. Se nota porque el reloj avanzó mucho más de lo que se durmió.
+    let (ciclo_al_volver, avisador_al_volver) = (pruebas.ciclo.clone(), avisador.clone());
+    std::thread::spawn(move || {
+        let mut antes = chrono::Local::now();
+        loop {
+            std::thread::sleep(REVISAR_LA_SUSPENSION);
+            let ahora = chrono::Local::now();
+            if volvio_de_una_suspension(antes, ahora) {
+                ciclo_al_volver.refrescar();
+                if let Err(err) = avisador_al_volver.cada_minuto() {
+                    eprintln!("No se pudieron revisar las entregas cercanas: {err}");
+                }
+            }
+            antes = ahora;
+        }
+    });
+
+    let servicio_al_abrir = pruebas.servicio.clone();
     tauri::async_runtime::spawn(async move { servicio_al_abrir.retomar().await });
-    Ok(Pruebas { servicio, ciclo, freno, base })
+    Ok(pruebas)
+}
+
+impl Pruebas {
+    /// Anota que se escondió la ventana o se salió de la app (`recordClose`): desde ahí cuenta "mientras no
+    /// estabas" en el panel.
+    pub fn anotar_el_cierre(&self) {
+        if let Err(err) = anotar_el_cierre(&self.base, chrono::Local::now().fixed_offset()) {
+            eprintln!("No se pudo anotar el cierre de la ventana: {err}");
+        }
+    }
+
+    /// Antes de salir, como `before-quit`: frena la sincronización y espera la vuelta en curso, guarda los
+    /// pedidos que el registro juntó en memoria y, si la ventana estaba a la vista, anota el cierre. Con la
+    /// ventana escondida queda el momento en que se escondió: lo de después no se vio.
+    pub async fn al_salir(&self, ventana_a_la_vista: bool) {
+        let ordenar = async {
+            self.ciclo.detener().await;
+            self.servicio.con_el_cliente(async |cliente| cliente.sesion().guardar_el_registro()).await;
+            if ventana_a_la_vista {
+                self.anotar_el_cierre();
+            }
+        };
+        if tokio::time::timeout(ESPERA_AL_SALIR, ordenar).await.is_err() {
+            eprintln!("Cerrar tardó demasiado: se sale igual.");
+        }
+    }
+}
+
+fn anotar_el_cierre(base: &Mutex<Base>, ahora: DateTime<FixedOffset>) -> Result<(), ErrorDeBase> {
+    let consulta = "INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?, ?)";
+    base.lock().unwrap().escribir(|tx| tx.execute(consulta, [panel::CERRADA_EL, &iso(ahora)]))?;
+    Ok(())
+}
+
+/// La PC estuvo suspendida si entre dos miradas pasó bastante más de lo que se durmió.
+fn volvio_de_una_suspension(antes: DateTime<Local>, ahora: DateTime<Local>) -> bool {
+    (ahora - antes).to_std().is_ok_and(|paso| paso > REVISAR_LA_SUSPENSION + Duration::from_secs(60))
+}
+
+/// El avisador muestra cada aviso en la app y en Windows, y avisa a la ventana que cambió el historial.
+fn armar_el_avisador(app: &AppHandle, base: Arc<Mutex<Base>>) -> Arc<Avisador> {
+    let ventana = app.clone();
+    let mut avisador = Avisador::new(base, Box::new(move |aviso| escritorio::mostrar_el_aviso(&ventana, &aviso)), Arc::new(chrono::Local::now));
+    let ventana = app.clone();
+    avisador.al_cambiar(move || {
+        let _ = ventana.emit("notifications:changed", ());
+    });
+    Arc::new(avisador)
 }
 
 /// El ciclo de vueltas del modo pruebas: sincroniza solo, en sus horarios, contra el MIeL falso.
-fn armar_el_ciclo(app: &AppHandle, servicio: Arc<ServicioDeSesion<SesionMiel>>, freno: Arc<Mutex<Freno>>, base: Arc<Mutex<Base>>) -> Arc<Ciclo> {
+fn armar_el_ciclo(
+    app: &AppHandle,
+    servicio: Arc<ServicioDeSesion<SesionMiel>>,
+    freno: Arc<Mutex<Freno>>,
+    base: Arc<Mutex<Base>>,
+    avisador: Arc<Avisador>,
+    bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>>,
+) -> Arc<Ciclo> {
     let reloj: Reloj = Arc::new(|| chrono::Local::now().fixed_offset());
     let esperar: Esperar = Box::new(|espera| Box::pin(tokio::time::sleep(espera)));
     let vuelta = Arc::new(tokio::sync::Mutex::new(Vuelta::new(Guardado::new(base.clone(), reloj.clone()), reloj, esperar, azar())));
     let ventana = app.clone();
     let correr: CorrerVuelta = Box::new(move |cortar| {
-        let (vuelta, servicio, freno, ventana) = (vuelta.clone(), servicio.clone(), freno.clone(), ventana.clone());
+        let (vuelta, servicio, freno, ventana, avisador) = (vuelta.clone(), servicio.clone(), freno.clone(), ventana.clone(), avisador.clone());
         Box::pin(async move {
             // Sin conexión al abrir la app, la sesión se vuelve a intentar en cada vuelta.
             let adentro = |estado: EstadoDeSesion| matches!(estado, EstadoDeSesion::Adentro { .. });
@@ -168,6 +277,9 @@ fn armar_el_ciclo(app: &AppHandle, servicio: Arc<ServicioDeSesion<SesionMiel>>, 
                 for aviso in ["panel:changed", "materias:changed", "notifications:changed"] {
                     let _ = ventana.emit(aviso, ());
                 }
+                if let Err(err) = avisador.despues_de_la_vuelta() {
+                    eprintln!("No se pudieron revisar las novedades: {err}");
+                }
             }
             resultado.map(|_| ())
         })
@@ -184,6 +296,9 @@ fn armar_el_ciclo(app: &AppHandle, servicio: Arc<ServicioDeSesion<SesionMiel>>, 
     let ventana = app.clone();
     ciclo.al_cambiar(move |estado| {
         let _ = ventana.emit("sync:changed", estado);
+        if let Some(actualizar) = bandeja.get() {
+            actualizar();
+        }
     });
     Arc::new(ciclo)
 }
@@ -222,6 +337,16 @@ fn hay_que_retomar(anterior: &EstadoDelFreno, estado: &EstadoDelFreno, sesion: &
     *estado == EstadoDelFreno::EnMarcha
         && *anterior != EstadoDelFreno::EnMarcha
         && matches!(sesion, EstadoDeSesion::SinConexion { .. })
+}
+
+/// El motivo y desde cuándo, si el freno acaba de saltar: se avisa al pasar a detenido, no en cada cambio
+/// mientras sigue detenido.
+fn aviso_del_freno<'a>(anterior: &EstadoDelFreno, estado: &'a EstadoDelFreno) -> Option<(&'a str, &'a str)> {
+    match (anterior, estado) {
+        (EstadoDelFreno::Frenado { .. }, _) => None,
+        (_, EstadoDelFreno::Frenado { motivo, desde, .. }) => Some((motivo, desde)),
+        _ => None,
+    }
 }
 
 /// Cuánto falta para que venza el freno: cero si ya venció, `None` si no vence solo.
@@ -266,6 +391,45 @@ mod tests {
         assert!(!hay_que_retomar(&frenado, &en_marcha, &adentro));
         assert!(!hay_que_retomar(&en_marcha, &en_marcha, &sin_conexion));
         assert!(!hay_que_retomar(&en_marcha, &frenado, &sin_conexion));
+    }
+
+    #[test]
+    fn avisa_que_salto_el_freno_solo_al_pasar_a_detenido() {
+        let frenado = |motivo: &str| EstadoDelFreno::Frenado { motivo: motivo.into(), desde: "2026-10-14T13:00:00.000Z".into(), hasta: None };
+        let esperando = EstadoDelFreno::Esperando { motivo: "Errores.".into(), hasta: "2026-10-14T13:05:00.000Z".into() };
+        let en_marcha = EstadoDelFreno::EnMarcha;
+
+        assert_eq!(aviso_del_freno(&en_marcha, &frenado("503")), Some(("503", "2026-10-14T13:00:00.000Z")));
+        assert_eq!(aviso_del_freno(&esperando, &frenado("5 errores")), Some(("5 errores", "2026-10-14T13:00:00.000Z")));
+        assert_eq!(aviso_del_freno(&frenado("503"), &frenado("Lo detuviste")), None);
+        assert_eq!(aviso_del_freno(&en_marcha, &esperando), None);
+        assert_eq!(aviso_del_freno(&frenado("503"), &en_marcha), None);
+    }
+
+    #[test]
+    fn anota_el_cierre_donde_lo_lee_el_panel() {
+        let carpeta = std::env::temp_dir().join(format!("colmena-cierre-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&carpeta);
+        let reloj = Arc::new(|| DateTime::parse_from_rfc3339("2026-10-14T12:00:00.000Z").unwrap());
+        let base = Mutex::new(Base::abrir(carpeta.join("datos.db"), crate::cifrado::clave_nueva(), reloj).unwrap());
+
+        anotar_el_cierre(&base, DateTime::parse_from_rfc3339("2026-10-14T10:30:00-03:00").unwrap()).unwrap();
+
+        let cerrada_el = crate::espejo::ajuste(base.lock().unwrap().conexion(), panel::CERRADA_EL).unwrap();
+        assert_eq!(cerrada_el.as_deref(), Some("2026-10-14T13:30:00.000Z"));
+        let _ = std::fs::remove_dir_all(&carpeta);
+    }
+
+    #[test]
+    fn nota_que_volvio_de_una_suspension_si_el_reloj_salto_mucho_mas_de_lo_que_se_durmio() {
+        let a_las = |texto| DateTime::parse_from_rfc3339(texto).unwrap().with_timezone(&Local);
+        let antes = a_las("2026-10-14T10:00:00-03:00");
+        assert!(!volvio_de_una_suspension(antes, a_las("2026-10-14T10:00:10-03:00")));
+        assert!(!volvio_de_una_suspension(antes, a_las("2026-10-14T10:00:40-03:00")));
+        assert!(volvio_de_una_suspension(antes, a_las("2026-10-14T10:01:30-03:00")));
+        assert!(volvio_de_una_suspension(antes, a_las("2026-10-14T18:00:00-03:00")));
+        // Si el reloj se atrasa, no.
+        assert!(!volvio_de_una_suspension(antes, a_las("2026-10-14T09:00:00-03:00")));
     }
 
     #[test]

@@ -78,12 +78,6 @@ impl Horarios {
         plan
     }
 
-    /// ¿Es horario en el que la app puede sincronizar sola?
-    pub fn es_de_dia(&self, momento: DateTime<Local>) -> bool {
-        let minuto = f64::from(momento.hour() * 60 + momento.minute());
-        (INICIO_DEL_DIA..FIN_DEL_DIA).contains(&minuto)
-    }
-
     pub fn en_pausa(&mut self, momento: DateTime<Local>) -> bool {
         self.plan_de(momento).pausas.iter().any(|pausa| momento >= pausa.inicio && momento < pausa.fin)
     }
@@ -113,7 +107,7 @@ impl Horarios {
     /// Primera vuelta al abrir la app. De día sincroniza enseguida, salvo que la última vuelta haya sido hace
     /// muy poco; de noche espera a la primera vuelta de la mañana.
     pub fn al_abrir(&mut self, ahora: DateTime<Local>, ultima_vuelta: Option<DateTime<Local>>) -> DateTime<Local> {
-        if !self.es_de_dia(ahora) {
+        if !es_de_dia(ahora) {
             return self.proxima_despues(ahora);
         }
         if let Some(ultima) = ultima_vuelta {
@@ -142,6 +136,12 @@ fn minutos(minutos: f64) -> Duration {
 /// La fecha de `dia` a tantos minutos (con fracción) de la medianoche.
 fn a_los_minutos(dia: NaiveDate, minuto: f64) -> DateTime<Local> {
     medianoche(dia) + minutos(minuto)
+}
+
+/// ¿Es horario en el que la app puede sincronizar sola? También lo usa la bandeja para decir "en pausa por horario".
+pub(crate) fn es_de_dia(momento: DateTime<Local>) -> bool {
+    let minuto = f64::from(momento.hour() * 60 + momento.minute());
+    (INICIO_DEL_DIA..FIN_DEL_DIA).contains(&minuto)
 }
 
 /// El primer momento de `dia` en hora local. Si la medianoche no existe (un cambio de hora a las 00:00, como

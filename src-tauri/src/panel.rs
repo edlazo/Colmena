@@ -11,6 +11,9 @@ const MAX_NOVEDADES: usize = 6;
 /// Las novedades de docentes son las de la última semana.
 const DIAS_DE_NOVEDADES: i64 = 7;
 
+/// El ajuste con cuándo se escondió la ventana o se salió de la app por última vez (`SettingKey.closedAt`).
+pub const CERRADA_EL: &str = "app_cerrada_el";
+
 type Resultado<T> = rusqlite::Result<T>;
 
 #[derive(Debug, PartialEq, Serialize)]
