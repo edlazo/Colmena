@@ -126,7 +126,8 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 
 | Comando | Qué hace |
 | --- | --- |
-| `npm run dev:rust` | Abre Colmena (Rust) en desarrollo |
+| `npm run dev:rust` | Abre Colmena (Rust) en desarrollo contra el MIeL falso, con su propia sesión, freno y base en "Colmena (Rust) (pruebas)" (modo pruebas) |
+| `npx tauri dev` | Abre Colmena (Rust) en desarrollo en modo espejo, con los datos de `npm run dev:fake` |
 | `npm run test:rust` | Tests de la parte en Rust |
 | `npm run instalador:rust` | Arma el instalador de Colmena (Rust) en `src-tauri/target/release/bundle/nsis/` |
 
@@ -147,7 +148,7 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
   - [x] Página principal, bandeja de entrada, temas del foro y calendario
   - [x] Prácticas, detalle de una práctica, formulario de entrega, mensaje abierto y publicaciones de un tema
   - [x] Enviados, responder, redactar y material
-- [ ] R2. Inicio de sesión y freno
+- [x] R2. Inicio de sesión y freno: el freno de emergencia, la sesión con el freno en el medio y el registro de pedidos, el ingreso, las credenciales, la base propia y el servicio de sesión. Con `npm run dev:rust` la ventana entra al MIeL falso; el modo pruebas solo existe en desarrollo y solo acepta un MIeL en la misma PC
 - [ ] R2. Vuelta, horarios y sincronización
 - [ ] R2. Notificaciones de Windows y bandeja
 - [ ] R2. Recordatorios, entregas (con el modo simulación), Google Calendar y material

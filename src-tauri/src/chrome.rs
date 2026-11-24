@@ -75,6 +75,7 @@ pub enum Clase<'a> {
     /// Un pedido del JavaScript de la página (jQuery). `con_formulario` si manda campos.
     Ajax { espera: Ajax, con_formulario: bool },
     /// El envío de un formulario con archivo (una entrega), con su separador.
+    #[allow(dead_code)] // La usan las entregas, que todavía no están en Rust.
     Subida { separador: &'a str },
 }
 

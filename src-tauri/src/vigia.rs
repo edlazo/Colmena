@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 use crate::espejo::{Espejo, estado_de_la_sesion};
 
@@ -52,7 +52,7 @@ fn alguno_cambio(vigias: &mut [(PathBuf, Vigia)]) -> bool {
 
 /// Mira `archivos` mientras la app esté abierta y, cuando cambia alguno, avisa a la interfaz como lo
 /// hace la app de Electron al terminar una vuelta.
-pub fn vigilar(app: AppHandle, archivos: Vec<PathBuf>) {
+pub fn vigilar(app: AppHandle, espejo: Espejo, archivos: Vec<PathBuf>) {
     thread::spawn(move || {
         let mut vigias: Vec<_> = archivos.into_iter().map(|archivo| (archivo.clone(), Vigia::new(firma(&archivo)))).collect();
         loop {
@@ -60,7 +60,7 @@ pub fn vigilar(app: AppHandle, archivos: Vec<PathBuf>) {
             if !alguno_cambio(&mut vigias) {
                 continue;
             }
-            let sesion = estado_de_la_sesion(&app.state::<Espejo>());
+            let sesion = estado_de_la_sesion(&espejo);
             for aviso in ["panel:changed", "materias:changed", "notifications:changed"] {
                 let _ = app.emit(aviso, ());
             }

@@ -163,6 +163,7 @@ impl<C: SesionDeMiel> ServicioDeSesion<C> {
     }
 
     /// Después de cada vuelta: si llegó el nombre de la persona (o cambió), la interfaz se entera.
+    #[allow(dead_code)] // Lo llaman las vueltas, que todavía no están en Rust.
     pub fn refrescar_nombre(&self) {
         let estado = self.estado();
         let nombre = match &estado {
