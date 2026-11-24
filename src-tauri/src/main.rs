@@ -9,6 +9,8 @@
 mod archivo_protegido;
 mod base;
 mod chrome;
+#[allow(dead_code)] // Todavía lo usan solo los tests: lo arranca la ventana.
+mod ciclo;
 mod cifrado;
 mod cliente;
 mod credenciales;
