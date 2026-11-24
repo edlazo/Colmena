@@ -92,7 +92,7 @@ pub(crate) fn sello_local(ahora: DateTime<FixedOffset>) -> String {
 }
 
 /// Como `Date.toISOString()`: así guarda la app de Electron cuándo vio cada cosa.
-fn iso(momento: DateTime<FixedOffset>) -> String {
+pub(crate) fn iso(momento: DateTime<FixedOffset>) -> String {
     momento.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
