@@ -15,7 +15,7 @@ mod credenciales;
 mod cuenta;
 mod espejo;
 mod freno;
-#[allow(dead_code)] // Todavía lo usan solo los tests: lo usa la vuelta.
+#[allow(dead_code)] // Todavía lo usan solo los tests: lo usa la vuelta, que arranca el ciclo de vueltas.
 mod guardado;
 mod materias;
 #[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con las vueltas.
@@ -31,6 +31,8 @@ mod sesion;
 mod sesion_frenada;
 mod tema;
 mod vigia;
+#[allow(dead_code)] // Todavía la usan solo los tests: la arranca el ciclo de vueltas.
+mod vuelta;
 
 use chrono::{DateTime, FixedOffset};
 use rusqlite::Connection;

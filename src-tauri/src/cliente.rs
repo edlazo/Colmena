@@ -15,13 +15,10 @@ use crate::sesion_frenada::{Canal, ErrorDePedido, SesionFrenada};
 
 const PORTADA: &str = "/";
 const SESION_VIVA: &str = "/principal/event/isLogged/";
-#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
 const PAGINA_PRINCIPAL: &str = "/principal/interno/";
-#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
 const CALENDARIO: &str = "/calendario/calendario/";
 
 /// La página principal: las comisiones y el nombre de la persona, como lo escribe MIeL.
-#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaginaPrincipal {
     pub comisiones: Vec<Comision>,
@@ -30,14 +27,12 @@ pub struct PaginaPrincipal {
 }
 
 /// Por qué no se pudo leer una página: el pedido no salió o no volvió, o la página no es la esperada.
-#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ErrorDeLectura {
     Pedido(ErrorDePedido),
     Pagina(ErrorDePagina),
 }
 
-#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
 impl ErrorDeLectura {
     pub fn mensaje(&self) -> String {
         match self {
@@ -69,12 +64,10 @@ impl From<ErrorDePagina> for ErrorDeLectura {
     }
 }
 
-#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
 type Lectura<T> = Result<T, ErrorDeLectura>;
 
 /// Las páginas que lee la vuelta (`MielPages` en `src/core/sync/round.ts`): las de MIeL, o unas de mentira
 /// en los tests. Si `cancelar` se corta, el pedido se deja de esperar.
-#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
 pub(crate) trait PaginasDeMiel {
     async fn pagina_principal(&mut self, cancelar: &CancellationToken) -> Lectura<PaginaPrincipal>;
     /// Primera página de la bandeja de entrada. Listarla no marca ningún mensaje como leído.
@@ -218,7 +211,6 @@ impl<C: Canal> ClienteMiel<C> {
         Ok(())
     }
 
-    #[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
     /// Navega a una página de MIeL y devuelve su HTML, como lo pide la sincronización.
     async fn abrir(&mut self, ruta: String, cancelar: &CancellationToken) -> Result<String, ErrorDePedido> {
         let pedido = Pedido { metodo: Metodo::Get, ruta, formulario: None, ajax: None, bajada: false };
