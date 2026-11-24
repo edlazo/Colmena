@@ -1,15 +1,143 @@
-//! Lo que se le pide a MIeL para entrar, como `login` e `isLogged` de `src/core/miel/client.ts`. Cada
-//! pedido pasa por el freno de emergencia.
+//! Lo que se le pide a MIeL, como `src/core/miel/client.ts`: entrar, consultar si la sesión sigue viva y
+//! abrir las páginas que lee la vuelta. Cada pedido pasa por el freno de emergencia.
 
 use serde_json::Value;
+use tokio_util::sync::CancellationToken;
 
 use crate::chrome::Ajax;
 use crate::freno::{Clase, RUTA_DE_INGRESO};
+use crate::paginas::{
+    self, BandejaDeEntrada, CarpetaMaterial, Comision, ErrorDePagina, Evento, MensajeCompleto, PasoHistorial, Practica,
+    PublicacionForo, TemaForo,
+};
 use crate::sesion::{Metodo, Pedido, Respuesta};
 use crate::sesion_frenada::{Canal, ErrorDePedido, SesionFrenada};
 
 const PORTADA: &str = "/";
 const SESION_VIVA: &str = "/principal/event/isLogged/";
+#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
+const PAGINA_PRINCIPAL: &str = "/principal/interno/";
+#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
+const CALENDARIO: &str = "/calendario/calendario/";
+
+/// La página principal: las comisiones y el nombre de la persona, como lo escribe MIeL.
+#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaginaPrincipal {
+    pub comisiones: Vec<Comision>,
+    /// `None` si MIeL no lo muestra.
+    pub nombre: Option<String>,
+}
+
+/// Por qué no se pudo leer una página: el pedido no salió o no volvió, o la página no es la esperada.
+#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ErrorDeLectura {
+    Pedido(ErrorDePedido),
+    Pagina(ErrorDePagina),
+}
+
+#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
+impl ErrorDeLectura {
+    pub fn mensaje(&self) -> String {
+        match self {
+            ErrorDeLectura::Pedido(err) => err.mensaje(),
+            ErrorDeLectura::Pagina(err) => err.to_string(),
+        }
+    }
+
+    /// El freno no dejó salir el pedido o lo cortó: frena toda la vuelta, no solo esa sección.
+    pub fn es_del_freno(&self) -> bool {
+        matches!(self, ErrorDeLectura::Pedido(ErrorDePedido::Frenado(_)))
+    }
+
+    /// Con la sesión vencida, MIeL a veces muestra el ingreso y a veces otra página.
+    pub fn puede_ser_la_sesion_vencida(&self) -> bool {
+        matches!(self, ErrorDeLectura::Pagina(_))
+    }
+}
+
+impl From<ErrorDePedido> for ErrorDeLectura {
+    fn from(err: ErrorDePedido) -> Self {
+        ErrorDeLectura::Pedido(err)
+    }
+}
+
+impl From<ErrorDePagina> for ErrorDeLectura {
+    fn from(err: ErrorDePagina) -> Self {
+        ErrorDeLectura::Pagina(err)
+    }
+}
+
+#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
+type Lectura<T> = Result<T, ErrorDeLectura>;
+
+/// Las páginas que lee la vuelta (`MielPages` en `src/core/sync/round.ts`): las de MIeL, o unas de mentira
+/// en los tests. Si `cancelar` se corta, el pedido se deja de esperar.
+#[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
+pub(crate) trait PaginasDeMiel {
+    async fn pagina_principal(&mut self, cancelar: &CancellationToken) -> Lectura<PaginaPrincipal>;
+    /// Primera página de la bandeja de entrada. Listarla no marca ningún mensaje como leído.
+    async fn bandeja(&mut self, comision_id: &str, cancelar: &CancellationToken) -> Lectura<BandejaDeEntrada>;
+    async fn temas(&mut self, comision_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<TemaForo>>;
+    async fn practicas(&mut self, comision_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<Practica>>;
+    /// Historial de entregas y correcciones de una práctica.
+    async fn practica(&mut self, comision_id: &str, practica_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<PasoHistorial>>;
+    async fn calendario(&mut self, cancelar: &CancellationToken) -> Lectura<Vec<Evento>>;
+    /// Lista del material de una comisión. Leerla no baja ni marca nada.
+    async fn material(&mut self, comision_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<CarpetaMaterial>>;
+    /// Abre un mensaje. En MIeL queda marcado como leído.
+    async fn mensaje(&mut self, comision_id: &str, mensaje_id: &str, cancelar: &CancellationToken) -> Lectura<MensajeCompleto>;
+    /// Abre un tema del foro con todas sus publicaciones. En MIeL queda marcado como leído.
+    async fn tema(&mut self, comision_id: &str, tema_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<PublicacionForo>>;
+}
+
+impl<C: Canal> PaginasDeMiel for ClienteMiel<C> {
+    async fn pagina_principal(&mut self, cancelar: &CancellationToken) -> Lectura<PaginaPrincipal> {
+        let html = self.abrir(PAGINA_PRINCIPAL.to_string(), cancelar).await?;
+        Ok(PaginaPrincipal { comisiones: paginas::pagina_principal(&html)?, nombre: paginas::nombre_de_usuario(&html) })
+    }
+
+    async fn bandeja(&mut self, comision_id: &str, cancelar: &CancellationToken) -> Lectura<BandejaDeEntrada> {
+        let html = self.abrir(format!("/mensajeria/entrada/comision/{comision_id}"), cancelar).await?;
+        Ok(paginas::bandeja_de_entrada(&html)?)
+    }
+
+    async fn temas(&mut self, comision_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<TemaForo>> {
+        let html = self.abrir(format!("/forov2/temas/comision/{comision_id}"), cancelar).await?;
+        Ok(paginas::temas_del_foro(&html)?)
+    }
+
+    async fn practicas(&mut self, comision_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<Practica>> {
+        let html = self.abrir(format!("/portafolio/practicas/comision/{comision_id}"), cancelar).await?;
+        Ok(paginas::practicas(&html)?)
+    }
+
+    async fn practica(&mut self, comision_id: &str, practica_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<PasoHistorial>> {
+        let html = self.abrir(format!("/portafolio/entregas/comision/{comision_id}/id/{practica_id}"), cancelar).await?;
+        Ok(paginas::practica(&html)?)
+    }
+
+    async fn calendario(&mut self, cancelar: &CancellationToken) -> Lectura<Vec<Evento>> {
+        let html = self.abrir(CALENDARIO.to_string(), cancelar).await?;
+        Ok(paginas::calendario(&html)?)
+    }
+
+    async fn material(&mut self, comision_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<CarpetaMaterial>> {
+        let html = self.abrir(format!("/contenido/archivos/comision/{comision_id}"), cancelar).await?;
+        Ok(paginas::material(&html)?)
+    }
+
+    async fn mensaje(&mut self, comision_id: &str, mensaje_id: &str, cancelar: &CancellationToken) -> Lectura<MensajeCompleto> {
+        let ruta = format!("/mensajeria/verEntrada/comision/{comision_id}/pag/1/from/entrada/id/{mensaje_id}");
+        Ok(paginas::mensaje(&self.abrir(ruta, cancelar).await?)?)
+    }
+
+    async fn tema(&mut self, comision_id: &str, tema_id: &str, cancelar: &CancellationToken) -> Lectura<Vec<PublicacionForo>> {
+        let html = self.abrir(format!("/forov2/mensajes/comision/{comision_id}/tema/{tema_id}"), cancelar).await?;
+        Ok(paginas::publicaciones(&html)?)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResultadoDeIngreso {
@@ -88,6 +216,17 @@ impl<C: Canal> ClienteMiel<C> {
             return Err(ErrorDePedido::Inesperada(format!("La portada de MIeL respondió {}", respuesta.estado)));
         }
         Ok(())
+    }
+
+    #[allow(dead_code)] // La usa la vuelta, que llega en el PR siguiente.
+    /// Navega a una página de MIeL y devuelve su HTML, como lo pide la sincronización.
+    async fn abrir(&mut self, ruta: String, cancelar: &CancellationToken) -> Result<String, ErrorDePedido> {
+        let pedido = Pedido { metodo: Metodo::Get, ruta, formulario: None, ajax: None, bajada: false };
+        let respuesta = self.sesion.pedir(&pedido, Clase::Vuelta, Some(cancelar)).await?;
+        if respuesta.estado != 200 {
+            return Err(ErrorDePedido::Inesperada(format!("MIeL respondió {} al abrir {}", respuesta.estado, pedido.ruta)));
+        }
+        Ok(respuesta.cuerpo)
     }
 
     async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDePedido> {

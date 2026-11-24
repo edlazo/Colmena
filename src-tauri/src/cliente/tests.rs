@@ -1,5 +1,5 @@
-//! Los casos de `tests/miel-client.test.ts` para entrar, y los de `tests/auth-service.test.ts` sobre la
-//! portada y los pedidos que salen.
+//! Los casos de `tests/miel-client.test.ts` para entrar, los de `tests/auth-service.test.ts` sobre la
+//! portada y los pedidos que salen, y las páginas que lee la vuelta.
 
 use std::collections::VecDeque;
 use std::io;
@@ -157,4 +157,110 @@ fn lee_el_estado_como_number_de_javascript() {
     assert_eq!(estado_del_ingreso(r#"{"estado":1.5}"#), None);
     assert_eq!(estado_del_ingreso(r#"{"estado":"x"}"#), None);
     assert_eq!(estado_del_ingreso(r#"[0]"#), None);
+}
+
+macro_rules! pagina {
+    ($nombre:literal) => {
+        include_str!(concat!("../../../fixtures/miel/", $nombre, ".html"))
+    };
+}
+
+/// Un cliente que responde una página entera, con la portada ya abierta.
+fn con_la_pagina(html: &'static str) -> (ClienteMiel<Falso>, Arc<Mutex<Vec<Pedido>>>) {
+    cliente(Some("/"), vec![(200, html)])
+}
+
+fn ruta(pedidos: &Arc<Mutex<Vec<Pedido>>>) -> String {
+    let pedidos = pedidos.lock().unwrap();
+    assert_eq!(pedidos.len(), 1);
+    let pedido = &pedidos[0];
+    assert_eq!((pedido.metodo, pedido.ajax, pedido.bajada), (Metodo::Get, None, false), "una navegación");
+    pedido.ruta.clone()
+}
+
+#[tokio::test]
+async fn cada_pagina_se_pide_en_su_direccion_de_miel_y_se_lee() {
+    let cancelar = CancellationToken::new();
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("interno"));
+    let principal = c.pagina_principal(&cancelar).await.unwrap();
+    assert_eq!((principal.comisiones.len(), principal.nombre.as_deref()), (4, Some("PRUEBA, ALUMNO")));
+    assert_eq!(ruta(&pedidos), "/principal/interno/");
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("mensajes"));
+    assert_eq!(c.bandeja("1001", &cancelar).await.unwrap().mensajes.len(), 2);
+    assert_eq!(ruta(&pedidos), "/mensajeria/entrada/comision/1001");
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("foro"));
+    assert!(!c.temas("1001", &cancelar).await.unwrap().is_empty());
+    assert_eq!(ruta(&pedidos), "/forov2/temas/comision/1001");
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("practicas"));
+    assert_eq!(c.practicas("1001", &cancelar).await.unwrap().len(), 2);
+    assert_eq!(ruta(&pedidos), "/portafolio/practicas/comision/1001");
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("practica"));
+    assert_eq!(c.practica("1001", "90001", &cancelar).await.unwrap().len(), 3);
+    assert_eq!(ruta(&pedidos), "/portafolio/entregas/comision/1001/id/90001");
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("calendario"));
+    assert!(!c.calendario(&cancelar).await.unwrap().is_empty());
+    assert_eq!(ruta(&pedidos), "/calendario/calendario/");
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("archivos"));
+    assert_eq!(c.material("1001", &cancelar).await.unwrap().len(), 2);
+    assert_eq!(ruta(&pedidos), "/contenido/archivos/comision/1001");
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("mensaje"));
+    assert_eq!(c.mensaje("1001", "70002", &cancelar).await.unwrap().id, "70002");
+    assert_eq!(ruta(&pedidos), "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/70002");
+
+    let (mut c, pedidos) = con_la_pagina(pagina!("tema"));
+    assert_eq!(c.tema("1001", "80001", &cancelar).await.unwrap().len(), 3);
+    assert_eq!(ruta(&pedidos), "/forov2/mensajes/comision/1001/tema/80001");
+}
+
+#[tokio::test]
+async fn otra_respuesta_que_200_es_un_error_que_dice_que_pagina() {
+    let (mut c, _) = cliente(Some("/"), vec![(404, "")]);
+
+    let error = c.bandeja("1001", &CancellationToken::new()).await.unwrap_err();
+
+    let esperado = ErrorDePedido::Inesperada("MIeL respondió 404 al abrir /mensajeria/entrada/comision/1001".into());
+    assert_eq!(error, ErrorDeLectura::Pedido(esperado));
+    assert!(!error.puede_ser_la_sesion_vencida() && !error.es_del_freno());
+}
+
+#[tokio::test]
+async fn la_pagina_de_ingreso_o_una_equivocada_pueden_ser_la_sesion_vencida() {
+    let ingreso = r#"<html><body><main><h1>Ingresar</h1><form id="formLogin"></form></main></body></html>"#;
+    let (mut c, _) = cliente(Some("/"), vec![(200, ingreso)]);
+    let error = c.calendario(&CancellationToken::new()).await.unwrap_err();
+    assert_eq!(error, ErrorDeLectura::Pagina(ErrorDePagina::SinSesion));
+    assert_eq!(error.mensaje(), "La sesión de MIeL venció");
+    assert!(error.puede_ser_la_sesion_vencida());
+
+    let (mut c, _) = cliente(Some("/"), vec![(200, pagina!("interno"))]);
+    assert!(c.calendario(&CancellationToken::new()).await.unwrap_err().puede_ser_la_sesion_vencida());
+}
+
+#[tokio::test]
+async fn un_pedido_cortado_no_sale() {
+    let (mut c, pedidos) = con_la_pagina(pagina!("calendario"));
+    let cancelar = CancellationToken::new();
+    cancelar.cancel();
+
+    assert_eq!(c.calendario(&cancelar).await, Err(ErrorDeLectura::Pedido(ErrorDePedido::Cancelado)));
+    assert!(pedidos.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn el_freno_frena_la_lectura() {
+    let reloj = Box::new(|| Local.with_ymd_and_hms(2026, 10, 14, 10, 0, 0).unwrap());
+    let freno = Arc::new(Mutex::new(Freno::abrir(Box::new(SinGuardar), reloj, Box::new(|_| {}))));
+    freno.lock().unwrap().frenar("Lo detuviste con \"Detener todo\".".into(), None);
+    let falso = Falso { respuestas: vec![(200, pagina!("calendario"))].into(), pagina: Some("/".into()), ..Falso::default() };
+    let mut c = ClienteMiel::new(SesionFrenada::new(falso, freno));
+
+    assert!(c.calendario(&CancellationToken::new()).await.unwrap_err().es_del_freno());
 }
