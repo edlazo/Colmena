@@ -22,6 +22,8 @@ mod paridad;
 mod recordatorios;
 #[allow(dead_code)] // Todavía la usan solo los tests: la sesión se conecta a la app con el inicio de sesión.
 mod sesion;
+#[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con el inicio de sesión.
+mod sesion_frenada;
 mod tema;
 mod vigia;
 
