@@ -6,5 +6,12 @@
     "rol": "Tutor/a",
     "fecha": "2026-09-28T18:30:05",
     "texto": "Hola a todos.\n\nLes recuerdo que la entrega del TP 1 es el viernes 17/10 hasta las 23:59.\n\nSe entrega por el Portafolio, en un solo archivo PDF.\nCualquier duda, al foro de consultas.\n\nSaludos."
+  },
+  "respuesta": {
+    "respondeA": "70002",
+    "destinatario": {
+      "tipo": "tutor",
+      "id": "501"
+    }
   }
 }

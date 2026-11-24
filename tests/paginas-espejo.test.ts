@@ -3,13 +3,18 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import {
   parseCalendar,
+  parseComposeForm,
   parseDeliveryPage,
   parseForumTopics,
   parseInbox,
   parseMainPage,
+  parseMaterial,
   parseMessage,
   parsePractica,
   parsePracticas,
+  parseReplyForm,
+  parseSentList,
+  parseSentMessage,
   parseTopic,
   parseUserName
 } from '../src/core/miel/pages'
@@ -24,8 +29,12 @@ const LECTURAS: Record<string, Record<string, (html: string) => unknown>> = {
   calendario: { eventos: parseCalendar },
   practicas: { practicas: parsePracticas },
   practica: { historial: parsePractica, pagina: parseDeliveryPage },
-  mensaje: { mensaje: parseMessage },
-  tema: { publicaciones: parseTopic }
+  mensaje: { mensaje: parseMessage, respuesta: parseReplyForm },
+  tema: { publicaciones: parseTopic },
+  redactar: { docentes: parseComposeForm },
+  enviados: { enviados: parseSentList },
+  enviado: { enviado: parseSentMessage },
+  archivos: { carpetas: parseMaterial }
 }
 
 it.each(Object.entries(LECTURAS))('lo que lee la app de Electron de %s', async (pagina, lecturas) => {

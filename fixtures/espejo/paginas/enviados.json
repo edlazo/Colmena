@@ -1,0 +1,16 @@
+{
+  "enviados": [
+    {
+      "id": "70601",
+      "fecha": "2026-10-20",
+      "destinatario": "Docente, Ana",
+      "asunto": "Consulta sobre el TP 1"
+    },
+    {
+      "id": "70600",
+      "fecha": "2026-10-06",
+      "destinatario": "Todos los tutores",
+      "asunto": "Fecha del parcial"
+    }
+  ]
+}

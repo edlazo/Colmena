@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use scraper::{ElementRef, Html};
 use serde::Serialize;
+use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
 use html::{atributo, compactar, es_espacio, leer, primero, texto, texto_con_renglones, texto_de, todos};
@@ -201,6 +202,92 @@ pub struct PublicacionForo {
     pub texto: String,
 }
 
+/// A quién se le escribe, como lo manda MIeL: un campo `<tipo>[]` con el número. `tutores` con `0` es
+/// "Todos los tutores".
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Destinatario {
+    pub tipo: String,
+    pub id: String,
+}
+
+/// Un docente de la lista de destinatarios.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Docente {
+    pub tipo: String,
+    pub id: String,
+    pub nombre: String,
+}
+
+/// Lo que hace falta para responder un mensaje recibido: a quién y el número del mensaje.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Respuesta {
+    pub responde_a: String,
+    /// Quien escribió el mensaje: MIeL lo deja fijo como destinatario.
+    pub destinatario: Destinatario,
+}
+
+/// Una fila de la bandeja de enviados. La fecha va sin hora.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct MensajeEnviado {
+    pub id: String,
+    pub fecha: String,
+    pub destinatario: String,
+    pub asunto: String,
+}
+
+/// Un mensaje enviado abierto.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct MensajeEnviadoCompleto {
+    pub id: String,
+    pub asunto: String,
+    pub para: String,
+    pub fecha: String,
+    pub texto: String,
+}
+
+/// Una carpeta del material de una comisión (MIeL las arma por tema), con sus secciones en orden.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct CarpetaMaterial {
+    pub nombre: String,
+    pub descripcion: Option<String>,
+    pub secciones: Vec<SeccionMaterial>,
+}
+
+/// Un grupo dentro de una carpeta: una clase, las guías, la bibliografía.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct SeccionMaterial {
+    pub nombre: String,
+    pub descripcion: Option<String>,
+    pub elementos: Vec<ElementoMaterial>,
+}
+
+/// Los archivos se bajan; de los links y los videos se guarda solo la dirección.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TipoDeElemento {
+    Archivo,
+    Link,
+    Video,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct ElementoMaterial {
+    pub id: String,
+    pub tipo: TipoDeElemento,
+    pub nombre: String,
+    pub descripcion: Option<String>,
+    /// `Obligatoria`, `Complementaria` o el texto que muestre MIeL.
+    pub lectura: String,
+    pub subida: String,
+    /// Aproximado: MIeL lo redondea a KB. `None` en links y videos.
+    pub bytes: Option<i64>,
+    /// Ruta de descarga en MIeL si es un archivo; la dirección completa si es un link o un video.
+    pub url: String,
+    /// Nombre del archivo con su extensión, por ejemplo `guia-1.pdf`. `None` en links y videos.
+    pub archivo: Option<String>,
+}
+
 macro_rules! patron {
     ($nombre:ident, $expresion:expr) => {
         static $nombre: LazyLock<Regex> = LazyLock::new(|| Regex::new($expresion).unwrap());
@@ -220,6 +307,13 @@ patron!(DE, r"^De:\s*");
 patron!(ANTES_DEL_ROL, r"^[·\s]+");
 patron!(COMISION_DEL_ROL, r"\s*\(com[^)]*\)\s*$");
 patron!(ALUMNO, r"(?i)alumn");
+patron!(DESTINO_DE_RESPUESTA, r"/mensajeria/event/enviarRespuesta/comision/\d+$");
+patron!(DESTINO_DE_MENSAJE, r"/mensajeria/event/enviarMensaje/comision/\d+$");
+patron!(TIPO_DE_CONTACTO, r"^[a-zA-Z_]+$");
+patron!(PARA, r"^Para:\s*");
+patron!(RUTA_DE_DESCARGA, r"/contenido/event/descargarElemento/comision/\d+/a/[^/]+/id/\d+$");
+patron!(DESCARGAR, r"^Descargar\s+");
+patron!(TAMANO, r"(?i)^([\d.,]+)\s*(B|KB|MB|GB)$");
 
 /// El nombre de arriba a la derecha de la página principal, antes de "Mi perfil".
 pub fn nombre_de_usuario(html: &str) -> Option<String> {
@@ -468,10 +562,18 @@ pub fn pagina_de_entrega(html: &str) -> Resultado<PaginaDeEntrega> {
     Ok(PaginaDeEntrega { form, entregas })
 }
 
-pub fn mensaje(html: &str) -> Resultado<MensajeCompleto> {
-    let que = "el mensaje";
-    let pagina = leer(html);
-    if tiene_ingreso(&pagina) {
+/// Lo que comparten un mensaje recibido y uno enviado, abiertos: la cabecera, el asunto, la fecha con
+/// hora y el texto.
+struct MensajeAbierto<'a> {
+    raiz: ElementRef<'a>,
+    cabecera: ElementRef<'a>,
+    asunto: String,
+    fecha: String,
+    texto: String,
+}
+
+fn mensaje_abierto<'a>(pagina: &'a Html, que: &str) -> Resultado<MensajeAbierto<'a>> {
+    if tiene_ingreso(pagina) {
         return Err(ErrorDePagina::SinSesion);
     }
     let raiz = pagina.root_element();
@@ -480,20 +582,264 @@ pub fn mensaje(html: &str) -> Resultado<MensajeCompleto> {
     };
     let texto_de_la_cabecera = texto(Some(cabecera));
     let fecha_con_hora = FECHA_CON_HORA.captures(&texto_de_la_cabecera).map_or("", |c| c.get(1).unwrap().as_str());
-    let fecha = exigir_fecha(fecha_con_hora, que)?;
+    Ok(MensajeAbierto {
+        raiz,
+        cabecera,
+        asunto: texto(primero("main h1", raiz)),
+        fecha: exigir_fecha(fecha_con_hora, que)?,
+        texto: texto_con_renglones(primero(".contrastify", cabecera)),
+    })
+}
+
+pub fn mensaje(html: &str) -> Resultado<MensajeCompleto> {
+    let pagina = leer(html);
+    let MensajeAbierto { raiz, cabecera, asunto, fecha, texto: cuerpo } = mensaje_abierto(&pagina, "el mensaje")?;
     let Some(id) = atributo(primero("#respondeA", raiz), "value").filter(|id| !id.is_empty()) else {
-        return inesperada(format!("{que} no tiene la forma esperada"));
+        return inesperada("el mensaje no tiene la forma esperada");
     };
 
     // "De: Apellido, Nombre" y al lado "· Tutor/a".
     Ok(MensajeCompleto {
-        asunto: texto(primero("main h1", raiz)),
+        asunto,
         remitente: DE.replace(&texto(primero(".w3-medium", cabecera)), "").into_owned(),
         rol: ANTES_DEL_ROL.replace(&texto(primero("span.w3-text-grey", cabecera)), "").into_owned(),
         fecha,
-        texto: texto_con_renglones(primero(".contrastify", cabecera)),
+        texto: cuerpo,
         id: exigir_numero(Some(id), "un mensaje sin número")?,
     })
+}
+
+/// El formulario para responder un mensaje recibido, o `None` si MIeL no ofrece a quién responderle.
+/// El destinatario lo deja fijo un script de la página (`var remitente = {…}`).
+pub fn formulario_de_respuesta(html: &str) -> Resultado<Option<Respuesta>> {
+    let pagina = leer(html);
+    if tiene_ingreso(&pagina) {
+        return Err(ErrorDePagina::SinSesion);
+    }
+    let Some(form) = primero("#formResponder", pagina.root_element()) else { return Ok(None) };
+    revisar_formulario(form, &DESTINO_DE_RESPUESTA, &["#respondeA", "#textoBase64[name=texto]"])?;
+    let responde_a =
+        exigir_numero(atributo(primero("#respondeA", form), "value"), "una respuesta sin el número del mensaje")?;
+
+    // Como el script de MIeL: sin remitente, responde a `destinatario[0]`. Esa rama todavía no se vio en
+    // una página real; si su forma es otra, el mensaje queda como "no se puede responder".
+    let contacto = match valor_de_script(html, "remitente")? {
+        Some(remitente) if !remitente.is_null() => remitente,
+        _ => match valor_de_script(html, "destinatario")?.and_then(|lista| lista.get(0).cloned()) {
+            Some(primero) if !primero.is_null() => primero,
+            _ => return Ok(None),
+        },
+    };
+    // `String(…)` de JavaScript: un número queda como sus cifras, y sin valor queda vacío.
+    let como_texto = |campo: &str| match contacto.get(campo) {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(texto)) => texto.clone(),
+        Some(otro) => otro.to_string(),
+    };
+    let id = como_texto("contactId");
+    let tipo = como_texto("contactType");
+    // El tipo va como nombre de campo (`<tipo>[]`): solo letras y guion bajo.
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || !TIPO_DE_CONTACTO.is_match(&tipo) {
+        return inesperada("el remitente del mensaje no tiene la forma esperada");
+    }
+    Ok(Some(Respuesta { responde_a, destinatario: Destinatario { tipo, id } }))
+}
+
+/// El valor de `var <nombre> = …;` en un script de la página, o `None` si no está. Va hasta el final del renglón.
+fn valor_de_script(html: &str, nombre: &str) -> Resultado<Option<Value>> {
+    let patron = Regex::new(&format!(r"(?mR)var {nombre} = (.*);\s*$")).unwrap();
+    let Some(partes) = patron.captures(html) else { return Ok(None) };
+    serde_json::from_str(&partes[1])
+        .map(Some)
+        .or_else(|_| inesperada(format!("el {nombre} del mensaje no se puede leer")))
+}
+
+/// Los docentes a los que se les puede escribir desde Redactar. De los alumnos de la lista no se lee nada.
+pub fn formulario_de_redactar(html: &str) -> Resultado<Vec<Docente>> {
+    let pagina = abrir(html, "Nuevo mensaje")?;
+    let Some(form) = primero("#formRedactar", pagina.root_element()) else {
+        return inesperada("la página para redactar no trae el formulario");
+    };
+    revisar_formulario(form, &DESTINO_DE_MENSAJE, &["#borrador", "#asunto", "#textoBase64[name=texto]"])?;
+
+    let enlaces = todos(r#"#listaDestinatarios a[data-type="tutor"], #listaDestinatarios a[data-type="tutores"]"#, form);
+    let docentes = enlaces
+        .into_iter()
+        .map(|enlace| {
+            // El `title` trae el nombre limpio; si falta, el texto propio del enlace (el ícono de adentro dice "school").
+            let titulo = atributo(Some(enlace), "title").unwrap_or("").trim_matches(es_espacio);
+            let nombre = if titulo.is_empty() {
+                texto_de(enlace.children().filter(|hijo| hijo.value().is_text()))
+            } else {
+                titulo.to_string()
+            };
+            if nombre.is_empty() {
+                return inesperada("hay un docente sin nombre");
+            }
+            Ok(Docente {
+                tipo: atributo(Some(enlace), "data-type").unwrap_or("").to_string(),
+                id: exigir_numero(atributo(Some(enlace), "data-id"), "un docente sin número")?,
+                nombre,
+            })
+        })
+        .collect::<Resultado<Vec<_>>>()?;
+    if docentes.is_empty() {
+        return inesperada("la página para redactar no trae docentes");
+    }
+    Ok(docentes)
+}
+
+/// La primera página de la bandeja de enviados, del más nuevo al más viejo.
+pub fn enviados(html: &str) -> Resultado<Vec<MensajeEnviado>> {
+    let pagina = abrir(html, "Bandeja de Salida")?;
+    filas("table.tabla-mensajes", pagina.root_element())
+        .into_iter()
+        .map(|(fila, celdas)| {
+            let enlace = primero("a.verMensaje", fila);
+            Ok(MensajeEnviado {
+                id: exigir_numero(numero_en_enlace(enlace, "id").as_deref(), "un mensaje enviado sin número")?,
+                fecha: exigir_fecha(&texto(celdas.first().copied()), "un mensaje enviado")?,
+                destinatario: texto(celdas.get(1).copied()),
+                asunto: texto(enlace),
+            })
+        })
+        .collect()
+}
+
+/// Un mensaje enviado abierto: lo que hace falta para reconocer uno recién mandado.
+pub fn enviado(html: &str) -> Resultado<MensajeEnviadoCompleto> {
+    let pagina = leer(html);
+    let MensajeAbierto { cabecera, asunto, fecha, texto: cuerpo, .. } = mensaje_abierto(&pagina, "el mensaje enviado")?;
+    // El número solo figura en el enlace para reenviarlo. El texto del mensaje está en la misma cabecera:
+    // un enlace a otro enviado dentro del texto no cuenta.
+    let cuerpo_del_mensaje = primero(".contrastify", cabecera).map(|c| c.id());
+    let reenviar = todos(r#"a[href*="/enviado/"]"#, cabecera)
+        .into_iter()
+        .find(|enlace| !enlace.ancestors().any(|ancestro| Some(ancestro.id()) == cuerpo_del_mensaje));
+    let para = todos(".w3-text-grey", cabecera)
+        .into_iter()
+        .map(|renglon| texto(Some(renglon)))
+        .find(|renglon| renglon.starts_with("Para:"))
+        .map(|renglon| PARA.replace(&renglon, "").into_owned());
+    // Sin destinatario, la comprobación del envío no tendría con qué comparar.
+    let Some(para) = para.filter(|para| !para.is_empty()) else {
+        return inesperada("el mensaje enviado no dice a quién fue");
+    };
+    Ok(MensajeEnviadoCompleto {
+        id: exigir_numero(numero_en_enlace(reenviar, "enviado").as_deref(), "un mensaje enviado sin número")?,
+        asunto,
+        para,
+        fecha,
+        texto: cuerpo,
+    })
+}
+
+/// La app manda los mensajes a esta dirección con estos campos: si MIeL los cambia, mejor no mandar a ciegas.
+fn revisar_formulario(form: ElementRef, destino: &Regex, campos: &[&str]) -> Resultado<()> {
+    if !destino.is_match(atributo(Some(form), "action").unwrap_or("")) {
+        return inesperada("el formulario de mensajes se manda a otra dirección");
+    }
+    match campos.iter().find(|campo| primero(campo, form).is_none()) {
+        Some(falta) => inesperada(format!("al formulario de mensajes le falta {falta}")),
+        None => Ok(()),
+    }
+}
+
+/// El material de una comisión: todas sus carpetas, secciones y archivos vienen en una sola página.
+pub fn material(html: &str) -> Resultado<Vec<CarpetaMaterial>> {
+    let pagina = abrir(html, "Archivos")?;
+    let mut carpetas: Vec<CarpetaMaterial> = vec![];
+    // Cada carpeta es un botón para desplegarla seguido de su contenido.
+    for bloque in todos(".w3-accordion > div", pagina.root_element()) {
+        let tiene = |clase: &str| bloque.value().classes().any(|c| c == clase);
+        if tiene("desplegarModulo") {
+            let (nombre, descripcion) = nombre_y_descripcion(bloque);
+            carpetas.push(CarpetaMaterial { nombre, descripcion, secciones: vec![] });
+        } else if tiene("w3-accordion-content") {
+            let Some(carpeta) = carpetas.last_mut() else { return inesperada("hay material fuera de una carpeta") };
+            carpeta.secciones.extend(secciones_del_material(bloque)?);
+        }
+    }
+    Ok(carpetas)
+}
+
+/// Cada sección es un renglón de encabezado seguido de los renglones de sus archivos.
+fn secciones_del_material(contenido: ElementRef) -> Resultado<Vec<SeccionMaterial>> {
+    let mut secciones: Vec<SeccionMaterial> = vec![];
+    for fila in todos("tr", contenido) {
+        if let Some(encabezado) = primero("th", fila) {
+            let (nombre, descripcion) = nombre_y_descripcion(encabezado);
+            secciones.push(SeccionMaterial { nombre, descripcion, elementos: vec![] });
+            continue;
+        }
+        let Some(seccion) = secciones.last_mut() else {
+            return inesperada("hay un archivo del material fuera de una sección");
+        };
+        seccion.elementos.push(elemento_del_material(fila)?);
+    }
+    Ok(secciones)
+}
+
+fn elemento_del_material(fila: ElementRef) -> Resultado<ElementoMaterial> {
+    let celdas = todos("td", fila);
+    let [_, nombre, lectura, subida, tamano, descarga] = match celdas.get(..6) {
+        Some(celdas) => <[ElementRef; 6]>::try_from(celdas).unwrap(),
+        None => return inesperada("la tabla del material cambió de columnas"),
+    };
+    let enlace = primero("a", descarga);
+    let direccion = atributo(enlace, "href").unwrap_or("");
+    let (nombre, descripcion) = nombre_y_descripcion(nombre);
+    let lectura = texto(Some(lectura));
+    let subida = exigir_fecha(&texto(Some(subida)), "un archivo del material")?;
+
+    // Los links y los videos llevan este botón: al abrirlos, la página avisa a MIeL con su número.
+    let tiene = |clase: &str| enlace.is_some_and(|e| e.value().classes().any(|c| c == clase));
+    if tiene("btnMarcarDescargado") {
+        return Ok(ElementoMaterial {
+            id: exigir_numero(atributo(enlace, "data-id-archivo"), "un link del material sin número")?,
+            tipo: if tiene("popup-video") { TipoDeElemento::Video } else { TipoDeElemento::Link },
+            nombre,
+            descripcion,
+            lectura,
+            subida,
+            bytes: None,
+            url: direccion.to_string(),
+            archivo: None,
+        });
+    }
+    let Some(ruta) = RUTA_DE_DESCARGA.find(direccion) else {
+        return inesperada("un archivo del material no tiene enlace de descarga");
+    };
+    let archivo = DESCARGAR.replace(atributo(enlace, "title").unwrap_or(""), "").into_owned();
+    Ok(ElementoMaterial {
+        id: exigir_numero(numero_en_enlace(enlace, "id").as_deref(), "un archivo del material sin número")?,
+        tipo: TipoDeElemento::Archivo,
+        nombre,
+        descripcion,
+        lectura,
+        subida,
+        bytes: tamano_en_bytes(&texto(Some(tamano))),
+        url: ruta.as_str().to_string(),
+        archivo: (!archivo.is_empty()).then_some(archivo),
+    })
+}
+
+/// El nombre es el texto del bloque; la descripción, si hay, va en un `div` oculto adentro.
+fn nombre_y_descripcion(bloque: ElementRef) -> (String, Option<String>) {
+    let descripcion = primero("div", bloque);
+    let nombre = texto_de(bloque.children().filter(|hijo| descripcion.is_none_or(|d| d.id() != hijo.id())));
+    let descripcion = texto(descripcion);
+    (nombre, (!descripcion.is_empty()).then_some(descripcion))
+}
+
+/// `1.289 KB` en bytes, o `None` si no hay tamaño.
+fn tamano_en_bytes(valor: &str) -> Option<i64> {
+    let partes = TAMANO.captures(valor)?;
+    let unidad = ["B", "KB", "MB", "GB"].iter().position(|u| u.eq_ignore_ascii_case(&partes[2]))?;
+    // Como `Number()` de JavaScript: los puntos son de miles y la primera coma, la de los decimales.
+    let numero = partes[1].replace('.', "").replacen(',', ".", 1);
+    let numero: f64 = if numero.is_empty() { 0.0 } else { numero.parse().ok()? };
+    Some((numero * 1024f64.powi(unidad as i32)).round() as i64)
 }
 
 pub fn publicaciones(html: &str) -> Resultado<Vec<PublicacionForo>> {
