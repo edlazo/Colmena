@@ -6,7 +6,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State, Theme};
+use tauri::webview::Color;
+use tauri::{AppHandle, Manager, State, Theme, WebviewWindow};
+
+/// El fondo de la ventana mientras carga la interfaz o se agranda: el de cada modo, sin destellos.
+const FONDO_CLARO: Color = Color(0xF4, 0xFA, 0xF4, 0xFF);
+const FONDO_OSCURO: Color = Color(0x0B, 0x18, 0x13, 0xFF);
 
 /// `System` sigue el modo elegido en Windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -67,8 +72,18 @@ fn guardar(archivo: &Path, modo: Modo) -> std::io::Result<()> {
 #[tauri::command]
 pub fn theme_set(theme: Modo, app: AppHandle, archivo: State<ArchivoDelTema>) -> Result<Modo, String> {
     app.set_theme(theme.tema());
+    if let Some(ventana) = app.get_webview_window("principal") {
+        // Un fondo que no se pudo pintar solo se nota al agrandar la ventana: el modo se guarda igual.
+        let _ = pintar_el_fondo(&ventana);
+    }
     guardar(&archivo.0, theme).map_err(|_| "No se pudo guardar el modo".to_string())?;
     Ok(theme)
+}
+
+/// Pinta el fondo de la ventana con el del modo que tiene ahora. Con "system", el de Windows.
+pub fn pintar_el_fondo(ventana: &WebviewWindow) -> tauri::Result<()> {
+    let oscuro = ventana.theme()? == Theme::Dark;
+    ventana.set_background_color(Some(if oscuro { FONDO_OSCURO } else { FONDO_CLARO }))
 }
 
 #[cfg(test)]
