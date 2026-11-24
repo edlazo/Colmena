@@ -25,6 +25,7 @@ use crate::freno::{EstadoDelFreno, Freno};
 use crate::guardado::Guardado;
 use crate::horarios::Horarios;
 use crate::panel::{self, iso};
+use crate::recordatorios::Recordatorios;
 use crate::registro::RegistroEnLaBase;
 use crate::servicio_de_sesion::{EstadoDeSesion, PaginasDeLaSesion, ServicioDeSesion};
 use crate::sesion::SesionMiel;
@@ -51,6 +52,7 @@ pub struct Pruebas {
     pub ciclo: Arc<Ciclo>,
     pub freno: Arc<Mutex<Freno>>,
     pub base: Arc<Mutex<Base>>,
+    pub recordatorios: Arc<Recordatorios>,
 }
 
 /// La dirección del MIeL falso, si la app corre en desarrollo y la variable apunta a esta misma PC.
@@ -108,9 +110,10 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     });
     let servicio = Arc::new(servicio);
     let avisador = armar_el_avisador(app, base.clone());
+    let recordatorios = Arc::new(Recordatorios::new(base.clone(), Arc::new(chrono::Local::now)));
     // La bandeja se arma al final, pero el freno y el ciclo la actualizan desde antes.
     let bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>> = Arc::default();
-    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), avisador.clone(), bandeja.clone());
+    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), bandeja.clone());
     let _ = ciclo_de_la_sesion.set(ciclo.clone());
 
     let ventana = app.clone();
@@ -160,7 +163,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         freno_que_vence.lock().unwrap().estado();
     });
 
-    let pruebas = Pruebas { servicio, ciclo, freno, base };
+    let pruebas = Pruebas { servicio, ciclo, freno, base, recordatorios };
     let _ = bandeja.set(escritorio::armar_la_bandeja(app, pruebas.clone())?);
 
     // Los avisos de entregas cercanas no dependen de MIeL: salen aunque la sincronización esté en pausa.
@@ -249,6 +252,7 @@ fn armar_el_ciclo(
     servicio: Arc<ServicioDeSesion<SesionMiel>>,
     freno: Arc<Mutex<Freno>>,
     base: Arc<Mutex<Base>>,
+    recordatorios: Arc<Recordatorios>,
     avisador: Arc<Avisador>,
     bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>>,
 ) -> Arc<Ciclo> {
@@ -257,7 +261,8 @@ fn armar_el_ciclo(
     let vuelta = Arc::new(tokio::sync::Mutex::new(Vuelta::new(Guardado::new(base.clone(), reloj.clone()), reloj, esperar, azar())));
     let ventana = app.clone();
     let correr: CorrerVuelta = Box::new(move |cortar| {
-        let (vuelta, servicio, freno, ventana, avisador) = (vuelta.clone(), servicio.clone(), freno.clone(), ventana.clone(), avisador.clone());
+        let (vuelta, servicio, freno, ventana) = (vuelta.clone(), servicio.clone(), freno.clone(), ventana.clone());
+        let (recordatorios, avisador) = (recordatorios.clone(), avisador.clone());
         Box::pin(async move {
             // Sin conexión al abrir la app, la sesión se vuelve a intentar en cada vuelta.
             let adentro = |estado: EstadoDeSesion| matches!(estado, EstadoDeSesion::Adentro { .. });
@@ -271,8 +276,11 @@ fn armar_el_ciclo(
             let resultado = vuelta.lock().await.correr(&mut paginas, recuperar, &cortar).await;
             freno.lock().unwrap().terminar_vuelta();
             servicio.con_el_cliente(async |cliente| cliente.sesion().guardar_el_registro()).await;
-            // También si falló alguna sección: lo que sí se leyó ya está guardado.
+            // También si falló alguna sección: lo que sí se leyó ya está guardado y puede traer plazos.
             if !cortar.is_cancelled() {
+                if let Err(err) = recordatorios.refrescar() {
+                    eprintln!("No se pudieron revisar los plazos: {err}");
+                }
                 servicio.refrescar_nombre();
                 for aviso in ["panel:changed", "materias:changed", "notifications:changed"] {
                     let _ = ventana.emit(aviso, ());

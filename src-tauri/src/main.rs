@@ -170,10 +170,82 @@ fn ahora() -> DateTime<FixedOffset> {
 /// El panel, con los datos de la Colmena de Electron.
 #[tauri::command(async)]
 fn panel_get(modo: State<Modo>) -> Result<panel::Panel, String> {
-    con_la_base(&modo, |base| {
+    leer_el_panel(&modo)
+}
+
+fn leer_el_panel(modo: &Modo) -> Result<panel::Panel, String> {
+    con_la_base(modo, |base| {
         let cerrada_el = espejo::ajuste(base, panel::CERRADA_EL)?;
         panel::leer(base, ahora(), cerrada_el.as_deref()).map_err(|_| ErrorDeEspejo::Ilegible)
     })
+}
+
+/// Un cambio de la persona en un recordatorio, como `act` de `PanelService` y `RemindersService`: se
+/// guarda y se avisa a la ventana para que vuelva a pedir los datos. En modo espejo no se cambia nada.
+fn cambiar_recordatorio<T>(
+    app: &AppHandle,
+    modo: &Modo,
+    cambio: impl FnOnce(&recordatorios::Recordatorios) -> Result<T, base::ErrorDeBase>,
+) -> Result<T, String> {
+    let resultado = cambio(&modo.pruebas()?.recordatorios).map_err(|err| err.to_string())?;
+    let _ = app.emit("panel:changed", ());
+    Ok(resultado)
+}
+
+// Confirmar, descartar y las prórrogas se usan desde el panel: devuelven el panel nuevo.
+
+#[tauri::command(async)]
+fn reminder_confirm(id: i64, app: AppHandle, modo: State<Modo>) -> Result<panel::Panel, String> {
+    let id = recordatorios::id_valido(id)?;
+    cambiar_recordatorio(&app, &modo, |r| r.confirmar(id))?;
+    leer_el_panel(&modo)
+}
+
+#[tauri::command(async)]
+fn reminder_discard(id: i64, app: AppHandle, modo: State<Modo>) -> Result<panel::Panel, String> {
+    let id = recordatorios::id_valido(id)?;
+    cambiar_recordatorio(&app, &modo, |r| r.descartar(id))?;
+    leer_el_panel(&modo)
+}
+
+#[tauri::command(async)]
+fn reminder_accept_change(id: i64, app: AppHandle, modo: State<Modo>) -> Result<panel::Panel, String> {
+    let id = recordatorios::id_valido(id)?;
+    cambiar_recordatorio(&app, &modo, |r| r.aceptar_la_propuesta(id))?;
+    leer_el_panel(&modo)
+}
+
+#[tauri::command(async)]
+fn reminder_reject_change(id: i64, app: AppHandle, modo: State<Modo>) -> Result<panel::Panel, String> {
+    let id = recordatorios::id_valido(id)?;
+    cambiar_recordatorio(&app, &modo, |r| r.rechazar_la_propuesta(id))?;
+    leer_el_panel(&modo)
+}
+
+/// "Lo entregó otro compañero".
+#[tauri::command(async)]
+fn reminder_mark_delivered(id: i64, app: AppHandle, modo: State<Modo>) -> Result<(), String> {
+    let id = recordatorios::id_valido(id)?;
+    cambiar_recordatorio(&app, &modo, |r| r.marcar_entregado(id))
+}
+
+/// "Volver a activar" uno descartado o dado por entregado por error.
+#[tauri::command(async)]
+fn reminder_restore(id: i64, app: AppHandle, modo: State<Modo>) -> Result<(), String> {
+    let id = recordatorios::id_valido(id)?;
+    cambiar_recordatorio(&app, &modo, |r| r.reactivar(id))
+}
+
+#[tauri::command(async)]
+fn reminder_edit(id: i64, datos: Value, app: AppHandle, modo: State<Modo>) -> Result<(), String> {
+    let (id, datos) = (recordatorios::id_valido(id)?, recordatorios::datos_validos(&datos)?);
+    cambiar_recordatorio(&app, &modo, |r| r.editar(id, &datos.cambios()))
+}
+
+#[tauri::command(async)]
+fn reminder_create(datos: Value, app: AppHandle, modo: State<Modo>) -> Result<(), String> {
+    let datos = recordatorios::datos_validos(&datos)?;
+    cambiar_recordatorio(&app, &modo, |r| r.crear_a_mano(&datos.nuevo()).map(|_| ()))
 }
 
 #[tauri::command(async)]
@@ -276,6 +348,14 @@ fn main() {
             materias_list,
             materias_get,
             reminder_list,
+            reminder_confirm,
+            reminder_discard,
+            reminder_accept_change,
+            reminder_reject_change,
+            reminder_mark_delivered,
+            reminder_restore,
+            reminder_edit,
+            reminder_create,
             notifications_list,
             notifications_unread,
             notifications_mark_all_read,
