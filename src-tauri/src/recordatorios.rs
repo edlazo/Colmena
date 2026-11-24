@@ -2,6 +2,12 @@
 //! Son `list` de `src/core/reminders/reminders-service.ts` y `list`/`unreadCount` de
 //! `src/core/notifications/store.ts`, con el mismo resultado. Lo que cambia algo (confirmar,
 //! editar, marcar como leídas) no va en el espejo.
+//!
+//! `plazos` encuentra las fechas en los textos de MIeL.
+
+// Lo usan los recordatorios de MIeL, en el PR siguiente.
+#[allow(dead_code)]
+mod plazos;
 
 use rusqlite::{Connection, params};
 use serde::Serialize;
