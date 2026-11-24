@@ -48,6 +48,113 @@ fn lee_el_calendario_igual_que_electron() {
 }
 
 #[test]
+fn lee_las_practicas_igual_que_electron() {
+    let leido = json!({ "practicas": practicas(pagina!("practicas")).unwrap() });
+    assert_eq!(leido, leido_por_electron!("practicas"));
+}
+
+#[test]
+fn lee_el_detalle_de_una_practica_igual_que_electron() {
+    let html = pagina!("practica");
+    let electron = leido_por_electron!("practica");
+    let leido = json!({ "historial": practica(html).unwrap(), "pagina": pagina_de_entrega(html).unwrap() });
+    assert_eq!(leido, electron);
+    assert_eq!(valor(formulario_de_entrega(html).unwrap()), electron["pagina"]["form"]);
+}
+
+#[test]
+fn lee_el_mensaje_igual_que_electron() {
+    let leido = json!({ "mensaje": mensaje(pagina!("mensaje")).unwrap() });
+    assert_eq!(leido, leido_por_electron!("mensaje"));
+}
+
+#[test]
+fn lee_las_publicaciones_igual_que_electron() {
+    let leido = json!({ "publicaciones": publicaciones(pagina!("tema")).unwrap() });
+    assert_eq!(leido, leido_por_electron!("tema"));
+}
+
+/// Cambia la primera aparición de `patron`, como `replace` de JavaScript con una expresión sin `g`.
+fn cambiar(html: &str, patron: &str, por: &str) -> String {
+    Regex::new(patron).unwrap().replace(html, regex::NoExpand(por)).into_owned()
+}
+
+/// Formato inferido: en la muestra real ninguna práctica tenía fechas, estado ni nota.
+#[test]
+fn lee_fechas_estado_y_nota_de_una_practica_cuando_estan_cargados() {
+    let mut valores = ["20/10/2026", "18/10/2026 21:05", "25/10/2026", "Aprobado", "8"].into_iter();
+    let html = Regex::new(r#"<td class="w3-cell-middle">---</td>"#).unwrap().replace_all(pagina!("practicas"), |c: &regex::Captures| {
+        valores.next().map_or_else(|| c[0].to_string(), |v| format!(r#"<td class="w3-cell-middle">{v}</td>"#))
+    });
+    let primera = &practicas(&html).unwrap()[0];
+    let leido = [&primera.vencimiento, &primera.entrega, &primera.correccion, &primera.estado, &primera.nota].map(|v| v.as_deref());
+    assert_eq!(leido, [Some("2026-10-20"), Some("2026-10-18T21:05:00"), Some("2026-10-25"), Some("Aprobado"), Some("8")]);
+}
+
+#[test]
+fn nunca_guarda_los_integrantes_del_grupo() {
+    let leido = serde_json::to_string(&practica(pagina!("practica")).unwrap()).unwrap();
+    assert!(!leido.contains("ALUMN") && !leido.contains("10000001"));
+}
+
+#[test]
+fn sin_entregas_ni_correcciones_el_historial_queda_vacio() {
+    let html = cambiar(pagina!("practica"), r#"(?s)<br />\s*<div class="w3-padding correccion">.*<div class="w3-right-align">"#, "<div>");
+    assert_eq!(practica(&html).unwrap(), []);
+}
+
+#[test]
+fn una_entrega_individual_no_tiene_grupo() {
+    let html = cambiar(pagina!("practica"), r"S&Iacute; - <strong>Grupo 03</strong>[^<]*(<br />[^<]*)*", "NO");
+    assert!(matches!(&practica(&html).unwrap()[1], PasoHistorial::Entrega { grupo: None, .. }));
+}
+
+#[test]
+fn una_entrega_individual_no_trae_la_casilla_ni_los_grupos() {
+    let html = cambiar(pagina!("practica"), r#"(?s)<div class="w3-padding-4">\s*<label for="grupal">.*?</script>"#, "");
+    let formulario = formulario_de_entrega(&html).unwrap().unwrap();
+    assert_eq!((formulario.grupal, formulario.grupos), (false, vec![]));
+}
+
+#[test]
+fn el_script_que_marca_la_casilla_no_alcanza_sin_la_casilla_no_es_grupal() {
+    let html = cambiar(pagina!("practica"), r#"<input type="checkbox" id="grupal"[^>]*>"#, "");
+    let formulario = formulario_de_entrega(&html).unwrap().unwrap();
+    assert_eq!((formulario.grupal, formulario.grupos), (false, vec![]));
+}
+
+#[test]
+fn si_miel_no_muestra_el_formulario_no_hay_como_entregar() {
+    let html = cambiar(pagina!("practica"), r#"(?s)<form id="formNuevaEntrega".*?</form>"#, "");
+    assert_eq!(formulario_de_entrega(&html), Ok(None));
+    assert_eq!(pagina_de_entrega(&html).unwrap(), PaginaDeEntrega { form: None, entregas: 1 });
+}
+
+#[test]
+fn si_el_formulario_se_manda_a_otra_direccion_no_se_entrega_a_ciegas() {
+    let html = pagina!("practica").replace("/portafolio/event/nuevaEntrega/comision/1001", "/portafolio/event/otraCosa/comision/1001");
+    let error = ErrorDePagina::Inesperada("el formulario de entrega se manda a otra dirección".into());
+    assert_eq!(formulario_de_entrega(&html), Err(error));
+}
+
+#[test]
+fn un_formulario_de_entrega_sin_docentes_es_un_error() {
+    let html = Regex::new(r#"<option value="\d+">[^<]*</option>"#).unwrap().replace_all(pagina!("practica"), "");
+    let error = ErrorDePagina::Inesperada("el formulario de entrega no trae docentes".into());
+    assert_eq!(formulario_de_entrega(&html), Err(error));
+}
+
+#[test]
+fn distingue_a_los_docentes_de_los_alumnos() {
+    assert!(es_docente("Tutor/a"));
+    assert!(!es_docente("Alumno/a"));
+    assert!(!es_docente("ALUMNO/A"));
+    // Sin rol no cuenta como docente: ante la duda no se guarda la publicación.
+    assert!(!es_docente(""));
+    assert!(!es_docente("   "));
+}
+
+#[test]
 fn el_nombre_de_la_persona_es_como_lo_escribe_miel() {
     assert_eq!(nombre_de_usuario(pagina!("interno")).as_deref(), Some("PRUEBA, ALUMNO"));
     assert_eq!(nombre_de_usuario("<main><h1>Materias activas</h1></main>"), None);
@@ -97,6 +204,12 @@ fn lecturas() -> Vec<(&'static str, fn(&str) -> Result<Value, ErrorDePagina>)> {
         ("bandeja_de_entrada", |h| bandeja_de_entrada(h).map(valor)),
         ("temas_del_foro", |h| temas_del_foro(h).map(valor)),
         ("calendario", |h| calendario(h).map(valor)),
+        ("practicas", |h| practicas(h).map(valor)),
+        ("practica", |h| practica(h).map(valor)),
+        ("formulario_de_entrega", |h| formulario_de_entrega(h).map(valor)),
+        ("pagina_de_entrega", |h| pagina_de_entrega(h).map(valor)),
+        ("mensaje", |h| mensaje(h).map(valor)),
+        ("publicaciones", |h| publicaciones(h).map(valor)),
     ]
 }
 
@@ -124,6 +237,11 @@ fn no_confunde_una_pagina_con_otra() {
         Err(ErrorDePagina::Inesperada("se esperaba \"Bandeja de Entrada\" y llegó \"Materias activas\"".into()))
     );
     assert!(matches!(pagina_principal(pagina!("foro")), Err(ErrorDePagina::Inesperada(_))));
+    assert!(matches!(practica(pagina!("practicas")), Err(ErrorDePagina::Inesperada(_))));
+    assert!(matches!(formulario_de_entrega(pagina!("practicas")), Err(ErrorDePagina::Inesperada(_))));
+    assert!(matches!(mensaje(pagina!("mensajes")), Err(ErrorDePagina::Inesperada(_))));
+    // La lista de temas dice "Temas abiertos": no pasa por un tema.
+    assert!(matches!(publicaciones(pagina!("foro")), Err(ErrorDePagina::Inesperada(_))));
 }
 
 #[test]

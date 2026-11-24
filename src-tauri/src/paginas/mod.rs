@@ -15,7 +15,7 @@ use scraper::{ElementRef, Html};
 use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 
-use html::{atributo, compactar, leer, primero, texto, texto_de, todos};
+use html::{atributo, compactar, es_espacio, leer, primero, texto, texto_con_renglones, texto_de, todos};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ErrorDePagina {
@@ -106,6 +106,101 @@ pub struct Evento {
     pub horario: String,
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Practica {
+    /// `0` es el renglón "Otras prácticas", que existe en todas las comisiones.
+    pub id: String,
+    pub nombre: String,
+    /// Unidad o grupo bajo el que MIeL muestra la práctica.
+    pub unidad: String,
+    /// `Obligatoria`, `Opcional` o el texto que muestre MIeL.
+    pub tipo: String,
+    pub vencimiento: Option<String>,
+    pub entrega: Option<String>,
+    pub correccion: Option<String>,
+    pub estado: Option<String>,
+    pub nota: Option<String>,
+}
+
+/// Un paso del historial de una práctica: una entrega hecha o una corrección del docente.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "tipo", rename_all = "lowercase")]
+pub enum PasoHistorial {
+    Entrega {
+        /// 1 para "1º ENTREGA"; una entrega nueva se suma a las anteriores.
+        numero: Option<i64>,
+        fecha: String,
+        archivo: Option<String>,
+        /// Nombre del grupo si fue grupal, por ejemplo `Grupo 03`.
+        grupo: Option<String>,
+        /// Mensaje para el docente.
+        mensaje: Option<String>,
+    },
+    /// Puede llegar sin entrega, por ejemplo para marcarla vencida.
+    Correccion {
+        fecha: String,
+        /// `VISTO`, `VENCIDO`, `APROBADO` o lo que escriba MIeL.
+        estado: Option<String>,
+        nota: Option<String>,
+        observaciones: Option<String>,
+        corrector: Option<String>,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct OpcionDeEntrega {
+    pub id: String,
+    pub nombre: String,
+}
+
+/// El formulario de entrega de una práctica, como `FormularioDeEntrega` de `src/shared/entregas.ts`.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormularioDeEntrega {
+    /// Lo que MIeL manda como `codPractica`.
+    pub cod_practica: String,
+    /// A quién va la entrega, como `APELLIDO, NOMBRE`. El `0` es "Todos los docentes de la comisión".
+    pub docentes: Vec<OpcionDeEntrega>,
+    /// MIeL marca sola la casilla "Entrega grupal" cuando la práctica lo es.
+    pub grupal: bool,
+    /// El grupo del alumno y, con `0`, "Otro grupo". Vacío si no se puede entregar en grupo.
+    pub grupos: Vec<OpcionDeEntrega>,
+}
+
+/// La página de una práctica, leída una vez: su formulario de entrega y cuántas entregas muestra.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct PaginaDeEntrega {
+    pub form: Option<FormularioDeEntrega>,
+    pub entregas: usize,
+}
+
+/// Un mensaje abierto. Abrirlo lo marca como leído en MIeL.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct MensajeCompleto {
+    pub id: String,
+    pub asunto: String,
+    pub remitente: String,
+    /// Rol de quien lo mandó, por ejemplo `Tutor/a` o `Alumno/a`.
+    pub rol: String,
+    pub fecha: String,
+    /// Cuerpo del mensaje, con un renglón por párrafo.
+    pub texto: String,
+}
+
+/// Una publicación dentro de un tema del foro.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicacionForo {
+    pub id: String,
+    /// Publicación con la que empieza el hilo; es la misma `id` si no es una respuesta.
+    pub hilo_id: String,
+    pub autor: String,
+    /// Rol de quien publicó, sin la comisión: `Tutor/a`, `Alumno/a`.
+    pub rol: String,
+    pub fecha: String,
+    pub texto: String,
+}
+
 macro_rules! patron {
     ($nombre:ident, $expresion:expr) => {
         static $nombre: LazyLock<Regex> = LazyLock::new(|| Regex::new($expresion).unwrap());
@@ -116,6 +211,15 @@ patron!(FECHA_DE_MIEL, r"^(\d{2})/(\d{2})/(\d{4})(?: (\d{2}):(\d{2})(?::(\d{2}))
 patron!(PAGINAS, r"P[aá]gina \d+ de (\d+)");
 patron!(FECHA_CON_HORA, r"(\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2})");
 patron!(CANTIDAD_DE_MENSAJES, r"(\d+) mensajes?");
+patron!(NUMERO, r"(\d+)");
+patron!(SOLO_GUIONES, r"^-*$");
+patron!(DESTINO_DE_ENTREGA, r"^(https?://[^/]+)?/portafolio/event/nuevaEntrega/comision/\d+$");
+// MIeL marca la casilla "Entrega grupal" con un script al cargar la página, no con `checked`.
+patron!(MARCA_GRUPAL, r#"\$\(\s*['"]#grupal['"]\s*\)\.click\(\)"#);
+patron!(DE, r"^De:\s*");
+patron!(ANTES_DEL_ROL, r"^[·\s]+");
+patron!(COMISION_DEL_ROL, r"\s*\(com[^)]*\)\s*$");
+patron!(ALUMNO, r"(?i)alumn");
 
 /// El nombre de arriba a la derecha de la página principal, antes de "Mi perfil".
 pub fn nombre_de_usuario(html: &str) -> Option<String> {
@@ -237,6 +341,192 @@ pub fn calendario(html: &str) -> Resultado<Vec<Evento>> {
         .collect()
 }
 
+pub fn practicas(html: &str) -> Resultado<Vec<Practica>> {
+    let pagina = abrir(html, "Prácticas")?;
+    filas("main table", pagina.root_element())
+        .into_iter()
+        .map(|(_, celdas)| match celdas.get(..8) {
+            Some(celdas) => practica_de_fila(celdas.try_into().unwrap()),
+            None => inesperada("la tabla de prácticas cambió de columnas"),
+        })
+        .collect()
+}
+
+fn practica_de_fila([practica, tipo, vencimiento, detalle, entrega, correccion, estado, nota]: [ElementRef; 8]) -> Resultado<Practica> {
+    // La primera celda trae la unidad, un salto de línea y el enlace con el nombre.
+    let unidad = texto_de(practica.children().filter(|hijo| hijo.value().is_text()));
+    let nombre = texto(primero("a", practica));
+    Ok(Practica {
+        id: exigir_numero(numero_en_enlace(primero("a", detalle), "id").as_deref(), "una práctica sin número")?,
+        nombre: if nombre.is_empty() { unidad.clone() } else { nombre },
+        unidad,
+        tipo: texto(Some(tipo)),
+        vencimiento: fecha_o_texto(vencimiento),
+        entrega: fecha_o_texto(entrega),
+        correccion: fecha_o_texto(correccion),
+        estado: opcional(estado),
+        nota: opcional(nota),
+    })
+}
+
+/// Historial de una práctica: entregas y correcciones, de la más nueva a la más vieja. De una entrega
+/// grupal se guarda solo el nombre del grupo: la lista trae nombres y DNI de otros alumnos.
+pub fn practica(html: &str) -> Resultado<Vec<PasoHistorial>> {
+    historial(&abrir(html, "Entrega de prácticas")?)
+}
+
+fn historial(pagina: &Html) -> Resultado<Vec<PasoHistorial>> {
+    todos("main .entrega, main .correccion", pagina.root_element())
+        .into_iter()
+        .map(|bloque| {
+            // Cada dato es un renglón con la etiqueta a la izquierda (m3) y el valor a la derecha (m9).
+            let campo = |etiqueta: &str| {
+                let etiqueta = sin_acentos(etiqueta);
+                todos(".w3-row", bloque)
+                    .into_iter()
+                    .find(|renglon| sin_acentos(&texto(primero(".m3", *renglon))).starts_with(&etiqueta))
+                    .and_then(|renglon| primero(".m9", renglon))
+            };
+            let valor = |etiqueta: &str| campo(etiqueta).and_then(opcional);
+            let fecha = exigir_fecha(&texto(campo("Fecha y hora")), "un paso del historial de la práctica")?;
+
+            if bloque.value().classes().any(|clase| clase == "correccion") {
+                let observaciones = texto_con_renglones(campo("Observaciones"));
+                return Ok(PasoHistorial::Correccion {
+                    fecha,
+                    estado: valor("Estado"),
+                    nota: valor("Calificación"),
+                    observaciones: (!SOLO_GUIONES.is_match(&observaciones)).then_some(observaciones),
+                    corrector: valor("Corregido por"),
+                });
+            }
+            let grupal = campo("Entrega grupal");
+            let archivo = campo("Práctica enviada").map(|enviada| texto(primero("a", enviada)));
+            let grupo = grupal
+                .filter(|grupal| sin_acentos(&texto(Some(*grupal))).starts_with("si"))
+                .map(|grupal| texto(primero("strong", grupal)));
+            Ok(PasoHistorial::Entrega {
+                numero: NUMERO
+                    .captures(&texto(primero("strong", bloque)))
+                    .and_then(|c| c[1].parse().ok())
+                    .filter(|numero| *numero != 0),
+                fecha,
+                archivo: archivo.filter(|archivo| !archivo.is_empty()),
+                grupo: grupo.filter(|grupo| !grupo.is_empty()),
+                mensaje: valor("Mensaje"),
+            })
+        })
+        .collect()
+}
+
+/// El formulario "Nueva entrega" del detalle de una práctica, o `None` si MIeL no lo muestra. Solo se
+/// lee lo que hace falta para entregar: los docentes, si es grupal y los grupos.
+pub fn formulario_de_entrega(html: &str) -> Resultado<Option<FormularioDeEntrega>> {
+    formulario(&abrir(html, "Entrega de prácticas")?, html)
+}
+
+fn formulario(pagina: &Html, html: &str) -> Resultado<Option<FormularioDeEntrega>> {
+    let Some(form) = primero("#formNuevaEntrega", pagina.root_element()) else { return Ok(None) };
+    // La primera opción de cada desplegable es "-- Seleccione… --", sin valor.
+    let opciones = |css: &str| -> Vec<OpcionDeEntrega> {
+        todos(&format!("{css} option"), form)
+            .into_iter()
+            .map(|opcion| OpcionDeEntrega {
+                id: atributo(Some(opcion), "value").unwrap_or("").to_string(),
+                nombre: texto(Some(opcion)),
+            })
+            .filter(|opcion| !opcion.id.is_empty() && opcion.id.bytes().all(|b| b.is_ascii_digit()))
+            .collect()
+    };
+
+    // La app manda la entrega a esta dirección: si MIeL la cambia, mejor no entregar a ciegas.
+    if !DESTINO_DE_ENTREGA.is_match(atributo(Some(form), "action").unwrap_or("")) {
+        return inesperada("el formulario de entrega se manda a otra dirección");
+    }
+    let cod_practica = atributo(primero("#codPractica", form), "value").unwrap_or("");
+    if cod_practica.is_empty() || !cod_practica.bytes().all(|b| b.is_ascii_digit()) {
+        return inesperada("el formulario de entrega no trae el número de la práctica");
+    }
+    let docentes = opciones("#tutorDestinatario");
+    let casilla = primero("#grupal", form);
+    if docentes.is_empty() {
+        return inesperada("el formulario de entrega no trae docentes");
+    }
+    Ok(Some(FormularioDeEntrega {
+        cod_practica: cod_practica.to_string(),
+        docentes,
+        grupal: casilla.is_some() && MARCA_GRUPAL.is_match(html),
+        grupos: if casilla.is_some() { opciones("#grupo") } else { vec![] },
+    }))
+}
+
+/// La página de una práctica, leída una vez: su formulario de entrega y cuántas entregas muestra su historial.
+pub fn pagina_de_entrega(html: &str) -> Resultado<PaginaDeEntrega> {
+    let pagina = abrir(html, "Entrega de prácticas")?;
+    let form = formulario(&pagina, html)?;
+    let entregas = historial(&pagina)?.iter().filter(|paso| matches!(paso, PasoHistorial::Entrega { .. })).count();
+    Ok(PaginaDeEntrega { form, entregas })
+}
+
+pub fn mensaje(html: &str) -> Resultado<MensajeCompleto> {
+    let que = "el mensaje";
+    let pagina = leer(html);
+    if tiene_ingreso(&pagina) {
+        return Err(ErrorDePagina::SinSesion);
+    }
+    let raiz = pagina.root_element();
+    let Some(cabecera) = primero("main .w3-row.w3-section .w3-rest", raiz) else {
+        return inesperada(format!("{que} no tiene la forma esperada"));
+    };
+    let texto_de_la_cabecera = texto(Some(cabecera));
+    let fecha_con_hora = FECHA_CON_HORA.captures(&texto_de_la_cabecera).map_or("", |c| c.get(1).unwrap().as_str());
+    let fecha = exigir_fecha(fecha_con_hora, que)?;
+    let Some(id) = atributo(primero("#respondeA", raiz), "value").filter(|id| !id.is_empty()) else {
+        return inesperada(format!("{que} no tiene la forma esperada"));
+    };
+
+    // "De: Apellido, Nombre" y al lado "· Tutor/a".
+    Ok(MensajeCompleto {
+        asunto: texto(primero("main h1", raiz)),
+        remitente: DE.replace(&texto(primero(".w3-medium", cabecera)), "").into_owned(),
+        rol: ANTES_DEL_ROL.replace(&texto(primero("span.w3-text-grey", cabecera)), "").into_owned(),
+        fecha,
+        texto: texto_con_renglones(primero(".contrastify", cabecera)),
+        id: exigir_numero(Some(id), "un mensaje sin número")?,
+    })
+}
+
+pub fn publicaciones(html: &str) -> Resultado<Vec<PublicacionForo>> {
+    // El título es "Tema: <nombre>"; la lista de temas dice "Temas abiertos" y no tiene que pasar.
+    let pagina = abrir(html, "Tema:")?;
+    todos("li.foro-mensaje", pagina.root_element())
+        .into_iter()
+        .map(|publicacion| {
+            let id = atributo(Some(publicacion), "id").unwrap_or("").replacen("idMensaje-", "", 1);
+            let id = exigir_numero(Some(&id), "una publicación sin número")?;
+            // Primero el nombre, después "Tutor/a (com 02-1600)" y "Enviado el 25/09/2026 10:45:02".
+            let datos: Vec<String> = todos(".w3-text-gray", publicacion).into_iter().map(|d| texto(Some(d))).collect();
+            let rol = datos.iter().find(|d| !d.starts_with("Enviado")).map_or("", String::as_str);
+            let enviado = datos.iter().find(|d| d.starts_with("Enviado")).map_or("", String::as_str);
+            let fecha_con_hora = FECHA_CON_HORA.captures(enviado).map_or("", |c| c.get(1).unwrap().as_str());
+            Ok(PublicacionForo {
+                hilo_id: atributo(Some(publicacion), "data-idmensajepadre").map_or_else(|| id.clone(), str::to_string),
+                autor: texto(primero("strong", publicacion)),
+                rol: COMISION_DEL_ROL.replace(rol, "").into_owned(),
+                fecha: exigir_fecha(fecha_con_hora, "una publicación del foro")?,
+                texto: texto_con_renglones(primero(".foro-contenido-mensaje", publicacion)),
+                id,
+            })
+        })
+        .collect()
+}
+
+/// Publicaciones de docentes: el foro queda sin las de alumnos, que no se guardan. Sin rol (MIeL
+/// cambió la página) no cuenta como docente: ante la duda, no se guarda.
+pub fn es_docente(rol: &str) -> bool {
+    !rol.trim_matches(es_espacio).is_empty() && !ALUMNO.is_match(rol)
+}
+
 /// Convierte `dd/mm/aaaa` o `dd/mm/aaaa hh:mm[:ss]` al formato de la app. `None` si no es una fecha.
 pub fn fecha_de_miel(valor: &str) -> Option<String> {
     let partes = FECHA_DE_MIEL.captures(valor.trim())?;
@@ -299,6 +589,17 @@ fn exigir_numero(id: Option<&str>, problema: &str) -> Resultado<String> {
 
 fn exigir_fecha(valor: &str, que: &str) -> Resultado<String> {
     fecha_de_miel(valor).map_or_else(|| inesperada(format!("{que} tiene una fecha ilegible: \"{}\"", recortar(valor, 30))), Ok)
+}
+
+/// MIeL muestra `---` cuando un dato todavía no existe.
+fn opcional(celda: ElementRef) -> Option<String> {
+    let valor = texto(Some(celda));
+    (!valor.is_empty() && !valor.chars().all(|c| c == '-')).then_some(valor)
+}
+
+/// Fecha en el formato de la app, o el texto tal cual si MIeL lo escribe de otra forma.
+fn fecha_o_texto(celda: ElementRef) -> Option<String> {
+    opcional(celda).map(|valor| fecha_de_miel(&valor).unwrap_or(valor))
 }
 
 /// Como `Number(texto) || 0` de JavaScript para los contadores: un entero, o 0 si no hay.
