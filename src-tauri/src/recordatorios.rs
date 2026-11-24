@@ -3,13 +3,15 @@
 //! `src/core/notifications/store.ts`, con el mismo resultado. Lo que cambia algo (confirmar,
 //! editar, marcar como leídas) no va en el espejo.
 //!
-//! En modo pruebas, `cambios` crea y cambia los recordatorios, y `plazos` encuentra las fechas en los textos.
+//! En modo pruebas, `cambios` crea y cambia los recordatorios, `datos` revisa lo que llega del editor y
+//! `plazos` encuentra las fechas en los textos.
 
-// Los conecta a la ventana el PR siguiente.
-#[allow(dead_code)]
 mod cambios;
-#[allow(dead_code)]
+mod datos;
 mod plazos;
+
+pub use cambios::Recordatorios;
+pub use datos::{datos_validos, id_valido};
 
 use rusqlite::{Connection, params};
 use serde::Serialize;
