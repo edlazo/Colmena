@@ -9,7 +9,12 @@ use std::sync::Mutex;
 use serde::Serialize;
 
 use crate::base::ErrorDeBase;
-use crate::cliente::{ClienteMiel, ResultadoDeIngreso};
+use std::sync::Arc;
+
+use tokio_util::sync::CancellationToken;
+
+use crate::cliente::{ClienteMiel, ErrorDeLectura, PaginaPrincipal, PaginasDeMiel, ResultadoDeIngreso};
+use crate::paginas::{BandejaDeEntrada, CarpetaMaterial, Evento, MensajeCompleto, PasoHistorial, Practica, PublicacionForo, TemaForo};
 use crate::credenciales::{ArchivoDeCredenciales, Credenciales, Sitio};
 use crate::cuenta::DatosDeLaCuenta;
 use crate::sesion_frenada::{ErrorDePedido, SesionDeMiel};
@@ -162,6 +167,12 @@ impl<C: SesionDeMiel> ServicioDeSesion<C> {
         self.de_a_una(Operacion::Salir).await
     }
 
+    /// Presta el cliente para un pedido de la vuelta, sin mezclarse con entrar, retomar o salir: si hay una
+    /// de esas operaciones en curso, espera a que termine.
+    pub async fn con_el_cliente<T>(&self, usar: impl AsyncFnOnce(&mut ClienteMiel<C>) -> T) -> T {
+        usar(&mut self.interno.lock().await.cliente).await
+    }
+
     /// Después de cada vuelta: si llegó el nombre de la persona (o cambió), la interfaz se entera.
     #[allow(dead_code)] // Lo llaman las vueltas, que todavía no están en Rust.
     pub fn refrescar_nombre(&self) {
@@ -270,6 +281,47 @@ impl<C: SesionDeMiel> ServicioDeSesion<C> {
             oyente(&estado);
         }
         estado
+    }
+}
+
+/// Las páginas que lee la vuelta, pedidas con la sesión del servicio de a una por vez.
+pub struct PaginasDeLaSesion<C>(pub Arc<ServicioDeSesion<C>>);
+
+impl<C: SesionDeMiel> PaginasDeMiel for PaginasDeLaSesion<C> {
+    async fn pagina_principal(&mut self, cancelar: &CancellationToken) -> Result<PaginaPrincipal, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.pagina_principal(cancelar).await).await
+    }
+
+    async fn bandeja(&mut self, id: &str, cancelar: &CancellationToken) -> Result<BandejaDeEntrada, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.bandeja(id, cancelar).await).await
+    }
+
+    async fn temas(&mut self, id: &str, cancelar: &CancellationToken) -> Result<Vec<TemaForo>, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.temas(id, cancelar).await).await
+    }
+
+    async fn practicas(&mut self, id: &str, cancelar: &CancellationToken) -> Result<Vec<Practica>, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.practicas(id, cancelar).await).await
+    }
+
+    async fn practica(&mut self, id: &str, practica: &str, cancelar: &CancellationToken) -> Result<Vec<PasoHistorial>, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.practica(id, practica, cancelar).await).await
+    }
+
+    async fn calendario(&mut self, cancelar: &CancellationToken) -> Result<Vec<Evento>, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.calendario(cancelar).await).await
+    }
+
+    async fn material(&mut self, id: &str, cancelar: &CancellationToken) -> Result<Vec<CarpetaMaterial>, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.material(id, cancelar).await).await
+    }
+
+    async fn mensaje(&mut self, id: &str, mensaje: &str, cancelar: &CancellationToken) -> Result<MensajeCompleto, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.mensaje(id, mensaje, cancelar).await).await
+    }
+
+    async fn tema(&mut self, id: &str, tema: &str, cancelar: &CancellationToken) -> Result<Vec<PublicacionForo>, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.tema(id, tema, cancelar).await).await
     }
 }
 

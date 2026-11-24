@@ -49,18 +49,25 @@ pub struct Resumen {
 pub enum ErrorDeVuelta {
     /// Se cortó la vuelta: la sincronización se detuvo o se cerró la sesión.
     Cortada,
+    /// No hay una sesión iniciada para hacer la vuelta.
+    SinSesion,
     /// No se pudo leer la página principal, o el freno frenó la vuelta.
     Lectura(ErrorDeLectura),
     Guardado(ErrorDeBase),
     /// La vuelta terminó pero no pudo leer algunas secciones. Lo demás quedó guardado; las que fallaron se
     /// vuelven a intentar en las vueltas siguientes.
-    Incompleta { fallidas: Vec<String>, resumen: Resumen },
+    Incompleta {
+        fallidas: Vec<String>,
+        #[allow(dead_code)] // Lo miran los tests; el ciclo solo usa el motivo, como en Electron.
+        resumen: Resumen,
+    },
 }
 
 impl fmt::Display for ErrorDeVuelta {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             ErrorDeVuelta::Cortada => write!(f, "Se cortó la vuelta"),
+            ErrorDeVuelta::SinSesion => write!(f, "No hay una sesión iniciada en MIeL"),
             ErrorDeVuelta::Lectura(err) => write!(f, "{}", err.mensaje()),
             ErrorDeVuelta::Guardado(err) => write!(f, "{err}"),
             ErrorDeVuelta::Incompleta { fallidas, .. } if fallidas.len() == 1 => {
@@ -81,7 +88,13 @@ impl From<ErrorDeBase> for ErrorDeVuelta {
 
 /// Una espera que se puede cortar: la de entre páginas.
 pub type Esperar = Box<dyn Fn(Espera) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
-pub type Azar = Box<dyn FnMut() -> f64 + Send>;
+pub type Azar = Box<dyn FnMut() -> f64 + Send + Sync>;
+
+/// Un número al azar entre 0 y 1, como `Math.random()`.
+pub fn azar() -> Azar {
+    use aes_gcm::aead::rand_core::RngCore;
+    Box::new(|| (aes_gcm::aead::OsRng.next_u64() >> 11) as f64 / (1u64 << 53) as f64)
+}
 
 /// Qué hay que pedir: una sección de una materia, el calendario, o algo que se abre.
 #[derive(Clone)]

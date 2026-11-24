@@ -192,6 +192,7 @@ impl Ciclo {
 
     /// Recalcula la espera con la hora actual. Se llama cuando la PC vuelve de estar suspendida: si pasó
     /// mucho desde la última vuelta, sincroniza enseguida.
+    #[allow(dead_code)] // Lo llama el aviso de Windows al volver de una suspensión, que todavía no está.
     pub fn refrescar(self: &Arc<Self>) {
         {
             let interno = self.interno.lock().unwrap();
