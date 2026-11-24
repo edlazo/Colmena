@@ -14,7 +14,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::base::Base;
-use crate::horarios::Horarios;
+use crate::horarios::{es_de_dia, Horarios};
 use crate::panel::iso;
 use crate::vuelta::ErrorDeVuelta;
 
@@ -192,7 +192,6 @@ impl Ciclo {
 
     /// Recalcula la espera con la hora actual. Se llama cuando la PC vuelve de estar suspendida: si pasó
     /// mucho desde la última vuelta, sincroniza enseguida.
-    #[allow(dead_code)] // Lo llama el aviso de Windows al volver de una suspensión, que todavía no está.
     pub fn refrescar(self: &Arc<Self>) {
         {
             let interno = self.interno.lock().unwrap();
@@ -246,7 +245,7 @@ impl Ciclo {
         let ahora = (self.reloj)();
         let mut horarios = self.horarios.lock().unwrap();
         // Si la PC estuvo suspendida, el aviso puede llegar de noche o en una pausa: ahí no se sincroniza.
-        let se_puede = horarios.es_de_dia(ahora) && (ignorar_pausa || !horarios.en_pausa(ahora));
+        let se_puede = es_de_dia(ahora) && (ignorar_pausa || !horarios.en_pausa(ahora));
         if !se_puede {
             let proxima = horarios.proxima_despues(ahora);
             drop(horarios);

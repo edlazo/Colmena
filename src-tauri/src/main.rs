@@ -7,7 +7,6 @@
 //! propia sesión (el modo pruebas).
 
 mod archivo_protegido;
-#[allow(dead_code)] // Todavía los usan solo los tests: los conecta la ventana.
 mod avisos;
 mod base;
 mod chrome;
@@ -16,6 +15,7 @@ mod cifrado;
 mod cliente;
 mod credenciales;
 mod cuenta;
+mod escritorio;
 mod espejo;
 mod freno;
 mod guardado;
@@ -39,7 +39,7 @@ mod vuelta;
 use chrono::{DateTime, FixedOffset};
 use rusqlite::Connection;
 use serde_json::Value;
-use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use ciclo::EstadoDeLaSincronizacion;
 use credenciales::Sitio;
@@ -171,7 +171,7 @@ fn ahora() -> DateTime<FixedOffset> {
 #[tauri::command(async)]
 fn panel_get(modo: State<Modo>) -> Result<panel::Panel, String> {
     con_la_base(&modo, |base| {
-        let cerrada_el = espejo::ajuste(base, "app_cerrada_el")?;
+        let cerrada_el = espejo::ajuste(base, panel::CERRADA_EL)?;
         panel::leer(base, ahora(), cerrada_el.as_deref()).map_err(|_| ErrorDeEspejo::Ilegible)
     })
 }
@@ -198,6 +198,16 @@ fn reminder_list(modo: State<Modo>) -> Result<Vec<recordatorios::Recordatorio>, 
 #[tauri::command(async)]
 fn notifications_list(modo: State<Modo>) -> Result<Vec<recordatorios::Notificacion>, String> {
     con_la_base(&modo, |base| recordatorios::notificaciones(base).map_err(|_| ErrorDeEspejo::Ilegible))
+}
+
+/// Marca todo el historial como leído y lo devuelve.
+#[tauri::command]
+fn notifications_mark_all_read(app: AppHandle, modo: State<Modo>) -> Result<Vec<recordatorios::Notificacion>, String> {
+    let pruebas = modo.pruebas()?;
+    let mut base = pruebas.base.lock().unwrap();
+    avisos::marcar_todo_leido(&mut base, chrono::Local::now()).map_err(|err| err.to_string())?;
+    let _ = app.emit("notifications:changed", ());
+    recordatorios::notificaciones(base.conexion()).map_err(|_| "No se pudo leer la base de datos".to_string())
 }
 
 #[tauri::command(async)]
@@ -237,6 +247,21 @@ fn main() {
             tema::pintar_el_fondo(&ventana)?;
             Ok(())
         })
+        // En modo pruebas, cerrar la ventana la esconde: la app sigue junto al reloj y se sale desde la bandeja.
+        // Desde ahí cuenta "mientras no estabas".
+        .on_window_event(|ventana, evento| {
+            if let WindowEvent::CloseRequested { api, .. } = evento {
+                if let Modo::Pruebas(pruebas) = ventana.app_handle().state::<Modo>().inner() {
+                    api.prevent_close();
+                    let _ = ventana.hide();
+                    let (pruebas, app) = (pruebas.clone(), ventana.app_handle().clone());
+                    tauri::async_runtime::spawn_blocking(move || {
+                        pruebas.anotar_el_cierre();
+                        let _ = app.emit("panel:changed", ());
+                    });
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             auth_get_state,
             auth_sign_in,
@@ -253,6 +278,7 @@ fn main() {
             reminder_list,
             notifications_list,
             notifications_unread,
+            notifications_mark_all_read,
             tema::theme_set
         ])
         .run(tauri::generate_context!())

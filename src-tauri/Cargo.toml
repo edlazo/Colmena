@@ -9,7 +9,7 @@ publish = false
 tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
-tauri = { version = "2.12.7", features = [] }
+tauri = { version = "2.12.7", features = ["tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 aes-gcm = "0.10.3"
@@ -25,6 +25,7 @@ regex = "1"
 unicode-normalization = "0.1.26"
 tokio-util = "0.7.20"
 tokio = { version = "1", features = ["macros", "rt", "time"] }
+tauri-winrt-notification = "=0.7.2"
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]

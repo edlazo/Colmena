@@ -134,11 +134,11 @@ fn un_mes() -> (Horarios, BTreeMap<u32, (PlanDelDia, Vec<DateTime<Local>>)>) {
 
 #[test]
 fn en_un_mes_ninguna_vuelta_cae_de_noche_ni_dentro_de_una_pausa() {
-    let (horarios, dias) = un_mes();
+    let (_, dias) = un_mes();
     assert_eq!(dias.len(), 30);
     for (plan, vueltas) in dias.values() {
         for vuelta in vueltas {
-            assert!(horarios.es_de_dia(*vuelta));
+            assert!(es_de_dia(*vuelta));
             assert!(!plan.pausas.iter().any(|p| *vuelta >= p.inicio && *vuelta < p.fin));
         }
     }
