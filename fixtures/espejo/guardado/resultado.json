@@ -1,0 +1,108 @@
+{
+  "resultados": [
+    ["1001","1002","9001"],
+    0,
+    0,
+    0,
+    0,
+    0,
+    [],
+    ["70001"],
+    ["80001"],
+    ["90001"],
+    null,
+    0,
+    0,
+    0,
+    null,
+    1,
+    2,
+    2,
+    1,
+    ["70003"],
+    ["80001","80003"],
+    ["80003"],
+    ["90001"],
+    1,
+    1,
+    0,
+    0,
+    0,
+    null,
+    null,
+    "2026-10-14T14:00:00.000Z",
+    ["1003"],
+    [],
+    [{"id":"1001","nombre":"Álgebra y Geometría","codigo":"2001","comision":"01-1300","rol":"Alumno/a","seguida":true,"mensajesSinLeer":1,"foroSinLeer":1,"practicasLeidasEl":"2026-10-14T14:00:00.000Z","materialLeidoEl":"2026-10-14T14:00:00.000Z"},{"id":"1003","nombre":"Química","codigo":"2003","comision":"03-0800","rol":"Alumno/a","seguida":true,"mensajesSinLeer":null,"foroSinLeer":null,"practicasLeidasEl":null,"materialLeidoEl":null}]
+  ],
+  "tablas": {
+    "ajustes": {
+      "columnas": ["clave","valor"],
+      "filas": [
+        ["instalada_el","2026-10-14T13:00:00.000Z"],
+        ["nombre","PRUEBA, ALUMNO"],
+        ["calendario_leido_el","2026-10-14T14:00:00.000Z"],
+        ["ultima_revision_completa","2026-10-14T14:00:00.000Z"]
+      ]
+    },
+    "comisiones": {
+      "columnas": ["id","nombre","codigo","comision","rol","orden","seguida","mensajes_sin_leer","foro_sin_leer","practicas_leidas_el","material_leido_el","material_bajado_el"],
+      "filas": [
+        ["1001","Álgebra y Geometría","2001","01-1300","Alumno/a",0,1,1,1,"2026-10-14T14:00:00.000Z","2026-10-14T14:00:00.000Z",null],
+        ["1003","Química","2003","03-0800","Alumno/a",1,1,null,null,null,null,null]
+      ]
+    },
+    "mensajes": {
+      "columnas": ["id","comision_id","fecha","remitente","asunto","leido","adjunto","de_practica","previo","visto_el","rol","texto"],
+      "filas": [
+        ["70001","1001","2026-10-10","Docente, Ana","Entrega del TP 1",1,0,0,1,"2026-10-14T13:00:00.000Z","Tutor/a","Hola.\n\nEl TP 1 vence el 20/10."],
+        ["70002","1001","2026-09-01","Docente, Ana","Bienvenida",1,1,0,1,"2026-10-14T13:00:00.000Z",null,null],
+        ["70003","1001","2026-10-14","Docente, Ana","Cambio de aula",0,0,0,0,"2026-10-14T14:00:00.000Z",null,null]
+      ]
+    },
+    "foro_temas": {
+      "columnas": ["id","comision_id","titulo","descripcion","publico","abierto","mensajes","ultimo_mensaje","sin_leer","previo","visto_el","cambio_el","leido_mensajes","leido_hasta","abierto_el"],
+      "filas": [
+        ["80001","1001","Consultas","Dudas de la cursada",1,1,5,"2026-10-14T09:00:00",0,1,"2026-10-14T13:00:00.000Z","2026-10-14T14:00:00.000Z",5,"2026-10-14T09:00:00","2026-10-14T14:00:00.000Z"],
+        ["80002","1001","Avisos","",0,0,0,null,0,1,"2026-10-14T13:00:00.000Z","2026-10-14T13:00:00.000Z",0,null,null],
+        ["80003","1001","Parcial","Temas",1,1,1,"2026-10-13T20:00:00",1,0,"2026-10-14T14:00:00.000Z","2026-10-14T14:00:00.000Z",null,null,null]
+      ]
+    },
+    "foro_publicaciones": {
+      "columnas": ["id","tema_id","hilo_id","autor","rol","fecha","texto","visto_el","previo"],
+      "filas": [
+        ["81001","80001","81001","Docente, Ana","Tutor/a","2026-10-09T09:00:00","Consultas acá.","2026-10-14T13:30:00.000Z",1],
+        ["81003","80001","81001","Docente, Ana","Tutor/a","2026-10-14T09:00:00","Es presencial.","2026-10-14T14:00:00.000Z",0],
+        ["81004","80001","81004","Ayudante, Carla","Ayudante","2026-10-08T12:00:00","Publicación vieja.","2026-10-14T14:00:00.000Z",1]
+      ]
+    },
+    "practicas": {
+      "columnas": ["comision_id","id","nombre","unidad","tipo","vencimiento","entrega","correccion","estado","nota","previo","visto_el","cambio_el","detalle_de"],
+      "filas": [
+        ["1001","90001","TP 1","Unidad 1","Obligatoria","2026-10-20","2026-10-09T21:00:00","2026-10-14","APROBADO","8",1,"2026-10-14T13:00:00.000Z","2026-10-14T14:00:00.000Z","2026-10-09T21:00:00|2026-10-14"],
+        ["1001","0","Otras prácticas","Otras prácticas","Opcional",null,null,null,null,null,1,"2026-10-14T13:00:00.000Z","2026-10-14T13:00:00.000Z","|"],
+        ["1001","90002","TP 2","Unidad 2","Obligatoria","2026-11-05",null,null,null,null,0,"2026-10-14T14:00:00.000Z","2026-10-14T14:00:00.000Z",null]
+      ]
+    },
+    "practica_historial": {
+      "columnas": ["comision_id","practica_id","tipo","fecha","numero","archivo","grupo","mensaje","estado","nota","observaciones","corrector","visto_el"],
+      "filas": [
+        ["1001","90001","entrega","2026-10-09T21:00:00",1,"tp1-final.pdf","Grupo 03","Entrega",null,null,null,null,"2026-10-14T13:30:00.000Z"],
+        ["1001","90001","correccion","2026-10-14T08:00:00",null,null,null,null,"APROBADO","8","Muy bien.","DOCENTE, ANA","2026-10-14T14:00:00.000Z"]
+      ]
+    },
+    "eventos": {
+      "columnas": ["id","comision_id","fecha","curso","nombre","lugar","horario","previo","visto_el"],
+      "filas": [
+        [2,null,"2026-10-25","Calendario personal","Turno médico","Hospital","09:00",1,"2026-10-14T13:00:00.000Z"],
+        [3,"1001","2026-11-02","Álgebra (Com: 01-1300)","Primer parcial","Aula 12","18:00",0,"2026-10-14T14:00:00.000Z"]
+      ]
+    },
+    "material": {
+      "columnas": ["comision_id","id","carpeta","carpeta_descripcion","seccion","seccion_descripcion","orden","tipo","nombre","descripcion","lectura","subida","bytes","url","archivo","visto_el","bajado_de","intentos","fallo","abierto_el"],
+      "filas": [
+        ["1001","60001","Unidad 1","Vectores","Guías",null,0,"archivo","Guía 1 (corregida)","Ejercicios","Obligatoria","2026-10-01",1536,"/contenido/event/descargarElemento/comision/1001/a/g1.pdf/id/60001","g1.pdf","2026-10-14T13:00:00.000Z",null,0,null,null]
+      ]
+    }
+  }
+}
