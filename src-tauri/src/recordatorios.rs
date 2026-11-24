@@ -3,9 +3,11 @@
 //! `src/core/notifications/store.ts`, con el mismo resultado. Lo que cambia algo (confirmar,
 //! editar, marcar como leídas) no va en el espejo.
 //!
-//! `plazos` encuentra las fechas en los textos de MIeL.
+//! En modo pruebas, `cambios` crea y cambia los recordatorios, y `plazos` encuentra las fechas en los textos.
 
-// Lo usan los recordatorios de MIeL, en el PR siguiente.
+// Los conecta a la ventana el PR siguiente.
+#[allow(dead_code)]
+mod cambios;
 #[allow(dead_code)]
 mod plazos;
 
