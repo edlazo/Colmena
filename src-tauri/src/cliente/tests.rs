@@ -42,8 +42,8 @@ impl Canal for Falso {
         Ok(Respuesta { estado, cuerpo: cuerpo.into(), bytes: None })
     }
 
-    fn pagina_abierta(&self) -> Option<&str> {
-        self.pagina.as_deref()
+    fn hay_pagina_abierta(&self) -> bool {
+        self.pagina.is_some()
     }
 }
 

@@ -38,8 +38,8 @@ impl Canal for Falsa {
         }
     }
 
-    fn pagina_abierta(&self) -> Option<&str> {
-        None
+    fn hay_pagina_abierta(&self) -> bool {
+        false
     }
 }
 

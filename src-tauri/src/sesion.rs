@@ -103,8 +103,13 @@ impl SesionMiel {
         &self.origen
     }
 
-    /// Cambia de MIeL. Se llama antes de entrar, nunca con un pedido en curso.
+    /// Cambia de MIeL. Se llama antes de entrar, nunca con un pedido en curso. Si es otro MIeL, la página
+    /// abierta era del anterior: se cierra, así el próximo pedido abre la portada del nuevo y recibe su
+    /// cookie de sesión, como en una pestaña nueva.
     pub fn cambiar_origen(&mut self, origen: &str) {
+        if origen != self.origen {
+            self.pagina = None;
+        }
         self.origen = origen.to_string();
     }
 
@@ -503,6 +508,20 @@ mod tests {
         let otra = SesionMiel::new("http://mielingreso.ejemplo", "es-419", ArchivoProtegido::new(ruta)).unwrap();
 
         assert!(!otra.tiene_cookies());
+    }
+
+    #[tokio::test]
+    async fn al_cambiar_de_miel_se_cierra_la_pagina_del_otro() {
+        let (origen, _) = servidor().await;
+        let mut sesion = sesion(&origen, "cambiar-origen");
+        sesion.pedir(&navegar("/")).await.unwrap();
+
+        sesion.cambiar_origen(&origen);
+        assert_eq!(sesion.pagina_abierta(), Some(format!("{origen}/").as_str()));
+
+        sesion.cambiar_origen("http://mielingreso.ejemplo");
+        assert_eq!(sesion.pagina_abierta(), None);
+        assert_eq!(sesion.origen(), "http://mielingreso.ejemplo");
     }
 
     #[test]

@@ -79,7 +79,7 @@ impl<C: Canal> ClienteMiel<C> {
     /// En un navegador, el formulario y las consultas salen siempre desde una página ya cargada. La
     /// portada también es la que entrega la cookie de sesión. Si la portada no carga, no se manda nada más.
     async fn abrir_la_portada_si_no_hay_pagina(&mut self) -> Result<(), ErrorDePedido> {
-        if self.sesion.canal().pagina_abierta().is_some() {
+        if self.sesion.canal().hay_pagina_abierta() {
             return Ok(());
         }
         let pedido = Pedido { metodo: Metodo::Get, ruta: PORTADA.into(), formulario: None, ajax: None, bajada: false };
