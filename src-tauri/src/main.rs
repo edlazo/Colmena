@@ -7,6 +7,8 @@
 //! propia sesión (el modo pruebas).
 
 mod archivo_protegido;
+#[allow(dead_code)] // Todavía los usan solo los tests: los conecta la ventana.
+mod avisos;
 mod base;
 mod chrome;
 mod ciclo;
