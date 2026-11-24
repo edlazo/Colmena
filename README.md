@@ -149,7 +149,7 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
   - [x] Prácticas, detalle de una práctica, formulario de entrega, mensaje abierto y publicaciones de un tema
   - [x] Enviados, responder, redactar y material
 - [x] R2. Inicio de sesión y freno: el freno de emergencia, la sesión con el freno en el medio y el registro de pedidos, el ingreso, las credenciales, la base propia y el servicio de sesión. Con `npm run dev:rust` la ventana entra al MIeL falso; el modo pruebas solo existe en desarrollo y solo acepta un MIeL en la misma PC
-- [ ] R2. Vuelta, horarios y sincronización
+- [x] R2. Vuelta, horarios y sincronización: el guardado de lo que se lee (comparado con Electron con el escenario de `fixtures/espejo/guardado/`), las páginas que lee la vuelta, la vuelta, los horarios y el ciclo de vueltas. Con `npm run dev:rust` sincroniza sola contra el MIeL falso
 - [ ] R2. Notificaciones de Windows y bandeja
 - [ ] R2. Recordatorios, entregas (con el modo simulación), Google Calendar y material
 - [ ] R3. Actualizaciones con el actualizador de Tauri

@@ -119,6 +119,10 @@ pub struct Anotacion {
 /// anotar no cambia lo que pasa con el pedido.
 pub trait Registro: Send {
     fn anotar(&mut self, anotacion: Anotacion);
+    /// Empieza a juntar las anotaciones hasta `guardar_lo_juntado`, como `hold`: se usa durante una vuelta.
+    fn juntar(&mut self) {}
+    /// Guarda lo juntado y vuelve a guardar cada anotación enseguida, como `flush`.
+    fn guardar_lo_juntado(&mut self) {}
 }
 
 pub struct SesionFrenada<C> {
@@ -143,6 +147,19 @@ impl<C: Canal> SesionFrenada<C> {
     pub fn con_registro(mut self, registro: Box<dyn Registro>) -> SesionFrenada<C> {
         self.registro = Some(registro);
         self
+    }
+
+    /// Durante una vuelta, el registro junta las anotaciones y las guarda al terminar.
+    pub fn juntar_el_registro(&mut self) {
+        if let Some(registro) = self.registro.as_mut() {
+            registro.juntar();
+        }
+    }
+
+    pub fn guardar_el_registro(&mut self) {
+        if let Some(registro) = self.registro.as_mut() {
+            registro.guardar_lo_juntado();
+        }
     }
 
     pub fn canal(&mut self) -> &mut C {

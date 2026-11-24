@@ -1,7 +1,7 @@
 //! El registro local de pedidos en la base propia, como `DatabaseRequestLog`
-//! (`src/core/db/request-log.ts`): para revisar después qué hizo saltar el freno. Cada anotación se
-//! guarda enseguida; las vueltas, cuando lleguen, van a juntarlas y guardarlas al terminar, como en
-//! Electron, porque cada guardado reescribe la base entera.
+//! (`src/core/db/request-log.ts`): para revisar después qué hizo saltar el freno. Cada guardado reescribe
+//! la base entera, así que durante una vuelta las anotaciones se juntan en memoria y se guardan todas al
+//! terminarla. Fuera de una vuelta (inicio de sesión) se guardan enseguida.
 
 use std::sync::{Arc, Mutex};
 
@@ -18,30 +18,35 @@ const DIAS_QUE_SE_CONSERVA: i64 = 30;
 
 pub struct RegistroEnLaBase {
     base: Arc<Mutex<Base>>,
+    pendientes: Vec<Anotacion>,
+    juntando: bool,
     /// Día de la última limpieza de lo viejo: se hace una vez por día.
     limpiado_el: Option<NaiveDate>,
 }
 
 impl RegistroEnLaBase {
     pub fn new(base: Arc<Mutex<Base>>) -> RegistroEnLaBase {
-        RegistroEnLaBase { base, limpiado_el: None }
+        RegistroEnLaBase { base, pendientes: vec![], juntando: false, limpiado_el: None }
     }
-}
 
-impl Registro for RegistroEnLaBase {
-    fn anotar(&mut self, anotacion: Anotacion) {
-        let hora = DateTime::parse_from_rfc3339(&anotacion.hora).ok();
+    /// Guarda en la base lo pendiente, en un solo guardado.
+    fn guardar(&mut self) {
+        let anotaciones = std::mem::take(&mut self.pendientes);
+        let Some(ultima) = anotaciones.last() else { return };
+        let hora = DateTime::parse_from_rfc3339(&ultima.hora).ok();
         let dia = hora.map(|hora| hora.with_timezone(&Local).date_naive());
         let limpiar = dia.is_some() && dia != self.limpiado_el;
-        let metodo = match anotacion.metodo {
-            Metodo::Get => "GET",
-            Metodo::Post => "POST",
-        };
         let guardado = self.base.lock().unwrap().escribir(|tx| {
-            tx.execute(
-                "INSERT INTO peticiones (hora, metodo, pagina, resultado, estado) VALUES (?, ?, ?, ?, ?)",
-                params![anotacion.hora, metodo, anotacion.pagina, anotacion.resultado.texto(), anotacion.estado],
-            )?;
+            for anotacion in &anotaciones {
+                let metodo = match anotacion.metodo {
+                    Metodo::Get => "GET",
+                    Metodo::Post => "POST",
+                };
+                tx.execute(
+                    "INSERT INTO peticiones (hora, metodo, pagina, resultado, estado) VALUES (?, ?, ?, ?, ?)",
+                    params![anotacion.hora, metodo, anotacion.pagina, anotacion.resultado.texto(), anotacion.estado],
+                )?;
+            }
             if let Some(hora) = hora.filter(|_| limpiar) {
                 let mas_viejo = iso(hora - Duration::days(DIAS_QUE_SE_CONSERVA));
                 tx.execute("DELETE FROM peticiones WHERE hora < ?", [mas_viejo])?;
@@ -52,6 +57,24 @@ impl Registro for RegistroEnLaBase {
         if guardado.is_ok() && limpiar {
             self.limpiado_el = dia;
         }
+    }
+}
+
+impl Registro for RegistroEnLaBase {
+    fn anotar(&mut self, anotacion: Anotacion) {
+        self.pendientes.push(anotacion);
+        if !self.juntando {
+            self.guardar();
+        }
+    }
+
+    fn juntar(&mut self) {
+        self.juntando = true;
+    }
+
+    fn guardar_lo_juntado(&mut self) {
+        self.juntando = false;
+        self.guardar();
     }
 }
 
@@ -112,5 +135,21 @@ mod tests {
 
         let paginas: Vec<String> = filas(&base).into_iter().map(|f| f.2).collect();
         assert_eq!(paginas, ["/reciente", "/hoy"]);
+    }
+
+    #[test]
+    fn durante_una_vuelta_junta_las_anotaciones_y_las_guarda_al_terminar() {
+        let base = base("junta");
+        let mut registro = RegistroEnLaBase::new(base.clone());
+
+        registro.juntar();
+        registro.anotar(anotacion("2026-10-14T13:00:00.000Z", "/principal/interno/", Final::Ok, Some(200)));
+        registro.anotar(anotacion("2026-10-14T13:00:05.000Z", "/foro", Final::Ok, Some(200)));
+        assert!(filas(&base).is_empty());
+
+        registro.guardar_lo_juntado();
+        assert_eq!(filas(&base).len(), 2);
+        registro.anotar(anotacion("2026-10-14T13:30:00.000Z", "/principal/event/login/", Final::Ok, Some(200)));
+        assert_eq!(filas(&base).len(), 3);
     }
 }

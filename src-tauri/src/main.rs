@@ -9,7 +9,6 @@
 mod archivo_protegido;
 mod base;
 mod chrome;
-#[allow(dead_code)] // Todavía lo usan solo los tests: lo arranca la ventana.
 mod ciclo;
 mod cifrado;
 mod cliente;
@@ -17,12 +16,10 @@ mod credenciales;
 mod cuenta;
 mod espejo;
 mod freno;
-#[allow(dead_code)] // Todavía lo usan solo los tests: lo usa la vuelta, que arranca el ciclo de vueltas.
 mod guardado;
-#[allow(dead_code)] // Todavía los usan solo los tests: los usa el ciclo de vueltas.
 mod horarios;
 mod materias;
-#[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con las vueltas.
+#[allow(dead_code)] // Las lecturas de entregas y de mensajes enviados van con sus partes; la vuelta usa el resto.
 mod paginas;
 mod panel;
 #[cfg(test)]
@@ -35,7 +32,6 @@ mod sesion;
 mod sesion_frenada;
 mod tema;
 mod vigia;
-#[allow(dead_code)] // Todavía la usan solo los tests: la arranca el ciclo de vueltas.
 mod vuelta;
 
 use chrono::{DateTime, FixedOffset};
@@ -43,6 +39,7 @@ use rusqlite::Connection;
 use serde_json::Value;
 use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 
+use ciclo::EstadoDeLaSincronizacion;
 use credenciales::Sitio;
 use espejo::{ErrorDeEspejo, Espejo};
 use freno::EstadoDelFreno;
@@ -112,7 +109,21 @@ async fn auth_sign_in(usuario: String, clave: String, sitio: String, modo: State
 
 #[tauri::command]
 async fn auth_sign_out(modo: State<'_, Modo>) -> Result<EstadoDeSesion, String> {
-    Ok(modo.pruebas()?.servicio.salir().await)
+    let pruebas = modo.pruebas()?;
+    // Se corta la sincronización y se espera la vuelta en curso antes de borrar los datos de la cuenta.
+    pruebas.ciclo.detener().await;
+    Ok(pruebas.servicio.salir().await)
+}
+
+#[tauri::command]
+fn sync_get_state(modo: State<Modo>) -> Result<EstadoDeLaSincronizacion, String> {
+    Ok(modo.pruebas()?.ciclo.estado())
+}
+
+/// La vuelta que pide el usuario con "Sincronizar ahora".
+#[tauri::command]
+async fn sync_now(modo: State<'_, Modo>) -> Result<EstadoDeLaSincronizacion, String> {
+    Ok(modo.pruebas()?.ciclo.sincronizar_ahora().await)
 }
 
 #[tauri::command]
@@ -232,6 +243,8 @@ fn main() {
             brake_get_state,
             brake_stop,
             brake_resume,
+            sync_get_state,
+            sync_now,
             panel_get,
             materias_list,
             materias_get,

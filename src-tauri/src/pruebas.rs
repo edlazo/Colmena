@@ -6,7 +6,7 @@
 use std::error::Error;
 use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use chrono::{DateTime, FixedOffset};
@@ -14,15 +14,19 @@ use chrono::{DateTime, FixedOffset};
 use tauri::{AppHandle, Emitter, Url};
 
 use crate::archivo_protegido::ArchivoProtegido;
-use crate::base::{abrir_la_base, Base};
+use crate::base::{abrir_la_base, Base, Reloj};
+use crate::ciclo::{Ciclo, CorrerVuelta, HistorialEnLaBase};
 use crate::cliente::ClienteMiel;
 use crate::credenciales::ArchivoDeCredenciales;
 use crate::cuenta::DatosEnLaBase;
 use crate::freno::{EstadoDelFreno, Freno};
+use crate::guardado::Guardado;
+use crate::horarios::Horarios;
 use crate::registro::RegistroEnLaBase;
-use crate::servicio_de_sesion::{EstadoDeSesion, ServicioDeSesion};
+use crate::servicio_de_sesion::{EstadoDeSesion, PaginasDeLaSesion, ServicioDeSesion};
 use crate::sesion::SesionMiel;
 use crate::sesion_frenada::SesionFrenada;
+use crate::vuelta::{azar, ErrorDeVuelta, Esperar, Vuelta};
 
 /// La variable con la dirección del MIeL falso, que pone `scripts/dev-rust.mjs`.
 const VARIABLE: &str = "COLMENA_MIEL";
@@ -33,6 +37,7 @@ const IDIOMA: &str = "es-419";
 
 pub struct Pruebas {
     pub servicio: Arc<ServicioDeSesion<SesionMiel>>,
+    pub ciclo: Arc<Ciclo>,
     pub freno: Arc<Mutex<Freno>>,
     pub base: Arc<Mutex<Base>>,
 }
@@ -73,13 +78,26 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         Box::new(move |_| miel.clone()),
     );
     let freno_de_la_sesion = freno.clone();
+    // El ciclo se arma después del servicio, porque sus vueltas usan la sesión.
+    let ciclo_de_la_sesion: Arc<OnceLock<Arc<Ciclo>>> = Arc::default();
+    let ciclo_para_el_servicio = ciclo_de_la_sesion.clone();
     servicio.al_cambiar(move |estado| {
         let _ = ventana.emit("auth:changed", estado);
         if let Some(motivo) = motivo_para_frenar(estado) {
             freno_de_la_sesion.lock().unwrap().frenar(motivo.to_string(), None);
         }
+        let Some(ciclo) = ciclo_para_el_servicio.get().cloned() else { return };
+        match para_el_ciclo(estado) {
+            ParaElCiclo::Empezar => ciclo.empezar(),
+            ParaElCiclo::Detener => {
+                tauri::async_runtime::spawn(async move { ciclo.detener().await });
+            }
+            ParaElCiclo::Nada => {}
+        }
     });
     let servicio = Arc::new(servicio);
+    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone());
+    let _ = ciclo_de_la_sesion.set(ciclo.clone());
 
     let ventana = app.clone();
     let servicio_del_freno = servicio.clone();
@@ -120,7 +138,54 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
 
     let servicio_al_abrir = servicio.clone();
     tauri::async_runtime::spawn(async move { servicio_al_abrir.retomar().await });
-    Ok(Pruebas { servicio, freno, base })
+    Ok(Pruebas { servicio, ciclo, freno, base })
+}
+
+/// El ciclo de vueltas del modo pruebas: sincroniza solo, en sus horarios, contra el MIeL falso.
+fn armar_el_ciclo(app: &AppHandle, servicio: Arc<ServicioDeSesion<SesionMiel>>, freno: Arc<Mutex<Freno>>, base: Arc<Mutex<Base>>) -> Arc<Ciclo> {
+    let reloj: Reloj = Arc::new(|| chrono::Local::now().fixed_offset());
+    let esperar: Esperar = Box::new(|espera| Box::pin(tokio::time::sleep(espera)));
+    let vuelta = Arc::new(tokio::sync::Mutex::new(Vuelta::new(Guardado::new(base.clone(), reloj.clone()), reloj, esperar, azar())));
+    let ventana = app.clone();
+    let correr: CorrerVuelta = Box::new(move |cortar| {
+        let (vuelta, servicio, freno, ventana) = (vuelta.clone(), servicio.clone(), freno.clone(), ventana.clone());
+        Box::pin(async move {
+            // Sin conexión al abrir la app, la sesión se vuelve a intentar en cada vuelta.
+            let adentro = |estado: EstadoDeSesion| matches!(estado, EstadoDeSesion::Adentro { .. });
+            if !adentro(servicio.estado()) && !adentro(servicio.retomar().await) {
+                return Err(ErrorDeVuelta::SinSesion);
+            }
+            freno.lock().unwrap().empezar_vuelta();
+            servicio.con_el_cliente(async |cliente| cliente.sesion().juntar_el_registro()).await;
+            let mut paginas = PaginasDeLaSesion(servicio.clone());
+            let recuperar = async || adentro(servicio.retomar().await);
+            let resultado = vuelta.lock().await.correr(&mut paginas, recuperar, &cortar).await;
+            freno.lock().unwrap().terminar_vuelta();
+            servicio.con_el_cliente(async |cliente| cliente.sesion().guardar_el_registro()).await;
+            // También si falló alguna sección: lo que sí se leyó ya está guardado.
+            if !cortar.is_cancelled() {
+                servicio.refrescar_nombre();
+                for aviso in ["panel:changed", "materias:changed", "notifications:changed"] {
+                    let _ = ventana.emit(aviso, ());
+                }
+            }
+            resultado.map(|_| ())
+        })
+    });
+    let tauri::async_runtime::RuntimeHandle::Tokio(tareas) = tauri::async_runtime::handle();
+    let mut ciclo = Ciclo::new(
+        Horarios::new(azar()),
+        correr,
+        Box::new(HistorialEnLaBase(base)),
+        true,
+        Arc::new(chrono::Local::now),
+        tareas,
+    );
+    let ventana = app.clone();
+    ciclo.al_cambiar(move |estado| {
+        let _ = ventana.emit("sync:changed", estado);
+    });
+    Arc::new(ciclo)
 }
 
 /// Un rechazo de las credenciales guardadas activa el freno: repetir el intento podría bloquear la
@@ -131,6 +196,24 @@ fn motivo_para_frenar(estado: &EstadoDeSesion) -> Option<&'static str> {
         EstadoDeSesion::Rechazado { manual: false, .. } => Some("MIeL rechazó el usuario o la contraseña guardados."),
         EstadoDeSesion::Bloqueado { .. } => Some("MIeL informó que el usuario está bloqueado."),
         _ => None,
+    }
+}
+
+/// Qué hace el ciclo de vueltas cuando cambia la sesión.
+#[derive(Debug, PartialEq, Eq)]
+enum ParaElCiclo {
+    Empezar,
+    Detener,
+    Nada,
+}
+
+/// Con sesión (o sin conexión, que se reintenta en cada vuelta) se sincroniza; sin sesión, no. Mientras
+/// entra, sigue como estaba.
+fn para_el_ciclo(estado: &EstadoDeSesion) -> ParaElCiclo {
+    match estado {
+        EstadoDeSesion::Adentro { .. } | EstadoDeSesion::SinConexion { .. } => ParaElCiclo::Empezar,
+        EstadoDeSesion::Entrando { .. } => ParaElCiclo::Nada,
+        EstadoDeSesion::Afuera { .. } | EstadoDeSesion::Rechazado { .. } | EstadoDeSesion::Bloqueado { .. } => ParaElCiclo::Detener,
     }
 }
 
@@ -158,6 +241,18 @@ mod tests {
         let bloqueado = EstadoDeSesion::Bloqueado { usuario: "alumno".into() };
         assert_eq!(motivo_para_frenar(&bloqueado), Some("MIeL informó que el usuario está bloqueado."));
         assert_eq!(motivo_para_frenar(&EstadoDeSesion::Afuera { detalle: None }), None);
+    }
+
+    #[test]
+    fn sincroniza_con_sesion_o_sin_conexion_y_se_detiene_sin_sesion() {
+        let usuario = || "alumno".to_string();
+        assert_eq!(para_el_ciclo(&EstadoDeSesion::Adentro { usuario: usuario(), nombre: None }), ParaElCiclo::Empezar);
+        let sin_conexion = EstadoDeSesion::SinConexion { usuario: usuario(), detalle: "x".into(), nombre: None };
+        assert_eq!(para_el_ciclo(&sin_conexion), ParaElCiclo::Empezar);
+        assert_eq!(para_el_ciclo(&EstadoDeSesion::Entrando { usuario: usuario() }), ParaElCiclo::Nada);
+        assert_eq!(para_el_ciclo(&EstadoDeSesion::Afuera { detalle: None }), ParaElCiclo::Detener);
+        assert_eq!(para_el_ciclo(&EstadoDeSesion::Rechazado { usuario: usuario(), manual: false }), ParaElCiclo::Detener);
+        assert_eq!(para_el_ciclo(&EstadoDeSesion::Bloqueado { usuario: usuario() }), ParaElCiclo::Detener);
     }
 
     #[test]
