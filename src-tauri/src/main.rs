@@ -17,6 +17,8 @@ mod espejo;
 mod freno;
 #[allow(dead_code)] // Todavía lo usan solo los tests: lo usa la vuelta, que arranca el ciclo de vueltas.
 mod guardado;
+#[allow(dead_code)] // Todavía los usan solo los tests: los usa el ciclo de vueltas.
+mod horarios;
 mod materias;
 #[allow(dead_code)] // Todavía la usan solo los tests: se conecta a la app con las vueltas.
 mod paginas;
