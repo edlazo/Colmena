@@ -14,11 +14,17 @@ use crate::sesion::{ErrorDeMiel, Metodo, Pedido, Respuesta, SesionMiel};
 /// Por donde salen los pedidos: la sesión de MIeL, o una de mentira en los tests.
 pub(crate) trait Canal {
     async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel>;
+    /// Dirección de la página abierta, o `None` si todavía no se abrió ninguna.
+    fn pagina_abierta(&self) -> Option<&str>;
 }
 
 impl Canal for SesionMiel {
     async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel> {
         SesionMiel::pedir(self, pedido).await
+    }
+
+    fn pagina_abierta(&self) -> Option<&str> {
+        SesionMiel::pagina_abierta(self)
     }
 }
 
@@ -29,13 +35,15 @@ pub enum ErrorDePedido {
     Frenado(String),
     /// Lo cortó quien lo pidió, por ejemplo al cerrar la app.
     Cancelado,
+    /// MIeL respondió algo que no se esperaba.
+    Inesperada(String),
 }
 
 impl ErrorDePedido {
     pub fn mensaje(&self) -> String {
         match self {
             ErrorDePedido::Miel(err) => err.mensaje().to_string(),
-            ErrorDePedido::Frenado(motivo) => motivo.clone(),
+            ErrorDePedido::Frenado(motivo) | ErrorDePedido::Inesperada(motivo) => motivo.clone(),
             ErrorDePedido::Cancelado => "Se canceló el pedido a MIeL".to_string(),
         }
     }
