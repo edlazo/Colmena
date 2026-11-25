@@ -19,6 +19,8 @@ use crate::panel::{iso, sello_local};
 use crate::sesion_frenada::ErrorDePedido;
 use crate::subida::{self, ArchivoSubido, Subida};
 
+pub mod pendientes;
+
 /// Lo más que acepta MIeL por entrega (`MAX_BYTES`).
 pub const MAX_BYTES: usize = 40 * 1024 * 1024;
 

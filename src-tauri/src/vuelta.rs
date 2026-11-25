@@ -153,6 +153,9 @@ pub struct Vuelta {
     /// Intentos fallidos de abrir cada mensaje (`mensaje:<id>`), tema (`tema:<id>`) o práctica
     /// (`practica:<comisión>/<id>`), mientras la app sigue abierta.
     intentos_fallidos: HashMap<String, u32>,
+    /// Comisiones cuya lista de prácticas se lee en esta vuelta aunque no toque la revisión completa: las de
+    /// entregas sin confirmar, para buscarlas cuanto antes.
+    practicas_a_leer: Box<dyn Fn() -> Vec<String> + Send + Sync>,
 }
 
 /// Lo que queda por abrir en la vuelta en curso.
@@ -163,7 +166,12 @@ struct Topes {
 
 impl Vuelta {
     pub fn new(guardado: Guardado, reloj: Reloj, esperar: Esperar, azar: Azar) -> Vuelta {
-        Vuelta { guardado, reloj, esperar, azar, intentos_fallidos: HashMap::new() }
+        Vuelta { guardado, reloj, esperar, azar, intentos_fallidos: HashMap::new(), practicas_a_leer: Box::new(Vec::new) }
+    }
+
+    /// Lee también la lista de prácticas de las comisiones que dice `practicas_a_leer` (`practicasDue`).
+    pub fn con_practicas_a_leer(&mut self, practicas_a_leer: impl Fn() -> Vec<String> + Send + Sync + 'static) {
+        self.practicas_a_leer = Box::new(practicas_a_leer);
     }
 
     /// Corre una vuelta. `recuperar_la_sesion` intenta volver a entrar si la página principal no llega, y
@@ -184,6 +192,7 @@ impl Vuelta {
 
         let ahora = (self.reloj)();
         let completa = self.guardado.ultima_revision_completa().is_none_or(|ultima| ahora - ultima >= REVISION_COMPLETA_CADA);
+        let practicas_a_leer = (self.practicas_a_leer)();
         let hoy = dia_local(ahora);
 
         // Abrir un mensaje o un tema lo marca como leído en MIeL. Lo que ya estaba en la primera lectura
@@ -207,7 +216,7 @@ impl Vuelta {
             } else {
                 pasos.extend(self.a_abrir(&comision, Que::Tema(String::new()), &mut topes)?);
             }
-            if completa || comision.practicas_leidas_el.is_none() {
+            if completa || comision.practicas_leidas_el.is_none() || practicas_a_leer.contains(&comision.id) {
                 pasos.push_back(paso(Que::Practicas));
             } else {
                 pasos.extend(self.a_abrir(&comision, Que::Practica(String::new()), &mut topes)?);

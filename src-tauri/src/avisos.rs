@@ -96,7 +96,6 @@ pub type RelojLocal = Arc<dyn Fn() -> DateTime<Local> + Send + Sync>;
 type Oyente = Box<dyn Fn() + Send + Sync>;
 
 /// Una entrega hecha desde Colmena que ya figura en el historial de la práctica.
-#[allow(dead_code)] // La usan las entregas, que todavía no están en Rust.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntregaHecha {
     pub comision_id: String,
@@ -164,7 +163,6 @@ impl Avisador {
     }
 
     /// "Entrega registrada": una entrega hecha desde Colmena ya figura en MIeL.
-    #[allow(dead_code)] // Lo llaman las entregas, que todavía no están en Rust.
     pub fn entrega_registrada(&self, entrega: &EntregaHecha) -> Resultado<()> {
         let _uno = self.de_a_uno.lock().unwrap();
         let (comision, practica_id) = (&entrega.comision_id, &entrega.practica_id);

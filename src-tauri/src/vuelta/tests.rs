@@ -490,6 +490,16 @@ async fn las_practicas_y_el_calendario_se_revisan_cada_cuatro_horas() {
 }
 
 #[tokio::test]
+async fn la_de_una_comision_con_una_entrega_sin_confirmar_se_lee_en_la_vuelta_siguiente_sin_esperar_la_revision_completa() {
+    let mut p = prueba("practicas-a-leer");
+    p.despues_de_la_primera().await;
+    p.vuelta.con_practicas_a_leer(|| vec!["1002".into()]);
+
+    assert!(!p.vuelta().await.unwrap().completa);
+    assert_eq!(p.abiertas(), ["principal", "practicas 1002"]);
+}
+
+#[tokio::test]
 async fn una_practica_nueva_una_correccion_y_un_evento_nuevo_cuentan_como_novedad() {
     let mut p = prueba("novedades-completas");
     p.despues_de_la_primera().await;
