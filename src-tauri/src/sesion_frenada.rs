@@ -195,9 +195,17 @@ impl<C: Canal> SesionFrenada<C> {
                 None => pending().await,
             }
         };
+        // Una entrega pide permiso como todas, pero una vez en camino el freno ya no la corta: cortarla la
+        // deja a medio subir.
+        let cortado_por_el_freno = async {
+            match &pedido.subida {
+                Some(_) => pending().await,
+                None => corte.cancelled().await,
+            }
+        };
         let espera = tokio::select! {
             biased;
-            _ = corte.cancelled() => Espera::CortadoPorElFreno,
+            () = cortado_por_el_freno => Espera::CortadoPorElFreno,
             _ = cancelado => Espera::Cancelado,
             resultado = self.canal.pedir(pedido) => Espera::Respondido(resultado),
         };
