@@ -224,6 +224,25 @@ impl<C: Canal> ClienteMiel<C> {
         Ok(())
     }
 
+    /// Baja un archivo del material, como al tocar su enlace. Con la sesión vencida, MIeL manda la página de
+    /// ingreso en vez del archivo: eso se avisa como sesión vencida, no se guarda como si fuera el archivo.
+    #[allow(dead_code)] // Lo usa la bajada del material, que llega en el PR siguiente.
+    pub async fn bajar(&mut self, ruta: &str, clase: Clase, cancelar: &CancellationToken) -> Lectura<Vec<u8>> {
+        if !ruta.starts_with("/contenido/event/descargarElemento/") || ruta.contains("..") {
+            return Err(ErrorDePedido::Inesperada("La dirección del archivo no es de MIeL".into()).into());
+        }
+        let pedido = Pedido { metodo: Metodo::Get, ruta: ruta.into(), formulario: None, ajax: None, bajada: true, subida: None };
+        let respuesta = self.sesion.pedir(&pedido, clase, Some(cancelar)).await?;
+        if respuesta.estado != 200 {
+            return Err(ErrorDePedido::Inesperada(format!("MIeL respondió {} al bajar el archivo", respuesta.estado)).into());
+        }
+        let bytes = respuesta.bytes.unwrap_or_default();
+        if es_html(&bytes) && paginas::es_pagina_de_ingreso(&String::from_utf8_lossy(&bytes)) {
+            return Err(ErrorDePagina::SinSesion.into());
+        }
+        Ok(bytes)
+    }
+
     /// Las prácticas de una comisión, cuando las pide el usuario (por ejemplo, al comprobar una entrega) y no
     /// la sincronización: no cuentan para los límites de la vuelta en curso.
     #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
@@ -276,6 +295,13 @@ impl<C: Canal> ClienteMiel<C> {
     async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDePedido> {
         self.sesion.pedir(pedido, Clase::Vuelta, None).await
     }
+}
+
+/// ¿Empieza como una página? Con mirar el principio alcanza.
+#[allow(dead_code)] // Lo usa la bajada del material, que llega en el PR siguiente.
+fn es_html(bytes: &[u8]) -> bool {
+    let principio = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]);
+    principio.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}').starts_with('<')
 }
 
 /// El `estado` de la respuesta al inicio de sesión, leído como `Number()` de JavaScript. `None` si la

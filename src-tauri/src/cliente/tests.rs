@@ -39,6 +39,10 @@ impl Canal for Falso {
         if pedido.ajax.is_none() && (200..300).contains(&estado) {
             self.pagina = Some(pedido.ruta.clone());
         }
+        // Una bajada trae los bytes, como la sesión de verdad.
+        if pedido.bajada {
+            return Ok(Respuesta { estado, cuerpo: String::new(), bytes: Some(cuerpo.as_bytes().to_vec()) });
+        }
         Ok(Respuesta { estado, cuerpo: cuerpo.into(), bytes: None })
     }
 
@@ -326,5 +330,51 @@ async fn ante_un_error_de_miel_o_la_pagina_de_ingreso_la_entrega_falla_sin_volve
         let (mut c, pedidos, _) = en_una_vuelta(vec![respuesta]);
         assert_eq!(c.entregar("1001", subida()).await, Err(ErrorDePedido::Inesperada(mensaje.into())));
         assert_eq!(pedidos.lock().unwrap().len(), 1);
+    }
+}
+
+const ARCHIVO: &str = "/contenido/event/descargarElemento/comision/1001/a/guia.pdf/id/77001";
+
+#[tokio::test]
+async fn pide_el_archivo_como_bajada_con_la_clase_que_le_pasan_y_devuelve_los_bytes() {
+    let (mut c, pedidos, freno) = en_una_vuelta(vec![(200, "%PDF-1.4 guía")]);
+
+    let bytes = c.bajar(ARCHIVO, Clase::PrimeraBajada, &CancellationToken::new()).await.unwrap();
+
+    assert_eq!(bytes, "%PDF-1.4 guía".as_bytes());
+    let pedidos = pedidos.lock().unwrap();
+    assert_eq!((pedidos[0].metodo, pedidos[0].ruta.as_str(), pedidos[0].bajada), (Metodo::Get, ARCHIVO, true));
+    // La primera bajada lleva su propia cuenta: no gasta la vuelta.
+    assert_eq!(freno.lock().unwrap().lugar_en_la_vuelta(), crate::freno::POR_VUELTA);
+}
+
+#[tokio::test]
+async fn si_llega_la_pagina_de_ingreso_en_vez_del_archivo_es_la_sesion_vencida() {
+    let ingreso = "
+  <!doctype html><main><h1>Ingresar</h1><form id=\"formLogin\"></form></main>";
+    let mut c = respondiendo(200, ingreso);
+
+    let err = c.bajar(ARCHIVO, Clase::Vuelta, &CancellationToken::new()).await.unwrap_err();
+
+    assert!(matches!(err, ErrorDeLectura::Pagina(ErrorDePagina::SinSesion)), "{err:?}");
+}
+
+#[tokio::test]
+async fn una_pagina_web_que_no_es_el_ingreso_se_guarda_como_archivo() {
+    let apunte = "<html><body>Apunte</body></html>";
+
+    assert_eq!(respondiendo(200, apunte).bajar(ARCHIVO, Clase::Vuelta, &CancellationToken::new()).await.unwrap(), apunte.as_bytes());
+}
+
+#[tokio::test]
+async fn falla_ante_otro_estado_o_una_direccion_que_no_es_de_bajada_de_miel() {
+    let cancelar = CancellationToken::new();
+    let err = respondiendo(404, "").bajar(ARCHIVO, Clase::Vuelta, &cancelar).await.unwrap_err();
+    assert_eq!(err.mensaje(), "MIeL respondió 404 al bajar el archivo");
+    for ruta in ["/principal/interno/", "/contenido/event/descargarElemento/../../x"] {
+        let (mut c, pedidos) = cliente(Some("/"), vec![(200, "%PDF")]);
+        let err = c.bajar(ruta, Clase::Vuelta, &cancelar).await.unwrap_err();
+        assert_eq!(err.mensaje(), "La dirección del archivo no es de MIeL", "{ruta}");
+        assert!(pedidos.lock().unwrap().is_empty());
     }
 }
