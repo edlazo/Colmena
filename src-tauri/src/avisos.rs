@@ -2,7 +2,7 @@
 //! (después de cada vuelta, cada minuto por las entregas que se acercan, cuando salta el freno), guardan
 //! todo en el historial y nunca repiten un aviso. Mostrarlos (Windows o la ventana) lo decide quien los usa.
 
-mod planificador;
+pub(crate) mod planificador;
 
 use std::sync::{Arc, Mutex};
 
