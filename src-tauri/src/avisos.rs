@@ -97,6 +97,7 @@ type Oyente = Box<dyn Fn() + Send + Sync>;
 
 /// Una entrega hecha desde Colmena que ya figura en el historial de la práctica.
 #[allow(dead_code)] // La usan las entregas, que todavía no están en Rust.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntregaHecha {
     pub comision_id: String,
     pub practica_id: String,
