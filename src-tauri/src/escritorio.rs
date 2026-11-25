@@ -9,8 +9,12 @@ use chrono::{DateTime, Local};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_winrt_notification::Toast;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows_sys::Win32::UI::WindowsAndMessaging::{PBT_APMSUSPEND, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK};
 
 use crate::avisos::{Mostrado, Tipo};
 use crate::ciclo::EstadoDeLaSincronizacion;
@@ -156,6 +160,34 @@ fn mostrar_la_vista(app: &AppHandle, bandeja: &TrayIcon, vista: &VistaDeLaBandej
         ],
     )?;
     bandeja.set_menu(Some(menu))
+}
+
+type AlIrse = Box<dyn Fn() + Send + Sync>;
+
+/// Avisa `al_irse` cuando se bloquea la PC o se suspende, como `powerMonitor` ('lock-screen' y 'suspend'): también
+/// es dejar de mirar la ventana. Se llama desde el hilo de la ventana, al armarla.
+pub fn al_bloquear_o_suspender(ventana: &WebviewWindow, al_irse: impl Fn() + Send + Sync + 'static) -> tauri::Result<()> {
+    unsafe extern "system" fn mirar(hwnd: HWND, mensaje: u32, wparam: WPARAM, lparam: LPARAM, _: usize, datos: usize) -> LRESULT {
+        let bloqueo = mensaje == WM_WTSSESSION_CHANGE && wparam == WTS_SESSION_LOCK as WPARAM;
+        let suspension = mensaje == WM_POWERBROADCAST && wparam == PBT_APMSUSPEND as WPARAM;
+        if bloqueo || suspension {
+            // SAFETY: `datos` es el aviso que se dejó vivo para siempre al registrarlo.
+            let al_irse = unsafe { &*(datos as *const AlIrse) };
+            al_irse();
+        }
+        // SAFETY: es el procedimiento que sigue para esta misma ventana y este mismo mensaje.
+        unsafe { DefSubclassProc(hwnd, mensaje, wparam, lparam) }
+    }
+    let hwnd = ventana.hwnd()?.0;
+    // Queda mientras viva la ventana, que es lo que dura la app.
+    let al_irse: AlIrse = Box::new(al_irse);
+    let datos: &'static AlIrse = Box::leak(Box::new(al_irse));
+    // SAFETY: la ventana existe y es de este hilo; `datos` no se libera nunca.
+    unsafe {
+        WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
+        SetWindowSubclass(hwnd, Some(mirar), 1, datos as *const AlIrse as usize);
+    }
+    Ok(())
 }
 
 /// Con la ventana de Colmena al frente, las novedades salen solo como aviso en la app, para no repetirlas.

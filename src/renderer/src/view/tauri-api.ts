@@ -2,7 +2,8 @@ import { IpcChannel, type AppApi } from '../../../shared/api'
 
 /** Lo que se usa de `@tauri-apps/api`: se recibe de afuera para poder probarlo sin Tauri. */
 export interface TauriBridge {
-  invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>
+  /** Los argumentos van por nombre o, como en una entrega, como un cuerpo de bytes con cabeceras aparte. */
+  invoke<T>(command: string, args?: Record<string, unknown> | Uint8Array, options?: { headers: Record<string, string> }): Promise<T>
   listen<T>(event: string, handler: (event: { payload: T }) => void): Promise<() => void>
 }
 
@@ -102,8 +103,17 @@ export function createTauriApi(bridge: TauriBridge): AppApi {
     },
     entregas: {
       form: (comisionId, practicaId) => call(IpcChannel.entregasForm, { comisionId, practicaId }),
-      // El archivo no viaja como argumento de un comando: se resuelve cuando las entregas pasen a Rust.
-      send: () => Promise.reject(new Error('Las entregas todavía no están en Colmena (Rust)')),
+      // En Tauri la ventana no ve rutas: el archivo va entero como cuerpo del comando. El pedido, el nombre y la
+      // confirmación van como cabeceras, que solo aceptan ASCII.
+      send: async (pedido, archivo, envio) => {
+        const datos = new Uint8Array(await archivo.arrayBuffer())
+        const headers = {
+          pedido: encodeURIComponent(JSON.stringify(pedido)),
+          archivo: encodeURIComponent(archivo.name),
+          envio: encodeURIComponent(JSON.stringify(envio))
+        }
+        return bridge.invoke(tauriCommand(IpcChannel.entregasSend), datos, { headers })
+      },
       countdown: (on) => call(IpcChannel.entregasCountdown, { on }),
       getSimulation: () => call(IpcChannel.entregasGetSimulation),
       setSimulation: (on) => call(IpcChannel.entregasSetSimulation, { on }),

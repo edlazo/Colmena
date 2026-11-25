@@ -15,7 +15,6 @@ mod cifrado;
 mod cliente;
 mod credenciales;
 mod cuenta;
-#[allow(dead_code)] // Lo usa la ventana, en el PR siguiente.
 mod entregas;
 mod escritorio;
 mod espejo;
@@ -47,6 +46,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 
 use ciclo::EstadoDeLaSincronizacion;
 use credenciales::Sitio;
+use entregas::{datos, ArchivoElegido, ResultadoDeEntrega};
 use espejo::{ErrorDeEspejo, Espejo};
 use freno::EstadoDelFreno;
 use pruebas::Pruebas;
@@ -60,6 +60,10 @@ const CARPETA_DE_PRUEBAS: &str = "Colmena (Rust) (pruebas)";
 
 /// El largo máximo del usuario y la contraseña que llegan de la ventana, como en Electron.
 const LARGO_MAXIMO: usize = 256;
+
+/// Lo que avisa a la ventana que se dejó de mirar (se escondió, se minimizó, se bloqueó o se suspendió la PC):
+/// una entrega en la cuenta para deshacer se cancela.
+const VENTANA_LEJOS: &str = "entregas:windowAway";
 
 /// La carpeta de la app de Electron que se muestra. En desarrollo, la de `npm run dev:fake`, para no
 /// mezclarse con la cuenta real.
@@ -291,6 +295,41 @@ fn notifications_unread(modo: State<Modo>) -> Result<i64, String> {
     con_la_base(&modo, |base| recordatorios::sin_leer(base).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
+/// El formulario de entrega de una práctica, o `None` si MIeL no lo muestra.
+#[tauri::command]
+async fn entregas_form(comision_id: Value, practica_id: Value, modo: State<'_, Modo>) -> Result<Option<paginas::FormularioDeEntrega>, String> {
+    let (comision_id, practica_id) = (datos::id_valido(&comision_id)?, datos::id_valido(&practica_id)?);
+    modo.pruebas()?.entregas.formulario(&comision_id, &practica_id).await
+}
+
+/// El archivo llega entero como cuerpo del comando; el pedido, su nombre y la confirmación, como cabeceras.
+#[tauri::command]
+async fn entregas_send(request: tauri::ipc::Request<'_>, modo: State<'_, Modo>) -> Result<ResultadoDeEntrega, String> {
+    let cabeceras = request.headers();
+    let pedido = datos::pedido_valido(&datos::json_de_la_cabecera(cabeceras, "pedido", "Pedido inválido")?)?;
+    let nombre = datos::nombre_valido(&datos::de_la_cabecera(cabeceras, "archivo", "Archivo inválido")?)?;
+    let envio = datos::envio_valido(&datos::json_de_la_cabecera(cabeceras, "envio", "Envío inválido")?)?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Archivo inválido".into()) };
+    let archivo = ArchivoElegido { nombre, datos: bytes.clone() };
+    modo.pruebas()?.entregas.enviar(pedido, archivo, envio).await
+}
+
+#[tauri::command]
+fn entregas_countdown(on: bool, modo: State<Modo>) -> Result<(), String> {
+    modo.pruebas()?.entregas.cuenta(on);
+    Ok(())
+}
+
+#[tauri::command]
+fn entregas_get_simulation(modo: State<Modo>) -> Result<bool, String> {
+    Ok(modo.pruebas()?.simulacion.prendida())
+}
+
+#[tauri::command]
+fn entregas_set_simulation(on: bool, modo: State<Modo>) -> Result<bool, String> {
+    modo.pruebas()?.simulacion.cambiar(on).map_err(|_| "No se pudo guardar el modo simulación".to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -319,23 +358,41 @@ fn main() {
                 .title("Colmena")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(1024.0, 640.0)
+                // Sin esto, Tauri (la página con wry, y la ventana con tao) se queda con el archivo que se arrastra y
+                // la pantalla de entrega no lo recibe.
+                .disable_drag_drop_handler()
+                .drag_and_drop(false)
                 .build()?;
             tema::pintar_el_fondo(&ventana)?;
+            if matches!(app.state::<Modo>().inner(), Modo::Pruebas(_)) {
+                let avisar = app.handle().clone();
+                escritorio::al_bloquear_o_suspender(&ventana, move || {
+                    let _ = avisar.emit(VENTANA_LEJOS, ());
+                })?;
+            }
             Ok(())
         })
         // En modo pruebas, cerrar la ventana la esconde: la app sigue junto al reloj y se sale desde la bandeja.
         // Desde ahí cuenta "mientras no estabas".
         .on_window_event(|ventana, evento| {
-            if let WindowEvent::CloseRequested { api, .. } = evento {
-                if let Modo::Pruebas(pruebas) = ventana.app_handle().state::<Modo>().inner() {
+            let Modo::Pruebas(pruebas) = ventana.app_handle().state::<Modo>().inner() else { return };
+            let app = ventana.app_handle().clone();
+            match evento {
+                WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     let _ = ventana.hide();
-                    let (pruebas, app) = (pruebas.clone(), ventana.app_handle().clone());
+                    let _ = app.emit(VENTANA_LEJOS, ());
+                    let pruebas = pruebas.clone();
                     tauri::async_runtime::spawn_blocking(move || {
                         pruebas.anotar_el_cierre();
                         let _ = app.emit("panel:changed", ());
                     });
                 }
+                // Minimizarla también es dejar de mirarla; que la tape otra ventana, no.
+                WindowEvent::Resized(_) if ventana.is_minimized().unwrap_or(false) => {
+                    let _ = app.emit(VENTANA_LEJOS, ());
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -363,6 +420,11 @@ fn main() {
             notifications_list,
             notifications_unread,
             notifications_mark_all_read,
+            entregas_form,
+            entregas_send,
+            entregas_countdown,
+            entregas_get_simulation,
+            entregas_set_simulation,
             tema::theme_set
         ])
         .run(tauri::generate_context!())
