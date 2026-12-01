@@ -10,5 +10,8 @@
     "updater": {
       "endpoints": ["https://github.com/edlazo/colmena-releases/releases/download/colmena/latest.json"]
     }
+  },
+  "bundle": {
+    "resources": { "../build/licencias/rust.txt": "LICENCIAS-DE-TERCEROS.txt" }
   }
 }

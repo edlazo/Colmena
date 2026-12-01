@@ -16,3 +16,5 @@ src-tauri/target/
 src-tauri/gen/
 # El instalador de Rust que lleva la última versión de Electron (scripts/relevo.mjs).
 build/relevo/
+# Las licencias de terceros que arma scripts/licencias.mjs para los instaladores.
+build/licencias/
