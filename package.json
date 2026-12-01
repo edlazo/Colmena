@@ -19,6 +19,7 @@
     "instalador": "npm run build && electron-builder --win",
     "publicar": "npm run build && node scripts/publicar.mjs",
     "dev:rust": "node scripts/dev-rust.mjs",
+    "dev:actualizaciones": "node scripts/fake-actualizaciones.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "instalador:rust": "tauri build"
   },

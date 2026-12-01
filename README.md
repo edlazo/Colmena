@@ -128,6 +128,7 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 | --- | --- |
 | `npm run dev:rust` | Abre Colmena (Rust) en desarrollo contra el MIeL falso, con su propia sesión, freno y base en "Colmena (Rust) (pruebas)" (modo pruebas) |
 | `npx tauri dev` | Abre Colmena (Rust) en desarrollo en modo espejo, con los datos de `npm run dev:fake` |
+| `npm run dev:actualizaciones` | Como `npm run dev:rust`, con un servidor de versiones falso (`scripts/fake-actualizaciones.mjs`) que anuncia una versión nueva firmada con una clave de prueba: se ve buscar, bajar y "Actualizar". En desarrollo, sin él, las actualizaciones están apagadas |
 | `npm run test:rust` | Tests de la parte en Rust |
 | `npm run instalador:rust` | Arma el instalador de Colmena (Rust) en `src-tauri/target/release/bundle/nsis/` |
 

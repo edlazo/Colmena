@@ -202,5 +202,7 @@ impl<A: Actualizador> ActualizacionesDeLaApp<A> {
     }
 }
 
+pub mod en_la_app;
+
 #[cfg(test)]
 mod tests;
