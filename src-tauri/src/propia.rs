@@ -3,6 +3,7 @@
 
 use std::error::Error;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -117,10 +118,17 @@ pub struct Propia {
 /// Arma la sesión, el freno y la base en `carpeta`, y retoma la sesión guardada.
 pub fn armar(app: &AppHandle, carpeta: &Path, mut entorno: Entorno) -> Result<Propia, Box<dyn Error>> {
     let ventana = app.clone();
+    let (al_fallar, avisado) = (app.clone(), AtomicBool::new(false));
     let freno = Freno::abrir(
         Box::new(ArchivoProtegido::new(carpeta.join("freno.bin"))),
         Box::new(chrono::Local::now),
-        Box::new(|err| eprintln!("No se pudo guardar el estado del freno de emergencia: {err}")),
+        Box::new(move |err| {
+            eprintln!("No se pudo guardar el estado del freno de emergencia: {err}");
+            if !avisado.swap(true, Ordering::SeqCst) {
+                let cuerpo = "Si la app se reinicia, puede volver a hacer pedidos aunque esté detenida.";
+                escritorio::aviso_de_windows(&al_fallar, "No se pudo guardar el freno de emergencia", cuerpo, None);
+            }
+        }),
     );
     let freno = Arc::new(Mutex::new(freno));
     let base = Arc::new(Mutex::new(abrir_la_base(carpeta, Arc::new(|| chrono::Local::now().fixed_offset()))?));

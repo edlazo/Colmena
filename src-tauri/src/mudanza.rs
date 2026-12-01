@@ -9,7 +9,8 @@ use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::os::windows::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use chrono::DateTime;
 use serde_json::Value;
@@ -42,7 +43,7 @@ pub enum Mudanza {
 
 #[derive(Debug)]
 pub enum ErrorDeMudanza {
-    /// Copiar mientras escribe dejaría datos de dos momentos distintos.
+    /// Copiar mientras escribe dejaría datos de dos momentos distintos, y las dos no pueden usar la cuenta a la vez.
     ElectronAbierta,
     /// La base está, pero no se puede abrir: es de otro usuario de Windows o está dañada.
     Ilegible,
@@ -52,7 +53,7 @@ pub enum ErrorDeMudanza {
 impl fmt::Display for ErrorDeMudanza {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            ErrorDeMudanza::ElectronAbierta => f.write_str("La Colmena de antes está abierta. Salí de ella desde el ícono junto al reloj y tocá Reintentar, para copiar tus datos."),
+            ErrorDeMudanza::ElectronAbierta => f.write_str("La Colmena de antes está abierta. Salí de ella desde el ícono junto al reloj y tocá Reintentar."),
             ErrorDeMudanza::Ilegible => f.write_str("Los datos de la Colmena de antes no se pueden leer. ¿Querés empezar sin ellos? No se borran: quedan donde están."),
             ErrorDeMudanza::Archivo(err) => write!(f, "No se pudieron copiar los datos de la Colmena de antes: {err}"),
         }
@@ -70,14 +71,20 @@ impl From<io::Error> for ErrorDeMudanza {
 /// Copia a `destino` los datos de la Colmena de Electron. `origen_de` es la dirección de cada MIeL: las cookies
 /// guardadas son del que usa la cuenta.
 pub fn mudar(electron: &Path, destino: &Path, origen_de: impl Fn(Sitio) -> String) -> Result<Mudanza, ErrorDeMudanza> {
-    if destino.join(BASE).try_exists()? {
+    // También con la mudanza hecha: las dos juntas, con la misma cuenta, duplicarían los pedidos y los inicios de sesión.
+    let hecha = destino.join(BASE).try_exists()?;
+    match esta_abierta(electron) {
+        Ok(true) => return Err(ErrorDeMudanza::ElectronAbierta),
+        Ok(false) => {}
+        // Con la mudanza hecha ya no hay qué copiar: que no se pueda mirar (un antivirus, permisos) no frena cada inicio.
+        Err(err) if !hecha => return Err(err.into()),
+        Err(err) => eprintln!("No se pudo mirar si la Colmena de antes está abierta: {err}"),
+    }
+    if hecha {
         return Ok(Mudanza::NoHaceFalta);
     }
     if !electron.join(BASE).try_exists()? {
         return Ok(Mudanza::SinDatos);
-    }
-    if esta_abierta(electron)? {
-        return Err(ErrorDeMudanza::ElectronAbierta);
     }
     // Sin alguno de estos dos archivos, la base no se puede abrir: reintentar no sirve.
     let leer = |nombre: &str| fs::read(electron.join(nombre)).map_err(|err| if err.kind() == ErrorKind::NotFound { ErrorDeMudanza::Ilegible } else { err.into() });
@@ -154,6 +161,23 @@ pub fn insistir(mut mudar: impl FnMut() -> Result<Mudanza, ErrorDeMudanza>, mut 
                 Eleccion::Cerrar => return None,
             },
         }
+    }
+}
+
+/// Cada cuánto se mira si se abrió la Colmena de Electron.
+const CADA: Duration = Duration::from_secs(10);
+
+/// Avisa mientras la Colmena de Electron esté abierta al lado de esta.
+pub fn vigilar(electron: PathBuf, mientras_esta_abierta: impl Fn() + Send + 'static) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(CADA);
+        revisar(&electron, &mientras_esta_abierta);
+    });
+}
+
+fn revisar(electron: &Path, mientras_esta_abierta: impl Fn()) {
+    if esta_abierta(electron).unwrap_or(false) {
+        mientras_esta_abierta();
     }
 }
 
