@@ -17,6 +17,7 @@ mod cifrado;
 mod cliente;
 mod credenciales;
 mod cuenta;
+mod entorno;
 mod entregas;
 mod escritorio;
 mod espejo;
@@ -31,7 +32,7 @@ mod paginas;
 mod panel;
 #[cfg(test)]
 mod paridad;
-mod pruebas;
+mod propia;
 mod recordatorios;
 mod registro;
 mod servicio_de_sesion;
@@ -61,7 +62,8 @@ use material::abrir::{self, Apertura};
 use material::pantalla;
 use material::textos::{self, PdfSinTexto, MAX_TEXTO};
 use mudanza::Mudanza;
-use pruebas::Pruebas;
+use entorno::Entorno;
+use propia::Propia;
 use servicio_de_sesion::EstadoDeSesion;
 
 /// La carpeta de datos, junto a la de la app de Electron ("Colmena") y separada de ella.
@@ -95,15 +97,15 @@ type Actualizaciones = Arc<ActualizacionesDeLaApp<ActualizadorDeTauri>>;
 enum Modo {
     /// Los de la Colmena de Electron, sin pedirle nada a MIeL.
     Espejo(Espejo),
-    /// Los propios, con la sesión del MIeL falso. Solo en desarrollo.
-    Pruebas(Pruebas),
+    /// Los propios, con los sitios de `Entorno`.
+    Propia(Propia),
 }
 
 impl Modo {
-    /// La sesión del modo pruebas. En modo espejo la sesión es la de Electron: no se puede tocar.
-    fn pruebas(&self) -> Result<&Pruebas, String> {
+    /// La app propia. En modo espejo la sesión es la de Electron: no se puede tocar.
+    fn propia(&self) -> Result<&Propia, String> {
         match self {
-            Modo::Pruebas(pruebas) => Ok(pruebas),
+            Modo::Propia(propia) => Ok(propia),
             Modo::Espejo(_) => Err("En modo espejo, la sesión es la de la Colmena de Electron".to_string()),
         }
     }
@@ -115,7 +117,7 @@ impl Modo {
 fn auth_get_state(modo: State<Modo>) -> Value {
     match modo.inner() {
         Modo::Espejo(espejo) => espejo::estado_de_la_sesion(espejo),
-        Modo::Pruebas(pruebas) => serde_json::to_value(pruebas.servicio.estado()).unwrap_or_default(),
+        Modo::Propia(propia) => serde_json::to_value(propia.servicio.estado()).unwrap_or_default(),
     }
 }
 
@@ -136,48 +138,48 @@ fn validar_ingreso(usuario: &str, clave: &str, sitio: &str) -> Result<Sitio, Str
 #[tauri::command]
 async fn auth_sign_in(usuario: String, clave: String, sitio: String, modo: State<'_, Modo>) -> Result<EstadoDeSesion, String> {
     let sitio = validar_ingreso(&usuario, &clave, &sitio)?;
-    Ok(modo.pruebas()?.servicio.entrar(usuario.trim().to_string(), clave, sitio).await)
+    Ok(modo.propia()?.servicio.entrar(usuario.trim().to_string(), clave, sitio).await)
 }
 
 #[tauri::command]
 async fn auth_sign_out(modo: State<'_, Modo>) -> Result<EstadoDeSesion, String> {
-    let pruebas = modo.pruebas()?;
+    let propia = modo.propia()?;
     // Se corta la sincronización y se espera la vuelta en curso antes de borrar los datos de la cuenta.
-    pruebas.ciclo.detener().await;
-    Ok(pruebas.servicio.salir().await)
+    propia.ciclo.detener().await;
+    Ok(propia.servicio.salir().await)
 }
 
 #[tauri::command]
 fn sync_get_state(modo: State<Modo>) -> Result<EstadoDeLaSincronizacion, String> {
-    Ok(modo.pruebas()?.ciclo.estado())
+    Ok(modo.propia()?.ciclo.estado())
 }
 
 /// La vuelta que pide el usuario con "Sincronizar ahora".
 #[tauri::command]
 async fn sync_now(modo: State<'_, Modo>) -> Result<EstadoDeLaSincronizacion, String> {
-    Ok(modo.pruebas()?.ciclo.sincronizar_ahora().await)
+    Ok(modo.propia()?.ciclo.sincronizar_ahora().await)
 }
 
 #[tauri::command]
 async fn auth_retry(modo: State<'_, Modo>) -> Result<EstadoDeSesion, String> {
-    Ok(modo.pruebas()?.servicio.retomar().await)
+    Ok(modo.propia()?.servicio.retomar().await)
 }
 
 #[tauri::command]
 fn brake_get_state(modo: State<Modo>) -> Result<EstadoDelFreno, String> {
-    Ok(modo.pruebas()?.freno.lock().unwrap().estado())
+    Ok(modo.propia()?.freno.lock().unwrap().estado())
 }
 
 #[tauri::command]
 fn brake_stop(modo: State<Modo>) -> Result<EstadoDelFreno, String> {
-    let mut freno = modo.pruebas()?.freno.lock().unwrap();
+    let mut freno = modo.propia()?.freno.lock().unwrap();
     freno.frenar("Lo detuviste con \"Detener todo\".".to_string(), None);
     Ok(freno.estado())
 }
 
 #[tauri::command]
 fn brake_resume(modo: State<Modo>) -> Result<EstadoDelFreno, String> {
-    let mut freno = modo.pruebas()?.freno.lock().unwrap();
+    let mut freno = modo.propia()?.freno.lock().unwrap();
     freno.reanudar();
     Ok(freno.estado())
 }
@@ -187,8 +189,8 @@ fn brake_resume(modo: State<Modo>) -> Result<EstadoDelFreno, String> {
 fn con_la_base<T>(modo: &Modo, leer: impl FnOnce(&Connection) -> Result<T, ErrorDeEspejo>) -> Result<T, String> {
     match modo {
         Modo::Espejo(espejo) => espejo.base().and_then(|base| leer(&base)).map_err(|err| err.mensaje().to_string()),
-        Modo::Pruebas(pruebas) => {
-            leer(pruebas.base.lock().unwrap().conexion()).map_err(|_| "No se pudo leer la base de datos".to_string())
+        Modo::Propia(propia) => {
+            leer(propia.base.lock().unwrap().conexion()).map_err(|_| "No se pudo leer la base de datos".to_string())
         }
     }
 }
@@ -217,7 +219,7 @@ fn cambiar_recordatorio<T>(
     modo: &Modo,
     cambio: impl FnOnce(&recordatorios::Recordatorios) -> Result<T, base::ErrorDeBase>,
 ) -> Result<T, String> {
-    let resultado = cambio(&modo.pruebas()?.recordatorios).map_err(|err| err.to_string())?;
+    let resultado = cambio(&modo.propia()?.recordatorios).map_err(|err| err.to_string())?;
     let _ = app.emit("panel:changed", ());
     Ok(resultado)
 }
@@ -298,7 +300,7 @@ fn materias_follow(id: String, seguida: bool, app: AppHandle, modo: State<Modo>)
     if !materias::es_id_de_miel(&id) {
         return Err("Materia inválida".to_string());
     }
-    materias::seguir(&mut modo.pruebas()?.base.lock().unwrap(), &id, seguida).map_err(|err| {
+    materias::seguir(&mut modo.propia()?.base.lock().unwrap(), &id, seguida).map_err(|err| {
         eprintln!("No se pudo cambiar si se sigue una materia: {err}");
         "No se pudo guardar el cambio".to_string()
     })?;
@@ -313,7 +315,7 @@ fn miel_open(path: String, modo: State<Modo>) -> Result<(), String> {
     if !materias::es_ruta_de_miel(&path) {
         return Err("Enlace inválido".to_string());
     }
-    material::en_la_app::EscritorioDeWindows.abrir_en_el_navegador(&format!("{}{path}", modo.pruebas()?.miel))
+    material::en_la_app::EscritorioDeWindows.abrir_en_el_navegador(&format!("{}{path}", modo.propia()?.miel.leer()))
 }
 
 #[tauri::command(async)]
@@ -329,8 +331,8 @@ fn notifications_list(modo: State<Modo>) -> Result<Vec<recordatorios::Notificaci
 /// Marca todo el historial como leído y lo devuelve.
 #[tauri::command]
 fn notifications_mark_all_read(app: AppHandle, modo: State<Modo>) -> Result<Vec<recordatorios::Notificacion>, String> {
-    let pruebas = modo.pruebas()?;
-    let mut base = pruebas.base.lock().unwrap();
+    let propia = modo.propia()?;
+    let mut base = propia.base.lock().unwrap();
     avisos::marcar_todo_leido(&mut base, chrono::Local::now()).map_err(|err| err.to_string())?;
     let _ = app.emit("notifications:changed", ());
     recordatorios::notificaciones(base.conexion()).map_err(|_| "No se pudo leer la base de datos".to_string())
@@ -345,7 +347,7 @@ fn notifications_unread(modo: State<Modo>) -> Result<i64, String> {
 #[tauri::command(async)]
 fn calendar_get_state(modo: State<Modo>) -> EstadoDelCalendario {
     match modo.inner() {
-        Modo::Pruebas(pruebas) => pruebas.calendario.estado(),
+        Modo::Propia(propia) => propia.calendario.estado(),
         Modo::Espejo(_) => EstadoDelCalendario::Unavailable,
     }
 }
@@ -353,27 +355,27 @@ fn calendar_get_state(modo: State<Modo>) -> EstadoDelCalendario {
 /// Abre el navegador para autorizar y espera la respuesta. Ningún comando del calendario trae datos de la ventana.
 #[tauri::command]
 async fn calendar_connect(modo: State<'_, Modo>) -> Result<(), String> {
-    modo.pruebas()?.calendario.conectar().await;
+    modo.propia()?.calendario.conectar().await;
     Ok(())
 }
 
 #[tauri::command(async)]
 fn calendar_cancel(modo: State<Modo>) -> Result<(), String> {
-    modo.pruebas()?.calendario.cancelar();
+    modo.propia()?.calendario.cancelar();
     Ok(())
 }
 
 /// Borra el calendario "Colmena" de Google y el permiso.
 #[tauri::command]
 async fn calendar_disconnect(modo: State<'_, Modo>) -> Result<(), String> {
-    modo.pruebas()?.calendario.desconectar().await;
+    modo.propia()?.calendario.desconectar().await;
     Ok(())
 }
 
 /// "Ya lo borré": el calendario que quedó en Google se borró a mano.
 #[tauri::command]
 async fn calendar_dismiss(modo: State<'_, Modo>) -> Result<(), String> {
-    modo.pruebas()?.calendario.descartar().await;
+    modo.propia()?.calendario.descartar().await;
     Ok(())
 }
 
@@ -381,7 +383,7 @@ async fn calendar_dismiss(modo: State<'_, Modo>) -> Result<(), String> {
 #[tauri::command(async)]
 fn calendar_open_google(modo: State<Modo>) -> Result<(), String> {
     use material::abrir::Escritorio;
-    material::en_la_app::EscritorioDeWindows.abrir_en_el_navegador(&modo.pruebas()?.pagina_de_google)
+    material::en_la_app::EscritorioDeWindows.abrir_en_el_navegador(modo.propia()?.pagina_de_google.as_deref().ok_or("Google Calendar no está disponible")?)
 }
 
 /// Un número de MIeL que llega de la ventana para el material.
@@ -393,56 +395,56 @@ fn id_del_material(valor: &Value) -> Result<String, String> {
 #[tauri::command(async)]
 fn material_get(comision_id: Value, modo: State<Modo>) -> Result<Option<pantalla::MaterialDeMateria>, String> {
     let comision_id = id_del_material(&comision_id)?;
-    modo.pruebas()?.pantalla_del_material.materia(&comision_id).map_err(|err| err.to_string())
+    modo.propia()?.pantalla_del_material.materia(&comision_id).map_err(|err| err.to_string())
 }
 
 #[tauri::command(async)]
 fn material_search(busqueda: Value, modo: State<Modo>) -> Result<Vec<pantalla::ResultadoDeBusqueda>, String> {
     let busqueda = pantalla::busqueda_valida(&busqueda)?;
-    modo.pruebas()?.pantalla_del_material.buscar(&busqueda).map_err(|err| err.to_string())
+    modo.propia()?.pantalla_del_material.buscar(&busqueda).map_err(|err| err.to_string())
 }
 
 #[tauri::command(async)]
 fn material_progress(modo: State<Modo>) -> Result<pantalla::Progreso, String> {
-    modo.pruebas()?.pantalla_del_material.progreso().map_err(|err| err.to_string())
+    modo.propia()?.pantalla_del_material.progreso().map_err(|err| err.to_string())
 }
 
 /// Si es un archivo sin bajar, lo baja antes de abrirlo.
 #[tauri::command]
 async fn material_open(comision_id: Value, id: Value, modo: State<'_, Modo>) -> Result<Apertura, String> {
     let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
-    modo.pruebas()?.abridor_del_material.abrir(&comision_id, &id).await.map_err(|err| err.to_string())
+    modo.propia()?.abridor_del_material.abrir(&comision_id, &id).await.map_err(|err| err.to_string())
 }
 
 /// "Abrir con Windows", desde el visor.
 #[tauri::command(async)]
 fn material_open_outside(comision_id: Value, id: Value, modo: State<Modo>) -> Result<(), String> {
     let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
-    modo.pruebas()?.abridor_del_material.abrir_afuera(&comision_id, &id)
+    modo.propia()?.abridor_del_material.abrir_afuera(&comision_id, &id)
 }
 
 #[tauri::command(async)]
 fn material_show_in_folder(comision_id: Value, id: Value, modo: State<Modo>) -> Result<(), String> {
     let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
-    modo.pruebas()?.abridor_del_material.mostrar_en_la_carpeta(&comision_id, &id)
+    modo.propia()?.abridor_del_material.mostrar_en_la_carpeta(&comision_id, &id)
 }
 
 #[tauri::command(async)]
 fn material_show_folder(comision_id: Value, modo: State<Modo>) -> Result<(), String> {
-    modo.pruebas()?.abridor_del_material.mostrar_la_carpeta(&id_del_material(&comision_id)?)
+    modo.propia()?.abridor_del_material.mostrar_la_carpeta(&id_del_material(&comision_id)?)
 }
 
 /// "Bajar ahora": lo intenta aunque haya fallado.
 #[tauri::command]
 async fn material_download_now(comision_id: Value, id: Value, modo: State<'_, Modo>) -> Result<(), String> {
     let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
-    modo.pruebas()?.bajada_del_material.bajar_ahora(&comision_id, &id).await.map_err(|corte| corte.to_string())
+    modo.propia()?.bajada_del_material.bajar_ahora(&comision_id, &id).await.map_err(|corte| corte.to_string())
 }
 
 /// Los PDF bajados que no tienen su texto: la ventana lo saca con PDF.js y lo manda con `material_pdf_text_save`.
 #[tauri::command(async)]
 fn material_pdf_texts_pending(modo: State<Modo>) -> Result<Vec<PdfSinTexto>, String> {
-    modo.pruebas()?.textos_del_material.sin_texto().map_err(|err| err.to_string())
+    modo.propia()?.textos_del_material.sin_texto().map_err(|err| err.to_string())
 }
 
 /// El texto de un PDF, sacado por la ventana. Se guarda solo si sigue bajada esa versión.
@@ -451,13 +453,13 @@ fn material_pdf_text_save(comision_id: Value, id: Value, version: Value, texto: 
     let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
     let version = version.as_str().filter(|v| textos::version_valida(v)).ok_or("Versión inválida")?;
     let texto = texto.as_str().filter(|t| t.len() <= MAX_TEXTO).ok_or("Texto inválido")?;
-    modo.pruebas()?.textos_del_material.guardar(&comision_id, &id, version, texto)
+    modo.propia()?.textos_del_material.guardar(&comision_id, &id, version, texto)
 }
 
 /// Sirve al visor los PDF y las imágenes ya bajados.
 fn servir_al_visor(app: &AppHandle, pedido: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
     abrir::servir_al_visor(pedido, cfg!(debug_assertions), |comision_id, id| {
-        app.try_state::<Modo>()?.inner().pruebas().ok()?.abridor_del_material.ruta_del_visor(comision_id, id)
+        app.try_state::<Modo>()?.inner().propia().ok()?.abridor_del_material.ruta_del_visor(comision_id, id)
     })
 }
 
@@ -465,9 +467,9 @@ fn servir_al_visor(app: &AppHandle, pedido: &tauri::http::Request<Vec<u8>>) -> t
 #[tauri::command]
 async fn entregas_form(comision_id: Value, practica_id: Value, modo: State<'_, Modo>) -> Result<Option<paginas::FormularioDeEntrega>, String> {
     let (comision_id, practica_id) = (datos::id_valido(&comision_id)?, datos::id_valido(&practica_id)?);
-    let pruebas = modo.pruebas()?;
-    let _prioridad = pruebas.servicio.con_prioridad();
-    pruebas.entregas.formulario(&comision_id, &practica_id).await
+    let propia = modo.propia()?;
+    let _prioridad = propia.servicio.con_prioridad();
+    propia.entregas.formulario(&comision_id, &practica_id).await
 }
 
 /// El archivo llega entero como cuerpo del comando; el pedido, su nombre y la confirmación, como cabeceras.
@@ -479,25 +481,25 @@ async fn entregas_send(request: tauri::ipc::Request<'_>, modo: State<'_, Modo>) 
     let envio = datos::envio_valido(&datos::json_de_la_cabecera(cabeceras, "envio", "Envío inválido")?)?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Archivo inválido".into()) };
     let archivo = ArchivoElegido { nombre, datos: datos::archivo_valido(bytes)? };
-    let pruebas = modo.pruebas()?;
-    let _prioridad = pruebas.servicio.con_prioridad();
-    pruebas.entregas.enviar(pedido, archivo, envio).await
+    let propia = modo.propia()?;
+    let _prioridad = propia.servicio.con_prioridad();
+    propia.entregas.enviar(pedido, archivo, envio).await
 }
 
 #[tauri::command]
 fn entregas_countdown(on: bool, modo: State<Modo>) -> Result<(), String> {
-    modo.pruebas()?.entregas.cuenta(on);
+    modo.propia()?.entregas.cuenta(on);
     Ok(())
 }
 
 #[tauri::command]
 fn entregas_get_simulation(modo: State<Modo>) -> Result<bool, String> {
-    Ok(modo.pruebas()?.simulacion.prendida())
+    Ok(modo.propia()?.simulacion.prendida())
 }
 
 #[tauri::command]
 fn entregas_set_simulation(on: bool, modo: State<Modo>) -> Result<bool, String> {
-    modo.pruebas()?.simulacion.cambiar(on).map_err(|_| "No se pudo guardar el modo simulación".to_string())
+    modo.propia()?.simulacion.cambiar(on).map_err(|_| "No se pudo guardar el modo simulación".to_string())
 }
 
 #[tauri::command(async)]
@@ -518,8 +520,8 @@ async fn updates_install(app: AppHandle, modo: State<'_, Modo>, actualizaciones:
     if !actualizaciones.se_puede_instalar() {
         return Ok(false);
     }
-    if let Modo::Pruebas(pruebas) = modo.inner() {
-        pruebas.al_salir(escritorio::ventana_a_la_vista(&app)).await;
+    if let Modo::Propia(propia) = modo.inner() {
+        propia.al_salir(escritorio::ventana_a_la_vista(&app)).await;
     }
     let instalada = actualizaciones.instalar();
     if !instalada {
@@ -535,7 +537,7 @@ async fn updates_install(app: AppHandle, modo: State<'_, Modo>, actualizaciones:
 /// Windows.
 fn armar_las_actualizaciones(app: &AppHandle) -> Actualizaciones {
     let mirar = app.clone();
-    let entregando = move || matches!(mirar.state::<Modo>().inner(), Modo::Pruebas(pruebas) if pruebas.entregas.en_curso());
+    let entregando = move || matches!(mirar.state::<Modo>().inner(), Modo::Propia(propia) if propia.entregas.en_curso());
     let version = app.package_info().version.to_string();
     let actualizaciones = Arc::new(ActualizacionesDeLaApp::new(ActualizadorDeTauri::de_la_app(app), version, Arc::new(chrono::Local::now), entregando));
     let avisar = app.clone();
@@ -560,7 +562,8 @@ fn arranca_oculta(argumentos: impl IntoIterator<Item = String>, con_bandeja: boo
 fn main() {
     let mut contexto = tauri::generate_context!();
     // La app de desarrollo es otra: no la tapa una instalada abierta, ni comparte con ella lo que guarda la ventana.
-    if pruebas::miel_falso().is_some() {
+    let entorno = Entorno::falso();
+    if entorno.is_some() {
         contexto.config_mut().identifier.push_str(".pruebas");
     } else if cfg!(debug_assertions) {
         contexto.config_mut().identifier.push_str(".dev");
@@ -569,21 +572,21 @@ fn main() {
         // Va primero: abrir Colmena de nuevo (por ejemplo, desde el menú Inicio) muestra la ventana que ya corre.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| escritorio::mostrar_la_ventana(app)))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
             let datos = app.path().data_dir()?;
             let mut mudanza = Mudanza::NoHaceFalta;
-            match pruebas::miel_falso() {
-                Some(miel) => {
-                    if pruebas::se_muda() {
+            match entorno {
+                Some(entorno) => {
+                    if entorno::se_muda() {
                         let (electron, destino) = (datos.join(CARPETA_DE_ELECTRON), datos.join(CARPETA_DE_PRUEBAS));
-                        let mudar = || mudanza::mudar(&electron, &destino, |_| miel.clone());
+                        let mudar = || mudanza::mudar(&electron, &destino, |sitio| entorno.usar(sitio));
                         match mudanza::insistir(mudar, escritorio::preguntar_por_la_mudanza) {
                             Some(hecha) => mudanza = hecha,
                             None => std::process::exit(0),
                         }
                     }
-                    let pruebas = pruebas::armar(app.handle(), &datos.join(CARPETA_DE_PRUEBAS), miel)?;
-                    app.manage(Modo::Pruebas(pruebas));
+                    let propia = propia::armar(app.handle(), &datos.join(CARPETA_DE_PRUEBAS), entorno)?;
+                    app.manage(Modo::Propia(propia));
                 }
                 None => {
                     let electron = datos.join(CARPETA_DE_ELECTRON);
@@ -601,7 +604,7 @@ fn main() {
             app.set_theme(modo.tema());
             app.manage(armar_las_actualizaciones(app.handle()));
 
-            let con_bandeja = matches!(app.state::<Modo>().inner(), Modo::Pruebas(_));
+            let con_bandeja = matches!(app.state::<Modo>().inner(), Modo::Propia(_));
             let mut ventana = WebviewWindowBuilder::new(app, "principal", WebviewUrl::App("tauri.html".into()))
                 .title("Colmena")
                 .inner_size(1280.0, 800.0)
@@ -627,16 +630,16 @@ fn main() {
         // En modo pruebas, cerrar la ventana la esconde: la app sigue junto al reloj y se sale desde la bandeja.
         // Desde ahí cuenta "mientras no estabas".
         .on_window_event(|ventana, evento| {
-            let Modo::Pruebas(pruebas) = ventana.app_handle().state::<Modo>().inner() else { return };
+            let Modo::Propia(propia) = ventana.app_handle().state::<Modo>().inner() else { return };
             let app = ventana.app_handle().clone();
             match evento {
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     let _ = ventana.hide();
                     let _ = app.emit(VENTANA_LEJOS, ());
-                    let pruebas = pruebas.clone();
+                    let propia = propia.clone();
                     tauri::async_runtime::spawn_blocking(move || {
-                        pruebas.anotar_el_cierre();
+                        propia.anotar_el_cierre();
                         let _ = app.emit("panel:changed", ());
                     });
                 }

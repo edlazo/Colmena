@@ -15,7 +15,7 @@ fn datos(nombre: &str) -> (DatosDeLaCuentaEnLaApp, PathBuf) {
     let base = Arc::new(Mutex::new(Base::abrir(carpeta.join("datos.db"), clave_nueva(), Arc::new(|| chrono::Local::now().fixed_offset())).unwrap()));
     let protegido = |nombre: &str| ArchivoProtegido::new(carpeta.join(nombre));
     let freno = Freno::abrir(Box::new(protegido("freno.bin")), Box::new(chrono::Local::now), Box::new(|_| {}));
-    let sesion = SesionMiel::new("http://127.0.0.1:9", IDIOMA, protegido("sesion.bin")).unwrap();
+    let sesion = SesionMiel::new("http://127.0.0.1:9", "es-419", protegido("sesion.bin")).unwrap();
     let servicio = ServicioDeSesion::new(
         ClienteMiel::new(SesionFrenada::new(sesion, Arc::new(Mutex::new(freno)))),
         ArchivoDeCredenciales(protegido("credenciales.bin")),

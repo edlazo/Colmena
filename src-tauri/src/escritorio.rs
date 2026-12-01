@@ -24,7 +24,7 @@ use crate::ciclo::EstadoDeLaSincronizacion;
 use crate::freno::EstadoDelFreno;
 use crate::horarios::es_de_dia;
 use crate::mudanza::{Eleccion, ErrorDeMudanza};
-use crate::pruebas::Pruebas;
+use crate::propia::Propia;
 
 /// Windows corta el texto del ícono a 127 caracteres.
 const LARGO_DEL_TEXTO: usize = 127;
@@ -113,7 +113,7 @@ pub fn preguntar_por_la_mudanza(err: &ErrorDeMudanza) -> Eleccion {
 
 /// El ícono junto al reloj. La primera línea del menú dice el estado, así no hace falta abrir la app para
 /// saberlo.
-pub fn armar_la_bandeja(app: &AppHandle, pruebas: Pruebas) -> tauri::Result<Arc<dyn Fn() + Send + Sync>> {
+pub fn armar_la_bandeja(app: &AppHandle, propia: Propia) -> tauri::Result<Arc<dyn Fn() + Send + Sync>> {
     let bandeja = TrayIconBuilder::with_id("colmena")
         .icon(icono("bandeja")?)
         .show_menu_on_left_click(false)
@@ -123,7 +123,7 @@ pub fn armar_la_bandeja(app: &AppHandle, pruebas: Pruebas) -> tauri::Result<Arc<
             }
         })
         .build(app)?;
-    let del_menu = pruebas.clone();
+    let del_menu = propia.clone();
     app.on_menu_event(move |app, evento| match evento.id().as_ref() {
         "abrir" => mostrar_la_ventana(app),
         "detener" => del_menu.freno.lock().unwrap().frenar("Lo detuviste con \"Detener todo\".".into(), None),
@@ -134,8 +134,8 @@ pub fn armar_la_bandeja(app: &AppHandle, pruebas: Pruebas) -> tauri::Result<Arc<
 
     let app = app.clone();
     let actualizar: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-        let freno = pruebas.freno.lock().unwrap().estado();
-        let vista = vista_de_la_bandeja(&pruebas.ciclo.estado(), &freno, Local::now());
+        let freno = propia.freno.lock().unwrap().estado();
+        let vista = vista_de_la_bandeja(&propia.ciclo.estado(), &freno, Local::now());
         let _ = mostrar_la_vista(&app, &bandeja, &vista);
     });
     actualizar();
@@ -149,11 +149,11 @@ pub fn armar_la_bandeja(app: &AppHandle, pruebas: Pruebas) -> tauri::Result<Arc<
 
 /// "Salir", como `before-quit` en Electron: antes de cerrar frena la sincronización esperando la vuelta en curso,
 /// guarda los pedidos juntados y anota el cierre. Se sale igual si algo falla o tarda.
-fn salir(app: &AppHandle, pruebas: Pruebas) {
+fn salir(app: &AppHandle, propia: Propia) {
     let a_la_vista = ventana_a_la_vista(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        pruebas.al_salir(a_la_vista).await;
+        propia.al_salir(a_la_vista).await;
         app.exit(0);
     });
 }
