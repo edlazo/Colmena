@@ -284,6 +284,30 @@ fn materias_get(id: String, modo: State<Modo>) -> Result<Option<materias::Detall
     con_la_base(&modo, |base| materias::detalle(base, ahora(), &id).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
+/// Sigue o deja de seguir una materia, y devuelve la lista nueva.
+#[tauri::command(async)]
+fn materias_follow(id: String, seguida: bool, app: AppHandle, modo: State<Modo>) -> Result<Vec<materias::Resumen>, String> {
+    if !materias::es_id_de_miel(&id) {
+        return Err("Materia inválida".to_string());
+    }
+    materias::seguir(&mut modo.pruebas()?.base.lock().unwrap(), &id, seguida).map_err(|err| {
+        eprintln!("No se pudo cambiar si se sigue una materia: {err}");
+        "No se pudo guardar el cambio".to_string()
+    })?;
+    let _ = app.emit("materias:changed", ());
+    materias_list(modo)
+}
+
+/// "Ver en MIeL": abre en el navegador una página de MIeL, y ninguna otra dirección.
+#[tauri::command(async)]
+fn miel_open(path: String, modo: State<Modo>) -> Result<(), String> {
+    use material::abrir::Escritorio;
+    if !materias::es_ruta_de_miel(&path) {
+        return Err("Enlace inválido".to_string());
+    }
+    material::en_la_app::EscritorioDeWindows.abrir_en_el_navegador(&format!("{}{path}", modo.pruebas()?.miel))
+}
+
 #[tauri::command(async)]
 fn reminder_list(modo: State<Modo>) -> Result<Vec<recordatorios::Recordatorio>, String> {
     con_la_base(&modo, |base| recordatorios::recordatorios(base).map_err(|_| ErrorDeEspejo::Ilegible))
@@ -605,6 +629,8 @@ fn main() {
             panel_get,
             materias_list,
             materias_get,
+            materias_follow,
+            miel_open,
             reminder_list,
             reminder_confirm,
             reminder_discard,

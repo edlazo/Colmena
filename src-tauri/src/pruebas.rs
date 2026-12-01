@@ -122,6 +122,8 @@ pub struct Pruebas {
     pub textos_del_material: Arc<TextosDelMaterial>,
     pub calendario: Arc<CalendarioDeLaApp>,
     desconexiones: Desconexiones,
+    /// El origen del MIeL falso: "Ver en MIeL" abre sus páginas.
+    pub miel: String,
     /// Lo que abre "Abrir Google Calendar" en Cuenta.
     pub pagina_de_google: String,
 }
@@ -178,7 +180,10 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
             desconexiones: desconexiones.clone(),
         }),
         // Los dos MIeL, el de la carrera y el de ingreso, son el mismo MIeL falso.
-        Box::new(move |_| miel.clone()),
+        Box::new({
+            let miel = miel.clone();
+            move |_| miel.clone()
+        }),
     );
     let freno_de_la_sesion = freno.clone();
     // El ciclo se arma después del servicio, porque sus vueltas usan la sesión.
@@ -308,6 +313,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         textos_del_material,
         calendario: calendario.clone(),
         desconexiones,
+        miel,
         pagina_de_google,
     };
     // Al abrir la app sigue como quedó: si quedó conectada, carga enseguida.

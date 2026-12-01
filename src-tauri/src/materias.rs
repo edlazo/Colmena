@@ -1,6 +1,6 @@
-//! La pantalla de materias, leída de la base del espejo: la lista y todo lo que la app guardó de una
-//! materia. Son las consultas de `src/core/materias/materias-service.ts`, con el mismo resultado
-//! (`src/shared/materias.ts`). Seguir o dejar de seguir una materia cambia la base: no va en el espejo.
+//! La pantalla de materias: la lista y todo lo que la app guardó de una materia, leídas de la base del modo. Son las
+//! consultas de `src/core/materias/materias-service.ts`, con el mismo resultado (`src/shared/materias.ts`). Seguir o
+//! dejar de seguir una materia cambia la base: no va en el espejo.
 
 use std::collections::HashMap;
 
@@ -8,6 +8,7 @@ use chrono::{DateTime, FixedOffset};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
+use crate::base::{Base, ErrorDeBase};
 use crate::panel::{enlace_de_practica, es_docente, sello_local};
 
 type Resultado<T> = rusqlite::Result<T>;
@@ -156,6 +157,33 @@ pub fn detalle(base: &Connection, ahora: DateTime<FixedOffset>, id: &str) -> Res
             })?
             .collect::<Resultado<_>>()?,
     }))
+}
+
+/// Sigue o deja de seguir una materia, como `follow` de `MateriasService`. Al volver a seguirla, lo que tenga en ese
+/// momento cuenta como punto de partida, igual que la primera vez: no llueven avisos de lo viejo.
+pub fn seguir(base: &mut Base, id: &str, seguida: bool) -> Result<(), ErrorDeBase> {
+    base.escribir(|tx| {
+        tx.execute(
+            "UPDATE comisiones
+             SET seguida = ?1,
+                 mensajes_sin_leer = CASE WHEN ?1 THEN NULL ELSE mensajes_sin_leer END,
+                 foro_sin_leer = CASE WHEN ?1 THEN NULL ELSE foro_sin_leer END,
+                 practicas_leidas_el = CASE WHEN ?1 THEN NULL ELSE practicas_leidas_el END
+             WHERE id = ?2 AND seguida <> ?1",
+            params![seguida, id],
+        )
+    })?;
+    Ok(())
+}
+
+/// ¿Es una ruta dentro de MIeL que se puede abrir en el navegador? Solo letras, números y separadores, sin ".." ni
+/// "//", como `isMielPath` (`src/core/miel/links.ts`): nunca otra dirección.
+pub fn es_ruta_de_miel(ruta: &str) -> bool {
+    ruta.len() <= 300
+        && ruta.starts_with('/')
+        && ruta.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'/' | b'.'))
+        && !ruta.contains("..")
+        && !ruta.contains("//")
 }
 
 /// Todas las materias, o solo la de `id`, con sus recordatorios pendientes en una sola consulta.
@@ -422,5 +450,68 @@ mod tests {
         assert!(!es_id_de_miel("10a1"));
         assert!(!es_id_de_miel("1001 OR 1=1"));
         assert!(!es_id_de_miel("١٢٣"));
+    }
+
+    /// Una base propia con las dos materias de `base`, ya leídas.
+    fn base_propia(nombre: &str) -> (Base, std::path::PathBuf) {
+        let carpeta = std::env::temp_dir().join(format!("colmena-materias-{nombre}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&carpeta);
+        let mut base = Base::abrir(carpeta.join("datos.db"), [7; 32], std::sync::Arc::new(ahora)).unwrap();
+        base.escribir(|tx| {
+            tx.execute_batch(
+                "INSERT INTO comisiones (id, nombre, codigo, comision, rol, orden, seguida, mensajes_sin_leer, foro_sin_leer, practicas_leidas_el)
+                 VALUES ('1001', 'Álgebra', '2001', '01-1300', 'Alumno/a', 0, 1, 0, 2, '2026-10-14T10:00:00.000Z'),
+                        ('9001', 'Tutorías-DIIT', 'TUTO_DEP', '01', 'Alumno/a', 1, 1, 3, 4, '2026-10-14T10:00:00.000Z');",
+            )
+        })
+        .unwrap();
+        (base, carpeta)
+    }
+
+    /// Si se sigue, y lo que se leyó la última vez.
+    fn contadores(base: &Base, id: &str) -> (bool, Option<i64>, Option<i64>, Option<String>) {
+        base.conexion()
+            .query_row("SELECT seguida, mensajes_sin_leer, foro_sin_leer, practicas_leidas_el FROM comisiones WHERE id = ?", [id], |f| {
+                Ok((f.get(0)?, f.get(1)?, f.get(2)?, f.get(3)?))
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn dejar_de_seguirla_conserva_lo_leido_y_volver_a_seguirla_empieza_de_cero() {
+        let (mut base, carpeta) = base_propia("seguir");
+        let leida = Some("2026-10-14T10:00:00.000Z".to_string());
+
+        // Seguir una que ya se sigue no cambia nada.
+        seguir(&mut base, "1001", true).unwrap();
+        assert_eq!(contadores(&base, "1001"), (true, Some(0), Some(2), leida.clone()));
+
+        seguir(&mut base, "1001", false).unwrap();
+        assert_eq!(contadores(&base, "1001"), (false, Some(0), Some(2), leida.clone()));
+
+        seguir(&mut base, "1001", true).unwrap();
+        assert_eq!(contadores(&base, "1001"), (true, None, None, None));
+        // La otra materia queda igual, y lo cambiado está en disco.
+        assert_eq!(contadores(&base, "9001"), (true, Some(3), Some(4), leida));
+        let reabierta = Base::abrir(carpeta.join("datos.db"), [7; 32], std::sync::Arc::new(ahora)).unwrap();
+        assert_eq!(contadores(&reabierta, "1001"), (true, None, None, None));
+        std::fs::remove_dir_all(carpeta).unwrap();
+    }
+
+    #[test]
+    fn solo_acepta_rutas_dentro_de_miel() {
+        assert!(es_ruta_de_miel("/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/70002"));
+        assert!(es_ruta_de_miel("/portafolio/entregas/comision/1001/id/613"));
+
+        assert!(!es_ruta_de_miel("https://otro.sitio/"));
+        assert!(!es_ruta_de_miel("//otro.sitio/x"));
+        assert!(!es_ruta_de_miel("/a/../../etc"));
+        assert!(!es_ruta_de_miel("/buscar?q=1"));
+        assert!(!es_ruta_de_miel("/@otro.sitio"));
+        assert!(!es_ruta_de_miel("/a
+"));
+        assert!(!es_ruta_de_miel("mensajeria"));
+        assert!(!es_ruta_de_miel(""));
+        assert!(!es_ruta_de_miel(&format!("/{}", "a".repeat(300))));
     }
 }
