@@ -132,12 +132,16 @@ pub fn armar_la_bandeja(app: &AppHandle, pruebas: Pruebas) -> tauri::Result<Arc<
 /// "Salir", como `before-quit` en Electron: antes de cerrar frena la sincronización esperando la vuelta en curso,
 /// guarda los pedidos juntados y anota el cierre. Se sale igual si algo falla o tarda.
 fn salir(app: &AppHandle, pruebas: Pruebas) {
-    let a_la_vista = app.get_webview_window("principal").is_some_and(|v| v.is_visible().unwrap_or(false));
+    let a_la_vista = ventana_a_la_vista(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         pruebas.al_salir(a_la_vista).await;
         app.exit(0);
     });
+}
+
+pub fn ventana_a_la_vista(app: &AppHandle) -> bool {
+    app.get_webview_window("principal").is_some_and(|v| v.is_visible().unwrap_or(false))
 }
 
 fn mostrar_la_vista(app: &AppHandle, bandeja: &TrayIcon, vista: &VistaDeLaBandeja) -> tauri::Result<()> {
@@ -215,15 +219,22 @@ pub fn mostrar_el_aviso(app: &AppHandle, aviso: &Mostrado) {
     } else {
         "panel"
     };
+    aviso_de_windows(app, &aviso.titulo, &aviso.cuerpo, Some(seccion));
+}
+
+/// Un aviso de Windows. Tocarlo abre la ventana, en la sección que se le pase.
+pub fn aviso_de_windows(app: &AppHandle, titulo: &str, cuerpo: &str, seccion: Option<&'static str>) {
     // Sin instalar, Windows no conoce a la app: los avisos salen a nombre de PowerShell.
     let app_id = if cfg!(debug_assertions) { Toast::POWERSHELL_APP_ID.to_string() } else { app.config().identifier.clone() };
     let app = app.clone();
     let _ = Toast::new(&app_id)
-        .title(&aviso.titulo)
-        .text1(&aviso.cuerpo)
+        .title(titulo)
+        .text1(cuerpo)
         .on_activated(move |_| {
             mostrar_la_ventana(&app);
-            let _ = app.emit("app:navigate", seccion);
+            if let Some(seccion) = seccion {
+                let _ = app.emit("app:navigate", seccion);
+            }
             Ok(())
         })
         .show();

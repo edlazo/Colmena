@@ -15,6 +15,14 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://colmena-material.localhost; frame-src http://colmena-material.localhost; connect-src ipc: http://ipc.localhost http://colmena-material.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENCMjMxNzQ2QTM1NEM5QzAKUldUQXlWU2pSaGNqeTl3YVIxMVd3SW43VnNSWHJoWlkxbUpNbWdYczZMZkdCNVM0Sll1UTlhbW0K",
+      "endpoints": ["https://github.com/edlazo/colmena-releases/releases/download/rust/latest.json"],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],

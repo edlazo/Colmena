@@ -6,7 +6,6 @@
 //! de Electron (el modo espejo). En desarrollo, con `npm run dev:rust`, entra al MIeL falso con su
 //! propia sesión (el modo pruebas).
 
-#[allow(dead_code)] // Lo usa la app en el PR siguiente.
 mod actualizaciones;
 mod archivo_protegido;
 mod avisos;
@@ -43,11 +42,15 @@ mod tema;
 mod vigia;
 mod vuelta;
 
+use std::sync::Arc;
+
 use chrono::{DateTime, FixedOffset};
 use rusqlite::Connection;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
+use actualizaciones::en_la_app::ActualizadorDeTauri;
+use actualizaciones::{ActualizacionesDeLaApp, EstadoDeActualizacion};
 use calendario::servicio::EstadoDelCalendario;
 use ciclo::EstadoDeLaSincronizacion;
 use credenciales::Sitio;
@@ -76,6 +79,9 @@ const VENTANA_LEJOS: &str = "entregas:windowAway";
 /// La carpeta de la app de Electron que se muestra. En desarrollo, la de `npm run dev:fake`, para no
 /// mezclarse con la cuenta real.
 const CARPETA_DE_ELECTRON: &str = if cfg!(debug_assertions) { "Colmena (pruebas)" } else { "Colmena" };
+
+/// Las versiones nuevas de Colmena (Rust). En los dos modos: el instalador está en modo espejo.
+type Actualizaciones = Arc<ActualizacionesDeLaApp<ActualizadorDeTauri>>;
 
 /// De dónde salen los datos que muestra la ventana.
 enum Modo {
@@ -462,8 +468,61 @@ fn entregas_set_simulation(on: bool, modo: State<Modo>) -> Result<bool, String> 
     modo.pruebas()?.simulacion.cambiar(on).map_err(|_| "No se pudo guardar el modo simulación".to_string())
 }
 
+#[tauri::command(async)]
+fn updates_get_state(actualizaciones: State<Actualizaciones>) -> EstadoDeActualizacion {
+    actualizaciones.estado()
+}
+
+/// "Buscar actualizaciones".
+#[tauri::command]
+async fn updates_check(actualizaciones: State<'_, Actualizaciones>) -> Result<EstadoDeActualizacion, ()> {
+    Ok(actualizaciones.buscar().await)
+}
+
+/// "Actualizar": cierra la app como "Salir" (en modo pruebas, esperando la vuelta en curso) e instala la versión
+/// nueva. Si sale bien, no vuelve.
+#[tauri::command]
+async fn updates_install(app: AppHandle, modo: State<'_, Modo>, actualizaciones: State<'_, Actualizaciones>) -> Result<bool, ()> {
+    if !actualizaciones.se_puede_instalar() {
+        return Ok(false);
+    }
+    if let Modo::Pruebas(pruebas) = modo.inner() {
+        pruebas.al_salir(escritorio::ventana_a_la_vista(&app)).await;
+    }
+    let instalada = actualizaciones.instalar();
+    if !instalada {
+        // La sincronización ya quedó frenada: se sale igual, y la versión nueva se vuelve a bajar al abrir la app.
+        let cuerpo = "Colmena se cerró. Volvé a abrirla: la versión nueva se baja de nuevo.";
+        escritorio::aviso_de_windows(&app, "No se pudo instalar la actualización", cuerpo, None);
+        app.exit(0);
+    }
+    Ok(instalada)
+}
+
+/// Busca versiones nuevas al abrir la app y una vez por día, avisa a la ventana cada cambio y, lista una, avisa en
+/// Windows.
+fn armar_las_actualizaciones(app: &AppHandle) -> Actualizaciones {
+    let mirar = app.clone();
+    let entregando = move || matches!(mirar.state::<Modo>().inner(), Modo::Pruebas(pruebas) if pruebas.entregas.en_curso());
+    let version = app.package_info().version.to_string();
+    let actualizaciones = Arc::new(ActualizacionesDeLaApp::new(ActualizadorDeTauri::de_la_app(app), version, Arc::new(chrono::Local::now), entregando));
+    let avisar = app.clone();
+    actualizaciones.al_cambiar(move |estado| {
+        let _ = avisar.emit("updates:changed", estado);
+    });
+    let avisar = app.clone();
+    actualizaciones.al_estar_lista(move |version| {
+        let cuerpo = "Tocá \"Actualizar\" para instalarla, o se instala sola la próxima vez que salgas.";
+        escritorio::aviso_de_windows(&avisar, &format!("Colmena {version} está lista"), cuerpo, None);
+    });
+    let corriendo = actualizaciones.clone();
+    tauri::async_runtime::spawn(async move { corriendo.correr().await });
+    actualizaciones
+}
+
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let datos = app.path().data_dir()?;
             match pruebas::miel_falso() {
@@ -485,6 +544,7 @@ fn main() {
             // El modo va solo en la app, no en la ventana: en Windows el tema propio de la ventana le
             // gana al de la app, y `theme_set` dejaría de cambiarla. La ventana nace con el de la app.
             app.set_theme(modo.tema());
+            app.manage(armar_las_actualizaciones(app.handle()));
 
             let ventana = WebviewWindowBuilder::new(app, "principal", WebviewUrl::App("tauri.html".into()))
                 .title("Colmena")
@@ -578,10 +638,27 @@ fn main() {
             calendar_disconnect,
             calendar_dismiss,
             calendar_open_google,
+            updates_get_state,
+            updates_check,
+            updates_install,
             tema::theme_set
         ])
-        .run(tauri::generate_context!())
-        .expect("no se pudo abrir Colmena (Rust)");
+        .build(tauri::generate_context!())
+        .expect("no se pudo abrir Colmena (Rust)")
+        .run({
+            let mut salir = false;
+            move |app, evento| match evento {
+                tauri::RunEvent::ExitRequested { .. } => salir = true,
+                // Al salir, una versión lista se instala sola, sin volver a abrir la app. Si Windows se apaga o un
+                // instalador la cierra, llega `Exit` sin que nadie haya pedido salir: no es momento de instalar.
+                tauri::RunEvent::Exit if salir => {
+                    if let Some(actualizaciones) = app.try_state::<Actualizaciones>() {
+                        actualizaciones.al_salir();
+                    }
+                }
+                _ => {}
+            }
+        });
 }
 
 #[cfg(test)]
