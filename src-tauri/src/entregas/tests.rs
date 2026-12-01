@@ -359,6 +359,37 @@ async fn la_misma_confirmacion_pedida_dos_veces_sale_una_sola_vez_y_da_el_mismo_
 }
 
 #[tokio::test]
+async fn hay_una_entrega_en_curso_durante_la_cuenta_para_deshacer_y_mientras_sale() {
+    let reloj = Arc::new(Mutex::new(a_las(10, 5, 0)));
+    let hora = reloj.clone();
+    let e = Entregas::new(Falsas::default(), Alrededor::default(), Arc::new(move || *hora.lock().unwrap()));
+    assert!(!e.en_curso());
+
+    e.cuenta(true);
+    assert!(e.en_curso());
+    e.cuenta(false);
+    assert!(!e.en_curso());
+
+    // Si la ventana se cae en plena cuenta y no avisa que terminó, al rato deja de contar.
+    e.cuenta(true);
+    *reloj.lock().unwrap() = a_las(10, 5, 29);
+    assert!(e.en_curso());
+    *reloj.lock().unwrap() = a_las(10, 5, 31);
+    assert!(!e.en_curso());
+
+    let soltar = Arc::new(Notify::new());
+    let e = leidas(Falsas { soltar_la_entrega: Some(soltar.clone()), ..Falsas::default() }, Alrededor::default()).await;
+    let mirar = async {
+        hasta_que(|| e.paginas.entregas_que_salieron() == 1).await;
+        assert!(e.en_curso() && e.ocupada());
+        soltar.notify_one();
+    };
+    let (resultado, ()) = tokio::join!(e.enviar(pedido(), tp(), real("a")), mirar);
+    assert!(resultado.is_ok());
+    assert!(!e.en_curso() && !e.ocupada());
+}
+
+#[tokio::test]
 async fn mientras_sale_una_entrega_no_deja_salir_otra() {
     let soltar = Arc::new(Notify::new());
     let e = leidas(Falsas { soltar_la_entrega: Some(soltar.clone()), ..Falsas::default() }, Alrededor::default()).await;
@@ -552,6 +583,24 @@ async fn en_modo_simulacion_hace_todo_menos_el_envio() {
     let comprobante = ComprobanteDeEntrega { simulada: true, ..comprobante() };
     assert_eq!(resultado, Ok(ResultadoDeEntrega::Simulada { comprobante }));
     assert_eq!(e.paginas.pedidos(), ["formulario 1001/90001"]);
+}
+
+#[test]
+fn el_resultado_le_llega_a_la_ventana_como_en_electron() {
+    let registrada = ResultadoDeEntrega::Registrada { comprobante: comprobante(), en_miel: EntregaEnMiel { fecha: "2026-10-17T10:05:12".into(), numero: Some(2) } };
+    assert_eq!(
+        serde_json::to_value(registrada).unwrap(),
+        serde_json::json!({
+            "estado": "registrada",
+            "comprobante": { "fecha": "2026-10-17T10:05", "archivo": "tp.pdf", "bytes": 4, "simulada": false },
+            "enMiel": { "fecha": "2026-10-17T10:05:12", "numero": 2 }
+        })
+    );
+    let sin_confirmar = ResultadoDeEntrega::SinConfirmar { comprobante: comprobante(), detalle: "x".into() };
+    assert_eq!(serde_json::to_value(sin_confirmar).unwrap()["estado"], "sinConfirmar");
+    let pedido: PedidoDeEntrega =
+        serde_json::from_value(serde_json::json!({ "comisionId": "1001", "practicaId": "90001", "docente": "0", "grupo": null, "mensaje": "" })).unwrap();
+    assert_eq!(pedido, self::pedido());
 }
 
 #[test]

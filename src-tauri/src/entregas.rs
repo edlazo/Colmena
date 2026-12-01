@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use chrono::{DateTime, Local, TimeDelta};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 use unicode_normalization::UnicodeNormalization;
@@ -19,13 +20,19 @@ use crate::panel::{iso, sello_local};
 use crate::sesion_frenada::ErrorDePedido;
 use crate::subida::{self, ArchivoSubido, Subida};
 
+pub mod datos;
+pub mod en_la_app;
 pub mod pendientes;
+pub mod simulacion;
 
 /// Lo más que acepta MIeL por entrega (`MAX_BYTES`).
 pub const MAX_BYTES: usize = 40 * 1024 * 1024;
 
 /// El largo máximo del mensaje para el docente, contado como `length` de JavaScript (`MAX_MENSAJE`).
 pub const MAX_MENSAJE: usize = 2000;
+
+/// La cuenta para deshacer dura 10 segundos: si la ventana no avisa que terminó, a los 30 se da por terminada.
+const DURA_LA_CUENTA: TimeDelta = TimeDelta::seconds(30);
 
 /// Lo que la ventana pide entregar. El archivo va aparte.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -152,6 +159,8 @@ struct Estado {
     saliendo: bool,
     /// La app se está cerrando: ya no sale ninguna subida.
     cerrando: bool,
+    /// Hasta cuándo dura la cuenta para deshacer que avisó la ventana.
+    cuenta_hasta: Option<DateTime<Local>>,
 }
 
 pub struct Entregas<P, A> {
@@ -235,6 +244,19 @@ impl<P: PaginasDeEntrega, A: AlrededorDeLaEntrega> Entregas<P, A> {
     /// ¿Hay una entrega saliendo hacia MIeL?
     pub fn ocupada(&self) -> bool {
         self.estado.lock().unwrap().saliendo
+    }
+
+    /// La cuenta para deshacer vive en la ventana: avisa cuándo empieza y cuándo termina. Si la ventana se cae sin
+    /// avisar, deja de contar sola al rato, para no trabar nada para siempre.
+    pub fn cuenta(&self, prendida: bool) {
+        self.estado.lock().unwrap().cuenta_hasta = prendida.then(|| (self.reloj)() + DURA_LA_CUENTA);
+    }
+
+    /// ¿Hay una entrega en curso, en la cuenta para deshacer o saliendo? Mientras tanto no se instala una actualización.
+    #[allow(dead_code)] // Lo usan las actualizaciones, que todavía no están en Rust.
+    pub fn en_curso(&self) -> bool {
+        let cuenta_hasta = self.estado.lock().unwrap().cuenta_hasta;
+        self.ocupada() || cuenta_hasta.is_some_and(|hasta| (self.reloj)() < hasta)
     }
 
     /// Al salir de la app: termina cuando no queda ningún archivo subiendo, porque cortarlo lo deja a medias. La

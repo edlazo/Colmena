@@ -4,13 +4,13 @@ import { createTauriApi, tauriCommand, type TauriBridge } from '../src/renderer/
 
 /** Un Tauri de mentira: anota cada comando y deja disparar eventos a mano. */
 function fakeBridge(reply: unknown = null) {
-  const calls: { command: string; args?: Record<string, unknown> }[] = []
+  const calls: { command: string; args?: Record<string, unknown> | Uint8Array; options?: { headers: Record<string, string> } }[] = []
   const handlers = new Map<string, ((event: { payload: unknown }) => void)[]>()
   const pending: (() => void)[] = []
   let unlistened = 0
   const bridge: TauriBridge = {
-    invoke: async <T>(command: string, args?: Record<string, unknown>) => {
-      calls.push(args === undefined ? { command } : { command, args })
+    invoke: async <T>(command: string, args?: Record<string, unknown> | Uint8Array, options?: { headers: Record<string, string> }) => {
+      calls.push(args === undefined ? { command } : options === undefined ? { command, args } : { command, args, options })
       return reply as T
     },
     listen: <T>(event: string, handler: (event: { payload: T }) => void) =>
@@ -110,11 +110,26 @@ describe('createTauriApi', () => {
     expect(fake.unlistened()).toBe(1)
   })
 
-  it('rechaza una entrega sin mandar nada a Rust', async () => {
-    const fake = fakeBridge()
-    await expect(createTauriApi(fake.bridge).entregas.send({} as never, {} as never, {} as never)).rejects.toThrow(
-      'Las entregas todavía no están en Colmena (Rust)'
-    )
-    expect(fake.calls).toEqual([])
+  it('manda el archivo entero como cuerpo y el pedido, el nombre y la confirmación como cabeceras', async () => {
+    const fake = fakeBridge({ estado: 'simulada' })
+    const pedido = { comisionId: '1001', practicaId: '90001', docente: '0', grupo: null, mensaje: 'Va la ñ.' }
+    const envio = { token: '0f8e5c1a-3b2d-4c6e-9a7b-1d2e3f4a5b6c', simulada: true }
+
+    const resultado = await createTauriApi(fake.bridge).entregas.send(pedido, new File([new Uint8Array([37, 80, 68, 70])], 'TP 1 – Pérez.pdf'), envio)
+
+    expect(resultado).toEqual({ estado: 'simulada' })
+    expect(fake.calls).toEqual([
+      {
+        command: 'entregas_send',
+        args: new Uint8Array([37, 80, 68, 70]),
+        options: {
+          headers: {
+            pedido: encodeURIComponent(JSON.stringify(pedido)),
+            archivo: 'TP%201%20%E2%80%93%20P%C3%A9rez.pdf',
+            envio: encodeURIComponent(JSON.stringify(envio))
+          }
+        }
+      }
+    ])
   })
 })

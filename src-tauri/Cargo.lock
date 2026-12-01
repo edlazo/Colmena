@@ -533,6 +533,7 @@ dependencies = [
  "fancy-regex",
  "form_urlencoded",
  "http-body",
+ "percent-encoding",
  "regex",
  "rusqlite",
  "scraper",

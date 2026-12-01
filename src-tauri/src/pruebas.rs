@@ -20,7 +20,10 @@ use crate::ciclo::{Ciclo, CorrerVuelta, HistorialEnLaBase};
 use crate::cliente::ClienteMiel;
 use crate::credenciales::ArchivoDeCredenciales;
 use crate::cuenta::DatosEnLaBase;
+use crate::entregas::en_la_app::{AlrededorEnLaApp, EntregasDeLaApp, PaginasDeLaApp};
 use crate::entregas::pendientes::EntregasPendientes;
+use crate::entregas::simulacion::Simulacion;
+use crate::entregas::Entregas;
 use crate::escritorio;
 use crate::freno::{EstadoDelFreno, Freno};
 use crate::guardado::Guardado;
@@ -44,6 +47,9 @@ const IDIOMA: &str = "es-419";
 /// salir nunca queda colgado.
 const ESPERA_AL_SALIR: Duration = Duration::from_secs(10);
 
+/// Lo más que espera "Salir" a que termine de subir una entrega que sigue avanzando (`UPLOAD_QUIT_MAX_MS`).
+const ESPERA_A_LA_ENTREGA_AL_SALIR: Duration = Duration::from_secs(5 * 60);
+
 /// Cada cuánto se mira si la PC volvió de estar suspendida.
 const REVISAR_LA_SUSPENSION: Duration = Duration::from_secs(10);
 
@@ -54,6 +60,8 @@ pub struct Pruebas {
     pub freno: Arc<Mutex<Freno>>,
     pub base: Arc<Mutex<Base>>,
     pub recordatorios: Arc<Recordatorios>,
+    pub entregas: Arc<EntregasDeLaApp>,
+    pub simulacion: Arc<Simulacion>,
 }
 
 /// La dirección del MIeL falso, si la app corre en desarrollo y la variable apunta a esta misma PC.
@@ -115,7 +123,18 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     // La bandeja se arma al final, pero el freno y el ciclo la actualizan desde antes.
     let bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>> = Arc::default();
     let pendientes = Arc::new(EntregasPendientes::new(base.clone(), Arc::new(chrono::Local::now)));
-    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), pendientes, bandeja.clone());
+    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), pendientes.clone(), bandeja.clone());
+    // El modo simulación es de esta PC, no de la cuenta: va aparte, en la carpeta de datos.
+    let simulacion = Arc::new(Simulacion::new(carpeta.join("simulacion.txt")));
+    let alrededor = AlrededorEnLaApp {
+        app: app.clone(),
+        simulacion: simulacion.clone(),
+        pendientes,
+        guardado: Guardado::new(base.clone(), Arc::new(|| chrono::Local::now().fixed_offset())),
+        recordatorios: recordatorios.clone(),
+        avisador: avisador.clone(),
+    };
+    let entregas = Arc::new(Entregas::new(PaginasDeLaApp(servicio.clone()), alrededor, Arc::new(chrono::Local::now)));
     let _ = ciclo_de_la_sesion.set(ciclo.clone());
 
     let ventana = app.clone();
@@ -165,7 +184,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         freno_que_vence.lock().unwrap().estado();
     });
 
-    let pruebas = Pruebas { servicio, ciclo, freno, base, recordatorios };
+    let pruebas = Pruebas { servicio, ciclo, freno, base, recordatorios, entregas, simulacion };
     let _ = bandeja.set(escritorio::armar_la_bandeja(app, pruebas.clone())?);
 
     // Los avisos de entregas cercanas no dependen de MIeL: salen aunque la sincronización esté en pausa.
@@ -209,10 +228,15 @@ impl Pruebas {
         }
     }
 
-    /// Antes de salir, como `before-quit`: frena la sincronización y espera la vuelta en curso, guarda los
-    /// pedidos que el registro juntó en memoria y, si la ventana estaba a la vista, anota el cierre. Con la
-    /// ventana escondida queda el momento en que se escondió: lo de después no se vio.
+    /// Antes de salir, como `before-quit`: espera la entrega que esté subiendo, frena la sincronización y espera
+    /// la vuelta en curso, guarda los pedidos que el registro juntó en memoria y, si la ventana estaba a la vista,
+    /// anota el cierre. Con la ventana escondida queda el momento en que se escondió: lo de después no se vio.
     pub async fn al_salir(&self, ventana_a_la_vista: bool) {
+        // Una entrega en camino se espera entera antes de cerrar nada: cortarla deja un archivo a medio subir. Si
+        // MIeL no responde tiene su propio límite, y si avanza muy despacio, este tope.
+        if tokio::time::timeout(ESPERA_A_LA_ENTREGA_AL_SALIR, self.entregas.al_cerrar()).await.is_err() {
+            eprintln!("La entrega en camino tardó demasiado: se sale igual.");
+        }
         let ordenar = async {
             self.ciclo.detener().await;
             self.servicio.con_el_cliente(async |cliente| cliente.sesion().guardar_el_registro()).await;

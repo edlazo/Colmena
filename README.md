@@ -152,6 +152,7 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 - [x] R2. Vuelta, horarios y sincronización: el guardado de lo que se lee (comparado con Electron con el escenario de `fixtures/espejo/guardado/`), las páginas que lee la vuelta, la vuelta, los horarios y el ciclo de vueltas. Con `npm run dev:rust` sincroniza sola contra el MIeL falso
 - [x] R2. Notificaciones de Windows y bandeja: qué avisar y el historial (como `Notifier`), los avisos de Windows y en la app, y el ícono junto al reloj con "Detener todo". Por ahora solo en el modo pruebas: cerrar la ventana la esconde y se sale desde la bandeja
 - [x] R2. Recordatorios: los plazos que se encuentran en lo que se lee de MIeL, lo que hace la persona desde el panel y la pantalla de recordatorios, y la revisión después de cada vuelta. Por ahora solo en el modo pruebas
-- [ ] R2. Entregas (con el modo simulación), Google Calendar y material
+- [x] R2. Entregas: el formulario de la práctica, el envío del archivo como lo manda Chrome, la comprobación en MIeL, el modo simulación y las entregas sin confirmar que se siguen buscando en cada vuelta. El archivo llega entero desde la ventana, que en Tauri no ve rutas. Por ahora solo en el modo pruebas
+- [ ] R2. Google Calendar y material
 - [ ] R3. Actualizaciones con el actualizador de Tauri
 - [ ] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real
