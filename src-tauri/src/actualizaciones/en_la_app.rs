@@ -1,4 +1,4 @@
-//! El actualizador de Tauri, que busca en el canal de Colmena (Rust) de `edlazo/colmena-releases` (el `latest.json`
+//! El actualizador de Tauri, que busca en el canal de Colmena (Rust) de `edlazo/Colmena` (el `latest.json`
 //! de `tauri.conf.json`) y solo instala versiones firmadas con la clave de Colmena (Rust).
 
 use std::sync::Mutex;

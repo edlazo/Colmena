@@ -1,14 +1,14 @@
-// Publica una versión de Colmena (Rust) en el repositorio de releases (`npm run publicar:rust`, con GH_TOKEN). Va en el
-// mismo repositorio que la de Electron, pero como prerelease: la Colmena de Electron busca la última release que no es
-// prerelease, así que nunca la ve. Las apps del modo real leen el `latest.json` de la release fija `colmena`, que se
-// cambia recién al final, con la versión ya subida y publicada. Las de modo espejo miran otra, `rust`, donde no se
-// publica nada: si vieran esta, se actualizarían al modo real sin que nadie lo decida.
+// Publica una versión de Colmena (Rust) en las releases de este repositorio (`npm run publicar:rust`, con GH_TOKEN). La
+// de Electron se publica en colmena-releases, que es donde buscan las apps instaladas. Las apps del modo real leen el
+// `latest.json` de la release fija `colmena`, que se cambia recién al final, con la versión ya subida y publicada. Las de
+// modo espejo miran otra, `rust`, donde no se publica nada: si vieran esta, se actualizarían al modo real sin que nadie
+// lo decida.
 //
 // El instalador se firma con la clave de Colmena (Rust), en `%USERPROFILE%\.tauri\colmena-rust.key`
 // (o la ruta de COLMENA_RUST_KEY). Si tiene contraseña, va en TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Para elegir la clave no
 // sirve TAURI_SIGNING_PRIVATE_KEY: Tauri también acepta ahí la clave misma, y el script se la pasa a Tauri como ruta. Sin
 // esa clave, las apps instaladas no aceptan versiones nuevas.
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,12 +18,12 @@ import { buildReal } from './instalador-real.mjs'
 const API = 'https://api.github.com'
 const UPLOADS = 'https://uploads.github.com'
 const OWNER = 'edlazo'
-const REPO = 'colmena-releases'
+const REPO = 'Colmena'
 
 /** La release fija con el `latest.json` que leen las apps del modo real (`endpoints` de tauri.real.conf.json). */
 export const CHANNEL_TAG = 'colmena'
 
-/** Prerelease y nunca "la última": así la Colmena de Electron no la toma por una versión suya. */
+/** Prerelease y nunca "la última": hasta el cambio, la versión para todos es la de Electron. */
 const HIDDEN = { prerelease: true, make_latest: 'false' }
 
 /** Las releases que GitHub da por página, lo más que deja. */
@@ -70,10 +70,20 @@ export async function replaceAsset({ fetchFn = fetch, token, release, name, data
   return github(fetchFn, token, 'PATCH', `/repos/${OWNER}/${REPO}/releases/assets/${uploaded.id}`, { name })
 }
 
-/** Publica el borrador, sin dejar de ser prerelease. */
-export async function publishRelease({ fetchFn = fetch, token, release }) {
+/** Publica el borrador, sin dejar de ser prerelease, con el tag en el commit del que se armó. */
+export async function publishRelease({ fetchFn = fetch, token, release, commit }) {
   if (!release.draft) return release
-  return github(fetchFn, token, 'PATCH', `/repos/${OWNER}/${REPO}/releases/${release.id}`, { draft: false, ...HIDDEN })
+  return github(fetchFn, token, 'PATCH', `/repos/${OWNER}/${REPO}/releases/${release.id}`, { draft: false, target_commitish: commit, ...HIDDEN })
+}
+
+/** Corta si lo que se va a armar no es un commit que esté en GitHub: cada versión tiene que tener su código a la vista. */
+export async function checkSource({ fetchFn = fetch, token, commit, changes }) {
+  if (changes) throw new Error('Hay cambios sin commitear: la versión no sería la del commit.')
+  try {
+    await github(fetchFn, token, 'GET', `/repos/${OWNER}/${REPO}/commits/${commit}`)
+  } catch (err) {
+    throw new Error(`No se pudo comprobar que el commit ${commit} esté subido a ${OWNER}/${REPO}.`, { cause: err })
+  }
 }
 
 /** Firma algo cualquiera: si la contraseña falta o no es, se sabe antes de crear la release y de armar. */
@@ -97,7 +107,7 @@ export function manifest({ version, signature, url, date = new Date() }) {
 
 async function main() {
   const token = process.env.GH_TOKEN
-  if (!token) throw new Error('Falta GH_TOKEN: un token de GitHub que pueda escribir en el repositorio de releases.')
+  if (!token) throw new Error('Falta GH_TOKEN: un token de GitHub que pueda escribir en edlazo/Colmena.')
   const key = process.env.COLMENA_RUST_KEY ?? join(homedir(), '.tauri', 'colmena-rust.key')
   if (!existsSync(key) || !existsSync(`${key}.pub`)) throw new Error(`Falta la clave de firma de Colmena (Rust) en ${key}.`)
   const conf = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
@@ -107,6 +117,9 @@ async function main() {
   }
   checkKey(key)
   const version = conf.version
+  const git = (...args) => execFileSync('git', args, { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }).trim()
+  const commit = git('rev-parse', 'HEAD')
+  await checkSource({ token, commit, changes: git('status', '--porcelain') })
 
   const release = await prepareRelease({ token, tag: `rust-v${version}`, name: `Colmena (Rust) ${version}`, draft: true })
   console.log(`Release ${release.tag_name} lista para subir (${release.draft ? 'borrador' : 'ya publicada'}).`)
@@ -116,7 +129,7 @@ async function main() {
   const signature = readFileSync(`${installer}.sig`, 'utf8').trim()
   // Sin espacios ni paréntesis: GitHub los cambia en el nombre de los archivos.
   const asset = await uploadAsset({ token, release, name: `Colmena-Rust_${version}_x64-setup.exe`, data: readFileSync(installer), contentType: 'application/octet-stream' })
-  const published = await publishRelease({ token, release })
+  const published = await publishRelease({ token, release, commit })
   console.log(`Publicada: ${published.html_url}`)
 
   const channel = await prepareRelease({ token, tag: CHANNEL_TAG, name: 'Colmena: canal de versiones', draft: false })

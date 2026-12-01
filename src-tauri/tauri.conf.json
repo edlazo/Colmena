@@ -18,7 +18,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENCMjMxNzQ2QTM1NEM5QzAKUldUQXlWU2pSaGNqeTl3YVIxMVd3SW43VnNSWHJoWlkxbUpNbWdYczZMZkdCNVM0Sll1UTlhbW0K",
-      "endpoints": ["https://github.com/edlazo/colmena-releases/releases/download/rust/latest.json"],
+      "endpoints": ["https://github.com/edlazo/Colmena/releases/download/rust/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
     }
