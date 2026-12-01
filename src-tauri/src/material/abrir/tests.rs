@@ -279,3 +279,31 @@ fn el_visor_recibe_cada_archivo_con_su_tipo() {
     assert_eq!(tipo_para_el_visor(Path::new("1-esquema.png")), "image/png");
     assert_eq!(tipo_para_el_visor(Path::new("1-sin-extension")), "application/octet-stream");
 }
+
+#[test]
+fn el_visor_sirve_solo_lo_bajado_y_le_da_permiso_solo_a_la_ventana() {
+    let carpeta = std::env::temp_dir().join(format!("colmena-visor-{}", std::process::id()));
+    fs::create_dir_all(&carpeta).unwrap();
+    let pdf = carpeta.join("1-guia.pdf");
+    fs::write(&pdf, "pdf").unwrap();
+    let pedir = |ruta: &str, origen: &str, desarrollo: bool| {
+        let pedido = Request::builder().uri(format!("http://colmena-material.localhost{ruta}")).header("Origin", origen).body(Vec::new()).unwrap();
+        servir_al_visor(&pedido, desarrollo, |comision_id, id| ((comision_id, id) == ("1001", "1")).then(|| pdf.clone()))
+    };
+    let permiso = |respuesta: &Response<Vec<u8>>| respuesta.headers().get("Access-Control-Allow-Origin").map(|p| p.to_str().unwrap().to_string());
+
+    let respuesta = pedir("/archivo/1001/1", "http://tauri.localhost", false);
+    assert_eq!((respuesta.status().as_u16(), respuesta.body().as_slice()), (200, &b"pdf"[..]));
+    assert_eq!(respuesta.headers()["Content-Type"], "application/pdf");
+    assert_eq!(respuesta.headers()["X-Content-Type-Options"], "nosniff");
+    assert_eq!(respuesta.headers()["Vary"], "Origin");
+    assert_eq!(permiso(&respuesta).as_deref(), Some("http://tauri.localhost"));
+
+    assert_eq!(permiso(&pedir("/archivo/1001/1", "http://localhost:5174", true)).as_deref(), Some("http://localhost:5174"));
+    assert_eq!(permiso(&pedir("/archivo/1001/1", "http://localhost:5174", false)), None);
+    assert_eq!(permiso(&pedir("/archivo/1001/1", "https://example.com", true)), None);
+    for ruta in ["/archivo/1001/2", "/archivo/1001", "/archivo/1001/1/x", "/otro/1001/1", "/archivo/../1", "/archivo/1001/a", "/"] {
+        let respuesta = pedir(ruta, "http://tauri.localhost", false);
+        assert_eq!((respuesta.status().as_u16(), respuesta.body().len()), (404, 0), "{ruta}");
+    }
+}

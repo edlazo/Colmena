@@ -12,7 +12,7 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://colmena-material.localhost; frame-src http://colmena-material.localhost; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://colmena-material.localhost; frame-src http://colmena-material.localhost; connect-src ipc: http://ipc.localhost http://colmena-material.localhost"
     }
   },
   "bundle": {

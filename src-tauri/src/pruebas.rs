@@ -35,6 +35,7 @@ use crate::material::en_la_app::{
     AbridorDeLaApp, AlrededorDeLaAperturaEnLaApp, BajadaDeLaApp, DatosConMaterial, EscritorioDeWindows, PaginasDelMaterialDeLaApp,
 };
 use crate::material::pantalla::PantallaDelMaterial;
+use crate::material::textos::TextosDelMaterial;
 use crate::material::Archivos;
 use crate::panel::{self, iso};
 use crate::recordatorios::Recordatorios;
@@ -79,6 +80,7 @@ pub struct Pruebas {
     pub pantalla_del_material: Arc<PantallaDelMaterial>,
     pub bajada_del_material: Arc<BajadaDeLaApp>,
     pub abridor_del_material: Arc<AbridorDeLaApp>,
+    pub textos_del_material: Arc<TextosDelMaterial>,
 }
 
 /// La dirección del MIeL falso, si la app corre en desarrollo y la variable apunta a esta misma PC.
@@ -150,6 +152,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     let _ = material_de_la_cuenta.set(material.clone());
     let bajando = material.clone();
     let textos = Archivos::new(carpeta.join(TEXTOS_DEL_MATERIAL));
+    let textos_del_material = Arc::new(TextosDelMaterial::new(base.clone(), textos.clone()));
     let pantalla_del_material = Arc::new(PantallaDelMaterial::new(base.clone(), Box::new(move || bajando.bajando()), textos));
     let alrededor_de_la_apertura = AlrededorDeLaAperturaEnLaApp { app: app.clone(), bajada: material.clone(), servicio: servicio.clone() };
     let abridor_del_material = Arc::new(AbridorDelMaterial::new(
@@ -232,6 +235,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         pantalla_del_material,
         bajada_del_material,
         abridor_del_material,
+        textos_del_material,
     };
     let _ = bandeja.set(escritorio::armar_la_bandeja(app, pruebas.clone())?);
 

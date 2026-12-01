@@ -6,11 +6,14 @@ use std::sync::{Arc, Mutex};
 
 use rusqlite::OptionalExtension;
 use serde::Serialize;
+use tauri::http::{Request, Response};
 
 use super::bajador::VERSION;
+use super::textos::es_la_ventana;
 use super::{formato, nombre_del_archivo, tipo_guardado, Archivos, Formato};
 use crate::base::{Base, ErrorDeBase};
 use crate::ciclo::RelojLocal;
+use crate::materias::es_id_de_miel;
 use crate::paginas::TipoDeElemento;
 use crate::panel::iso;
 
@@ -210,7 +213,7 @@ impl<E: Escritorio, A: AlrededorDeLaApertura> AbridorDelMaterial<E, A> {
 }
 
 /// El tipo con el que el visor recibe un PDF o una imagen.
-pub fn tipo_para_el_visor(ruta: &std::path::Path) -> &'static str {
+fn tipo_para_el_visor(ruta: &std::path::Path) -> &'static str {
     let extension = ruta.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     match extension.as_str() {
         "pdf" => "application/pdf",
@@ -221,6 +224,29 @@ pub fn tipo_para_el_visor(ruta: &std::path::Path) -> &'static str {
         "bmp" => "image/bmp",
         _ => "application/octet-stream",
     }
+}
+
+/// Atiende el protocolo del visor: los PDF y las imágenes ya bajados, pedidos por comisión y número, y nada más.
+/// `ruta_de` dice dónde está cada uno.
+pub fn servir_al_visor(pedido: &Request<Vec<u8>>, desarrollo: bool, ruta_de: impl FnOnce(&str, &str) -> Option<PathBuf>) -> Response<Vec<u8>> {
+    let no_esta = || Response::builder().status(404).body(Vec::new()).unwrap();
+    let partes: Vec<&str> = pedido.uri().path().split('/').collect();
+    let ["", "archivo", comision_id, id] = partes[..] else { return no_esta() };
+    if !es_id_de_miel(comision_id) || !es_id_de_miel(id) {
+        return no_esta();
+    }
+    let Some(ruta) = ruta_de(comision_id, id) else { return no_esta() };
+    let Ok(bytes) = std::fs::read(&ruta) else { return no_esta() };
+    let mut respuesta = Response::builder()
+        .header("Content-Type", tipo_para_el_visor(&ruta))
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Vary", "Origin");
+    // La ventana lee los PDF para sacarles el texto: es otro origen, así que necesita permiso. Nadie más lo recibe.
+    let origen = pedido.headers().get("Origin").and_then(|o| o.to_str().ok()).unwrap_or("");
+    if es_la_ventana(origen, desarrollo) {
+        respuesta = respuesta.header("Access-Control-Allow-Origin", origen);
+    }
+    respuesta.body(bytes).unwrap_or_else(|_| no_esta())
 }
 
 /// Solo `http` y `https`: un `javascript:` o un `file:` no se abre.
