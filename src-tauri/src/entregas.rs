@@ -28,6 +28,8 @@ pub mod simulacion;
 /// Lo más que acepta MIeL por entrega (`MAX_BYTES`).
 pub const MAX_BYTES: usize = 40 * 1024 * 1024;
 
+const MUY_GRANDE: &str = "El archivo pasa los 40 MB que acepta MIeL.";
+
 /// El largo máximo del mensaje para el docente, contado como `length` de JavaScript (`MAX_MENSAJE`).
 pub const MAX_MENSAJE: usize = 2000;
 
@@ -219,7 +221,7 @@ impl<P: PaginasDeEntrega, A: AlrededorDeLaEntrega> Entregas<P, A> {
             return Err("El archivo está vacío.".into());
         }
         if archivo.datos.len() > MAX_BYTES {
-            return Err("El archivo pasa los 40 MB que acepta MIeL.".into());
+            return Err(MUY_GRANDE.into());
         }
 
         let mut campos = vec![
@@ -253,7 +255,6 @@ impl<P: PaginasDeEntrega, A: AlrededorDeLaEntrega> Entregas<P, A> {
     }
 
     /// ¿Hay una entrega en curso, en la cuenta para deshacer o saliendo? Mientras tanto no se instala una actualización.
-    #[allow(dead_code)] // Lo usan las actualizaciones, que todavía no están en Rust.
     pub fn en_curso(&self) -> bool {
         let cuenta_hasta = self.estado.lock().unwrap().cuenta_hasta;
         self.ocupada() || cuenta_hasta.is_some_and(|hasta| (self.reloj)() < hasta)

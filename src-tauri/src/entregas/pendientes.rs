@@ -28,7 +28,6 @@ impl EntregasPendientes {
         EntregasPendientes { base, reloj }
     }
 
-    #[allow(dead_code)] // Lo usan las entregas de la ventana, que llegan en el PR siguiente.
     pub fn anotar(&self, entrega: &EntregaSinConfirmar) -> Resultado<()> {
         self.base.lock().unwrap().escribir(|tx| {
             tx.execute(
@@ -41,7 +40,6 @@ impl EntregasPendientes {
     }
 
     /// Al confirmarla, o si al final no salió.
-    #[allow(dead_code)] // Lo usan las entregas de la ventana, que llegan en el PR siguiente.
     pub fn olvidar(&self, entrega: &EntregaSinConfirmar) -> Resultado<()> {
         self.base.lock().unwrap().escribir(|tx| borrar(tx, &entrega.comision_id, &entrega.practica_id, &entrega.enviada_el))?;
         Ok(())

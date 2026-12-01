@@ -309,6 +309,19 @@ async fn al_bajar_una_version_nueva_de_un_pdf_se_borra_el_texto_de_la_anterior()
 }
 
 #[tokio::test]
+async fn si_el_texto_anterior_no_se_puede_borrar_la_bajada_vale_igual() {
+    let p = prueba("texto-trabado");
+    // Una carpeta con ese nombre no se borra como archivo.
+    let trabado = p.raiz.join("material-texto/1001/1-a1.pdf.txt");
+    fs::create_dir_all(trabado.join("x")).unwrap();
+
+    assert!(p.bajar(&p.pendientes(true)[0]).await.unwrap());
+
+    assert!(trabado.exists());
+    assert!(p.pendientes(true).iter().all(|a| a.id != "1"));
+}
+
+#[tokio::test]
 async fn la_limpieza_borra_el_texto_de_lo_que_ya_no_esta_y_borrar_todo_deja_la_pc_sin_material() {
     let p = prueba("borrar");
     p.primera_hecha().await;

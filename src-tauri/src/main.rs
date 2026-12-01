@@ -37,7 +37,6 @@ mod registro;
 mod servicio_de_sesion;
 mod sesion;
 mod sesion_frenada;
-#[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
 mod subida;
 mod tema;
 mod vigia;
@@ -479,7 +478,7 @@ async fn entregas_send(request: tauri::ipc::Request<'_>, modo: State<'_, Modo>) 
     let nombre = datos::nombre_valido(&datos::de_la_cabecera(cabeceras, "archivo", "Archivo inválido")?)?;
     let envio = datos::envio_valido(&datos::json_de_la_cabecera(cabeceras, "envio", "Envío inválido")?)?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Archivo inválido".into()) };
-    let archivo = ArchivoElegido { nombre, datos: bytes.clone() };
+    let archivo = ArchivoElegido { nombre, datos: datos::archivo_valido(bytes)? };
     let pruebas = modo.pruebas()?;
     let _prioridad = pruebas.servicio.con_prioridad();
     pruebas.entregas.enviar(pedido, archivo, envio).await

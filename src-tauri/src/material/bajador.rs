@@ -26,7 +26,7 @@ use crate::sesion_frenada::ErrorDePedido;
 pub const MAX_INTENTOS: i64 = 3;
 
 /// La versión que muestra MIeL ("subida|bytes"): si cambia, se vuelve a bajar.
-pub(super) const VERSION: &str = "m.subida || '|' || COALESCE(m.bytes, '')";
+pub(crate) const VERSION: &str = "m.subida || '|' || COALESCE(m.bytes, '')";
 
 /// Lo que se le pide a MIeL para bajar. Lo cumple la sesión de la app. La primera bajada corre como tarea aparte,
 /// así que todo tiene que poder pasar de un hilo a otro.
@@ -209,7 +209,10 @@ impl<P: PaginasDelMaterial> Bajador<P> {
         let nombre = nombre_del_archivo(&archivo.id, archivo.archivo.as_deref());
         self.archivos.escribir(&archivo.comision_id, &nombre, bytes)?;
         if formato(&TipoDeElemento::Archivo, archivo.archivo.as_deref()) == Formato::Pdf {
-            self.textos.borrar(&archivo.comision_id, Some(&nombre_del_texto(&nombre)))?;
+            // Si el texto no se puede borrar, la bajada vale igual, como en Electron.
+            if let Err(err) = self.textos.borrar(&archivo.comision_id, Some(&nombre_del_texto(&nombre))) {
+                eprintln!("No se pudo borrar el texto anterior de un PDF: {err}");
+            }
         }
         Ok(())
     }
