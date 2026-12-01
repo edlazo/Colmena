@@ -6,7 +6,7 @@ use chrono::{Local, TimeZone};
 
 use super::*;
 use crate::archivo_protegido::{de_prueba, ArchivoProtegido};
-use crate::freno::{AlmacenDelFreno, DatosDelFreno, Freno};
+use crate::freno::{AlmacenDelFreno, DatosDelFreno, EstadoDelFreno, Freno};
 use crate::sesion::{ErrorDeMiel, Metodo, Pedido, Respuesta};
 use crate::sesion_frenada::{Canal, SesionFrenada};
 
@@ -23,6 +23,8 @@ struct EstadoFalso {
     cookie: bool,
     adentro: bool,
     pagina: Option<String>,
+    /// Los archivos del material no terminan de bajar.
+    lento: bool,
 }
 
 #[derive(Clone)]
@@ -41,6 +43,7 @@ impl MielFalso {
             cookie: false,
             adentro: false,
             pagina: None,
+            lento: false,
         })))
     }
 
@@ -75,6 +78,16 @@ impl Canal for MielFalso {
     async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel> {
         // Como la red: el pedido nunca vuelve en el acto.
         tokio::task::yield_now().await;
+        if pedido.bajada {
+            let lento = self.con(|m| {
+                m.pedidos.push(format!("GET {}", pedido.ruta));
+                m.lento
+            });
+            if lento {
+                std::future::pending::<()>().await;
+            }
+            return Ok(Respuesta { estado: 200, cuerpo: String::new(), bytes: Some(b"archivo".to_vec()) });
+        }
         let mut m = self.0.lock().unwrap();
         let ruta = pedido.ruta.split('?').next().unwrap().to_string();
         let metodo = if pedido.metodo == Metodo::Post { "POST" } else { "GET" };
@@ -556,4 +569,82 @@ fn el_estado_le_llega_a_la_interfaz_como_auth_state() {
         serde_json::json!({ "status": "rejected", "usuario": "alumno", "manual": false })
     );
     assert_eq!(json(sin_conexion("x")), serde_json::json!({ "status": "offline", "usuario": "alumno", "detalle": "x" }));
+}
+
+const ARCHIVO: &str = "/contenido/event/descargarElemento/comision/1/a/a7.pdf/id/7";
+
+/// Espera a que MIeL haya recibido `cuantas` bajadas.
+async fn bajadas(miel: &MielFalso, cuantas: usize) {
+    while miel.pedidos().iter().filter(|p| p.contains(ARCHIVO)).count() < cuantas {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn la_bajada_del_material_cede_el_cliente_a_una_entrega_y_vuelve_a_pedir_el_archivo() {
+    let p = prueba("cede", None);
+    p.miel.con(|m| m.lento = true);
+    let cancelar = CancellationToken::new();
+    let entrega = async {
+        bajadas(&p.miel, 1).await;
+        let prioridad = p.servicio.con_prioridad();
+        // Con el archivo en camino, la entrega usa el cliente sin esperarlo, en todos sus pedidos.
+        for _ in 0..2 {
+            p.servicio.con_el_cliente(async |cliente| cliente.sesion_viva().await.unwrap()).await;
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+        assert_eq!(p.miel.pedidos().iter().filter(|x| x.contains(ARCHIVO)).count(), 1);
+        p.miel.con(|m| m.lento = false);
+        drop(prioridad);
+    };
+
+    let (bajado, ()) = tokio::join!(p.servicio.bajar(ARCHIVO, Clase::PrimeraBajada, &cancelar), entrega);
+
+    assert_eq!(bajado.ok(), Some(b"archivo".to_vec()));
+    assert_eq!(p.miel.pedidos().iter().filter(|x| x.contains(ARCHIVO)).count(), 2);
+    assert_eq!(p.freno.lock().unwrap().estado(), EstadoDelFreno::EnMarcha);
+}
+
+#[tokio::test(start_paused = true)]
+async fn un_corte_de_la_bajada_vale_tambien_mientras_espera_a_una_entrega() {
+    let p = prueba("cede-corte", None);
+    p.miel.con(|m| m.lento = true);
+    let cancelar = CancellationToken::new();
+    let cortar = async {
+        bajadas(&p.miel, 1).await;
+        let _prioridad = p.servicio.con_prioridad();
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        cancelar.cancel();
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    };
+
+    let (bajado, ()) = tokio::join!(p.servicio.bajar(ARCHIVO, Clase::PrimeraBajada, &cancelar), cortar);
+
+    assert!(matches!(bajado, Err(ErrorDeLectura::Pedido(ErrorDePedido::Cancelado))));
+    assert_eq!(p.miel.pedidos().iter().filter(|x| x.contains(ARCHIVO)).count(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn los_cortes_de_una_entrega_no_hacen_saltar_el_freno() {
+    // Dentro de una vuelta no se vuelve a pedir; aparte, un número acotado de veces. Lo que queda va en la próxima.
+    for (clase, pedidas) in [(Clase::Vuelta, 1), (Clase::PrimeraBajada, MAX_CESIONES as usize)] {
+        let p = prueba("cede-tope", None);
+        p.miel.con(|m| m.lento = true);
+        p.freno.lock().unwrap().empezar_vuelta();
+        let cancelar = CancellationToken::new();
+        let entregas = async {
+            for vez in 1.. {
+                bajadas(&p.miel, vez).await;
+                let _prioridad = p.servicio.con_prioridad();
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        };
+        let resultado = tokio::select! {
+            resultado = p.servicio.bajar(ARCHIVO, clase, &cancelar) => resultado,
+            () = entregas => unreachable!(),
+        };
+        assert!(matches!(resultado, Err(ErrorDeLectura::Pedido(ErrorDePedido::Cancelado))));
+        assert_eq!(p.miel.pedidos().iter().filter(|x| x.contains(ARCHIVO)).count(), pedidas);
+        assert_eq!(p.freno.lock().unwrap().estado(), EstadoDelFreno::EnMarcha);
+    }
 }
