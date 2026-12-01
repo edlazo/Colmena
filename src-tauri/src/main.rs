@@ -7,6 +7,7 @@
 //! propia sesión (el modo pruebas).
 
 mod actualizaciones;
+mod apertura;
 mod archivo_protegido;
 mod avisos;
 mod base;
@@ -582,6 +583,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let datos = app.path().data_dir()?;
+            let aviso = apertura::empezar(&app.path().app_local_data_dir()?);
             let mut mudanza = Mudanza::NoHaceFalta;
             match entorno {
                 Some(entorno) => {
@@ -592,7 +594,7 @@ fn main() {
                         let mudar = mudanza::con_paciencia_al_empezar(una_vez, || std::thread::sleep(mudanza::ENTRE_MIRADAS));
                         match mudanza::insistir(mudar, escritorio::preguntar_por_la_mudanza) {
                             Some(hecha) => mudanza = hecha,
-                            None => std::process::exit(0),
+                            None => std::process::exit(apertura::SIN_ABRIR),
                         }
                     }
                     let propia = propia::armar(app.handle(), &destino, entorno)?;
@@ -639,6 +641,7 @@ fn main() {
                     let _ = avisar.emit(VENTANA_LEJOS, ());
                 })?;
             }
+            apertura::terminar(&aviso);
             Ok(())
         })
         // En modo pruebas, cerrar la ventana la esconde: la app sigue junto al reloj y se sale desde la bandeja.

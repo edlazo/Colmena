@@ -5,7 +5,7 @@
   "private": true,
   "license": "MIT",
   "description": "App de escritorio para MIeL: prácticas, mensajes, foros y recordatorios de entrega.",
-  "main": "./out/main/index.js",
+  "main": "./out/main/entrada.js",
   "scripts": {
     "postinstall": "install-electron",
     "dev": "electron-vite dev",
