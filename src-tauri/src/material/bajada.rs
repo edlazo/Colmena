@@ -2,6 +2,7 @@
 //! cada materia va aparte de las vueltas y se hace de una vez; después, lo nuevo y lo que cambió se baja dentro de
 //! cada vuelta, con lo que sobra del día. "Bajar ahora" baja en el momento, como pedido del usuario.
 
+use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -46,6 +47,15 @@ pub struct AlrededorDeLaBajada {
 enum Fin {
     Corte(CorteDeLaBajada),
     Carpeta(ErrorDeLaCarpeta),
+}
+
+impl fmt::Display for Fin {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Fin::Corte(err) => write!(f, "{err}"),
+            Fin::Carpeta(err) => write!(f, "{err}"),
+        }
+    }
 }
 
 impl From<CorteDeLaBajada> for Fin {
@@ -104,7 +114,7 @@ impl<P: PaginasDelMaterial> BajadaDelMaterial<P> {
         let lugar = MAX_NUEVOS_POR_VUELTA.min(PRESUPUESTO_DEL_DIA.saturating_sub((a.pedidos_de_hoy)())).min((a.lugar_en_la_vuelta)());
         let pendientes = match self.bajador.pendientes(false, i64::from(lugar)) {
             Ok(pendientes) => pendientes,
-            Err(err) => return eprintln!("No se pudo ver qué material falta bajar: {err:?}"),
+            Err(err) => return eprintln!("No se pudo ver qué material falta bajar: {err}"),
         };
         for archivo in pendientes {
             if self.pausa(cancelar).await.is_err() || self.traer(&archivo, cancelar, false).await.is_err() {
@@ -159,13 +169,8 @@ impl<P: PaginasDelMaterial> BajadaDelMaterial<P> {
         }
     }
 
-    /// Al cerrar sesión: corta la bajada y borra todo el material de la PC.
-    pub async fn borrar_todo(&self) {
-        self.detener().await;
-        self.borrar_lo_bajado();
-    }
-
-    /// Borra el material de la PC sin esperar la bajada en curso: para cuando no se puede esperar.
+    /// Al cerrar sesión, después de cortar: borra todo el material de la PC. No espera el archivo en camino: lo que
+    /// llegue después del corte ya no se guarda.
     pub fn borrar_lo_bajado(&self) {
         if let Err(err) = self.bajador.borrar_todo() {
             eprintln!("No se pudo borrar el material: {err}");
@@ -193,7 +198,7 @@ impl<P: PaginasDelMaterial> BajadaDelMaterial<P> {
         let frenada = matches!(&resultado, Err(Fin::Corte(CorteDeLaBajada::Miel(err))) if err.es_del_freno());
         if let Err(err) = resultado {
             if !cancelar.is_cancelled() && !frenada {
-                eprintln!("No se pudo bajar el material: {err:?}");
+                eprintln!("No se pudo bajar el material: {err}");
             }
         }
         (self.alrededor.al_cambiar)();

@@ -22,7 +22,6 @@ mod freno;
 mod guardado;
 mod horarios;
 mod materias;
-#[allow(dead_code)] // La pantalla del material llega en el PR siguiente.
 mod material;
 #[allow(dead_code)] // Las lecturas de entregas y de mensajes enviados van con sus partes; la vuelta usa el resto.
 mod paginas;
@@ -51,6 +50,7 @@ use credenciales::Sitio;
 use entregas::{datos, ArchivoElegido, ResultadoDeEntrega};
 use espejo::{ErrorDeEspejo, Espejo};
 use freno::EstadoDelFreno;
+use material::abrir::{self, Apertura};
 use material::pantalla;
 use pruebas::Pruebas;
 use servicio_de_sesion::EstadoDeSesion;
@@ -321,6 +321,57 @@ fn material_progress(modo: State<Modo>) -> Result<pantalla::Progreso, String> {
     modo.pruebas()?.pantalla_del_material.progreso().map_err(|err| err.to_string())
 }
 
+/// Si es un archivo sin bajar, lo baja antes de abrirlo.
+#[tauri::command]
+async fn material_open(comision_id: Value, id: Value, modo: State<'_, Modo>) -> Result<Apertura, String> {
+    let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
+    modo.pruebas()?.abridor_del_material.abrir(&comision_id, &id).await.map_err(|err| err.to_string())
+}
+
+/// "Abrir con Windows", desde el visor.
+#[tauri::command(async)]
+fn material_open_outside(comision_id: Value, id: Value, modo: State<Modo>) -> Result<(), String> {
+    let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
+    modo.pruebas()?.abridor_del_material.abrir_afuera(&comision_id, &id)
+}
+
+#[tauri::command(async)]
+fn material_show_in_folder(comision_id: Value, id: Value, modo: State<Modo>) -> Result<(), String> {
+    let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
+    modo.pruebas()?.abridor_del_material.mostrar_en_la_carpeta(&comision_id, &id)
+}
+
+#[tauri::command(async)]
+fn material_show_folder(comision_id: Value, modo: State<Modo>) -> Result<(), String> {
+    modo.pruebas()?.abridor_del_material.mostrar_la_carpeta(&id_del_material(&comision_id)?)
+}
+
+/// "Bajar ahora": lo intenta aunque haya fallado.
+#[tauri::command]
+async fn material_download_now(comision_id: Value, id: Value, modo: State<'_, Modo>) -> Result<(), String> {
+    let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
+    modo.pruebas()?.bajada_del_material.bajar_ahora(&comision_id, &id).await.map_err(|corte| corte.to_string())
+}
+
+/// Sirve al visor los PDF y las imágenes ya bajados, pedidos por comisión y número. Nada más.
+fn servir_al_visor(app: &AppHandle, pedido: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    let no_esta = || tauri::http::Response::builder().status(404).body(Vec::new()).unwrap();
+    let partes: Vec<&str> = pedido.uri().path().split('/').collect();
+    let ["", "archivo", comision_id, id] = partes[..] else { return no_esta() };
+    if !materias::es_id_de_miel(comision_id) || !materias::es_id_de_miel(id) {
+        return no_esta();
+    }
+    let Some(modo) = app.try_state::<Modo>() else { return no_esta() };
+    let Ok(pruebas) = modo.inner().pruebas() else { return no_esta() };
+    let Some(ruta) = pruebas.abridor_del_material.ruta_del_visor(comision_id, id) else { return no_esta() };
+    let Ok(bytes) = std::fs::read(&ruta) else { return no_esta() };
+    tauri::http::Response::builder()
+        .header("Content-Type", abrir::tipo_para_el_visor(&ruta))
+        .header("X-Content-Type-Options", "nosniff")
+        .body(bytes)
+        .unwrap_or_else(|_| no_esta())
+}
+
 /// El formulario de entrega de una práctica, o `None` si MIeL no lo muestra.
 #[tauri::command]
 async fn entregas_form(comision_id: Value, practica_id: Value, modo: State<'_, Modo>) -> Result<Option<paginas::FormularioDeEntrega>, String> {
@@ -425,6 +476,11 @@ fn main() {
                 _ => {}
             }
         })
+        // Leer el archivo puede tardar: se hace fuera del hilo de la ventana, para no trabarla.
+        .register_asynchronous_uri_scheme_protocol(abrir::PROTOCOLO_DEL_VISOR, |ctx, pedido, respuesta| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || respuesta.respond(servir_al_visor(&app, &pedido)));
+        })
         .invoke_handler(tauri::generate_handler![
             auth_get_state,
             auth_sign_in,
@@ -458,6 +514,11 @@ fn main() {
             material_get,
             material_search,
             material_progress,
+            material_open,
+            material_open_outside,
+            material_show_in_folder,
+            material_show_folder,
+            material_download_now,
             tema::theme_set
         ])
         .run(tauri::generate_context!())

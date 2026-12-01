@@ -30,7 +30,10 @@ use crate::guardado::Guardado;
 use crate::horarios::Horarios;
 use crate::material::bajada::{AlrededorDeLaBajada, BajadaDelMaterial};
 use crate::material::bajador::Bajador;
-use crate::material::en_la_app::{BajadaDeLaApp, DatosConMaterial, PaginasDelMaterialDeLaApp};
+use crate::material::abrir::AbridorDelMaterial;
+use crate::material::en_la_app::{
+    AbridorDeLaApp, AlrededorDeLaAperturaEnLaApp, BajadaDeLaApp, DatosConMaterial, EscritorioDeWindows, PaginasDelMaterialDeLaApp,
+};
 use crate::material::pantalla::PantallaDelMaterial;
 use crate::material::Archivos;
 use crate::panel::{self, iso};
@@ -55,6 +58,9 @@ const ESPERA_AL_SALIR: Duration = Duration::from_secs(10);
 /// Lo más que espera "Salir" a que termine de subir una entrega que sigue avanzando (`UPLOAD_QUIT_MAX_MS`).
 const ESPERA_A_LA_ENTREGA_AL_SALIR: Duration = Duration::from_secs(5 * 60);
 
+/// La carpeta del material bajado, dentro de los datos.
+const MATERIAL: &str = "material";
+
 /// El texto de los PDF del material, para la búsqueda: aparte, para no mezclarlo con el material.
 const TEXTOS_DEL_MATERIAL: &str = "material-texto";
 
@@ -71,6 +77,8 @@ pub struct Pruebas {
     pub entregas: Arc<EntregasDeLaApp>,
     pub simulacion: Arc<Simulacion>,
     pub pantalla_del_material: Arc<PantallaDelMaterial>,
+    pub bajada_del_material: Arc<BajadaDeLaApp>,
+    pub abridor_del_material: Arc<AbridorDeLaApp>,
 }
 
 /// La dirección del MIeL falso, si la app corre en desarrollo y la variable apunta a esta misma PC.
@@ -143,6 +151,15 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     let bajando = material.clone();
     let textos = Archivos::new(carpeta.join(TEXTOS_DEL_MATERIAL));
     let pantalla_del_material = Arc::new(PantallaDelMaterial::new(base.clone(), Box::new(move || bajando.bajando()), textos));
+    let alrededor_de_la_apertura = AlrededorDeLaAperturaEnLaApp { app: app.clone(), bajada: material.clone(), servicio: servicio.clone() };
+    let abridor_del_material = Arc::new(AbridorDelMaterial::new(
+        base.clone(),
+        Archivos::new(carpeta.join(MATERIAL)),
+        EscritorioDeWindows,
+        alrededor_de_la_apertura,
+        Arc::new(chrono::Local::now),
+    ));
+    let bajada_del_material = material.clone();
     let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), pendientes.clone(), material, bandeja.clone());
     // El modo simulación es de esta PC, no de la cuenta: va aparte, en la carpeta de datos.
     let simulacion = Arc::new(Simulacion::new(carpeta.join("simulacion.txt")));
@@ -204,7 +221,18 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         freno_que_vence.lock().unwrap().estado();
     });
 
-    let pruebas = Pruebas { servicio, ciclo, freno, base, recordatorios, entregas, simulacion, pantalla_del_material };
+    let pruebas = Pruebas {
+        servicio,
+        ciclo,
+        freno,
+        base,
+        recordatorios,
+        entregas,
+        simulacion,
+        pantalla_del_material,
+        bajada_del_material,
+        abridor_del_material,
+    };
     let _ = bandeja.set(escritorio::armar_la_bandeja(app, pruebas.clone())?);
 
     // Los avisos de entregas cercanas no dependen de MIeL: salen aunque la sincronización esté en pausa.
@@ -304,7 +332,7 @@ fn armar_la_bajada(
     avisador: Arc<Avisador>,
     ciclo: Arc<OnceLock<Arc<Ciclo>>>,
 ) -> Arc<BajadaDeLaApp> {
-    let archivos = Archivos::new(carpeta.join("material"));
+    let archivos = Archivos::new(carpeta.join(MATERIAL));
     let textos = Archivos::new(carpeta.join(TEXTOS_DEL_MATERIAL));
     let bajador = Bajador::new(base, PaginasDelMaterialDeLaApp(servicio), archivos, textos, Arc::new(chrono::Local::now));
     let (freno_del_dia, freno_de_la_vuelta) = (freno.clone(), freno);

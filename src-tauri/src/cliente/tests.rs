@@ -378,3 +378,17 @@ async fn falla_ante_otro_estado_o_una_direccion_que_no_es_de_bajada_de_miel() {
         assert!(pedidos.lock().unwrap().is_empty());
     }
 }
+
+#[tokio::test]
+async fn el_aviso_de_material_abierto_es_el_mismo_pedido_que_la_pagina_de_miel_como_pedido_del_usuario() {
+    let (mut c, pedidos, freno) = en_una_vuelta(vec![(200, "1"), (500, "")]);
+
+    c.marcar_abierto("1001", "70003").await.unwrap();
+    let err = c.marcar_abierto("1001", "70003").await.unwrap_err();
+
+    assert_eq!(err, ErrorDePedido::Inesperada("MIeL respondió 500 al marcar el material como visto".into()));
+    let pedidos = pedidos.lock().unwrap();
+    assert_eq!(pedidos[0].ruta, "/contenido/event/marcarElementoDescargadoAjax/comision/1001?id=70003");
+    assert_eq!((pedidos[0].metodo, pedidos[0].ajax), (Metodo::Get, Some(Ajax::Cualquiera)));
+    assert_eq!(freno.lock().unwrap().lugar_en_la_vuelta(), crate::freno::POR_VUELTA);
+}

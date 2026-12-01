@@ -328,7 +328,8 @@ async fn cerrar_sesion_corta_la_bajada_y_borra_todo_el_material_de_la_pc() {
     let p = prueba("cerrar");
     p.bajada.despues_de_la_vuelta().await;
 
-    p.bajada.borrar_todo().await;
+    p.bajada.cortar();
+    p.bajada.borrar_lo_bajado();
 
     assert!(Archivos::new(p.raiz.join("material")).lista().unwrap().is_empty());
 }
