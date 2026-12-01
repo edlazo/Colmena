@@ -22,6 +22,8 @@ mod freno;
 mod guardado;
 mod horarios;
 mod materias;
+#[allow(dead_code)] // La bajada alrededor de la vuelta y la pantalla del material llegan en los PRs siguientes.
+mod material;
 #[allow(dead_code)] // Las lecturas de entregas y de mensajes enviados van con sus partes; la vuelta usa el resto.
 mod paginas;
 mod panel;
