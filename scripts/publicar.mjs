@@ -38,12 +38,17 @@ export function missingGoogleEnv(env) {
   return ['MAIN_VITE_GOOGLE_CLIENT_ID', 'MAIN_VITE_GOOGLE_CLIENT_SECRET'].filter((name) => !env[name])
 }
 
+/** Cómo se arma y se sube la versión. */
+export const builderCommand = (relevo) => `npx electron-builder --win --publish always${relevo ? ' --config scripts/relevo.config.cjs' : ''}`
+
 async function main() {
   // Las mismas que toma electron-vite al armar la app: .env.local y las del entorno.
   const { loadEnv } = await import('vite')
   const missing = missingGoogleEnv(loadEnv('production', fileURLToPath(new URL('..', import.meta.url)), 'MAIN_VITE_'))
   if (missing.length > 0) throw new Error(`Falta ${missing.join(' y ')} en .env.local: la versión saldría sin Google Calendar.`)
 
+  // La última versión de Electron: lleva adentro el instalador de la Colmena de Rust (relevo.mjs).
+  const relevo = process.argv.includes('--relevo')
   const token = process.env.GH_TOKEN
   if (!token) throw new Error('Falta GH_TOKEN: un token de GitHub que pueda escribir en el repositorio de releases.')
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
@@ -53,8 +58,9 @@ async function main() {
   const release = await prepareRelease(options)
   console.log(`Release ${release.tag_name} lista para subir (${release.draft ? 'borrador' : 'ya publicada'}).`)
 
+  if (relevo) await (await import('./relevo.mjs')).prepareRelevo()
   // En un solo texto: con shell, Node avisa (DEP0190) si los argumentos van aparte.
-  const built = spawnSync('npx electron-builder --win --publish always', { stdio: 'inherit', shell: true })
+  const built = spawnSync(builderCommand(relevo), { stdio: 'inherit', shell: true })
   if (built.status !== 0) throw new Error('electron-builder falló: la release queda como borrador y se puede volver a correr.')
 
   const published = await publishRelease({ ...options, release })

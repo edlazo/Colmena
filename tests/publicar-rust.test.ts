@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error: script de Node sin tipos.
-import { CHANNEL_TAG, manifest, prepareRelease, publishRelease, replaceAsset, uploadAsset } from '../scripts/publicar-rust.mjs'
+import { CHANNEL_TAG, checkKey, manifest, prepareRelease, publishRelease, replaceAsset, uploadAsset } from '../scripts/publicar-rust.mjs'
 
 type Release = { id: number; tag_name: string; draft: boolean; assets?: { id: number; name: string }[] }
 
@@ -17,6 +20,26 @@ function fakeGithub(releases: Release[]) {
   }
   return { calls, fetchFn }
 }
+
+describe('la clave de firma', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'colmena-clave-'))
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('con contraseña, se revisa que esté y que sea la de la clave', { timeout: 60_000 }, () => {
+    const key = join(dir, 'prueba.key')
+    expect(spawnSync(`npx tauri signer generate -w "${key}" -p de-prueba --ci`, { shell: true, stdio: 'ignore' }).status).toBe(0)
+
+    vi.stubEnv('TAURI_SIGNING_PRIVATE_KEY_PASSWORD', undefined)
+    expect(() => checkKey(key)).toThrow('TAURI_SIGNING_PRIVATE_KEY_PASSWORD')
+    vi.stubEnv('TAURI_SIGNING_PRIVATE_KEY_PASSWORD', 'otra')
+    expect(() => checkKey(key)).toThrow('TAURI_SIGNING_PRIVATE_KEY_PASSWORD')
+    vi.stubEnv('TAURI_SIGNING_PRIVATE_KEY_PASSWORD', 'de-prueba')
+    expect(() => checkKey(key)).not.toThrow()
+  })
+})
 
 describe('publicar Colmena (Rust)', () => {
   it('la versión sale como prerelease que nunca es "la última", así la Colmena de Electron no la ve', async () => {
