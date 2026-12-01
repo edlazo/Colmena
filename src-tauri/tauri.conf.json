@@ -27,10 +27,14 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
+    "licenseFile": "../build/licencia.txt",
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Spanish"]
+        "installerIcon": "icons/icon.ico",
+        "languages": ["Spanish"],
+        "startMenuFolder": "Colmena",
+        "installerHooks": "instalador.nsh"
       }
     }
   }
