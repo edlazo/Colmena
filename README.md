@@ -153,6 +153,7 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 - [x] R2. Notificaciones de Windows y bandeja: qué avisar y el historial (como `Notifier`), los avisos de Windows y en la app, y el ícono junto al reloj con "Detener todo". Por ahora solo en el modo pruebas: cerrar la ventana la esconde y se sale desde la bandeja
 - [x] R2. Recordatorios: los plazos que se encuentran en lo que se lee de MIeL, lo que hace la persona desde el panel y la pantalla de recordatorios, y la revisión después de cada vuelta. Por ahora solo en el modo pruebas
 - [x] R2. Entregas: el formulario de la práctica, el envío del archivo como lo manda Chrome, la comprobación en MIeL, el modo simulación y las entregas sin confirmar que se siguen buscando en cada vuelta. El archivo llega entero desde la ventana, que en Tauri no ve rutas. Por ahora solo en el modo pruebas
-- [ ] R2. Google Calendar y material
+- [x] R2. Material: la bajada (la primera de cada materia aparte de las vueltas, lo nuevo dentro de cada vuelta y "Bajar ahora"), el aviso "Material cargado", la pestaña y la sección Material con la búsqueda, y abrirlo en el visor, en Windows o en el navegador. El texto de los PDF lo saca la ventana con PDF.js y lo guarda Rust. Por ahora solo en el modo pruebas
+- [ ] R2. Google Calendar, contra un Google falso hasta el cambio final
 - [ ] R3. Actualizaciones con el actualizador de Tauri
 - [ ] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real

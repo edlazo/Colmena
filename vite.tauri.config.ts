@@ -8,6 +8,8 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: { port: 5174, strictPort: true },
+  // El hilo que saca el texto de los PDF carga PDF.js aparte: tiene que armarse como módulo.
+  worker: { format: 'es' },
   build: {
     outDir: resolve(__dirname, 'out/tauri'),
     emptyOutDir: true,

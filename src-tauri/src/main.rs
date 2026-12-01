@@ -52,6 +52,7 @@ use espejo::{ErrorDeEspejo, Espejo};
 use freno::EstadoDelFreno;
 use material::abrir::{self, Apertura};
 use material::pantalla;
+use material::textos::{self, PdfSinTexto, MAX_TEXTO};
 use pruebas::Pruebas;
 use servicio_de_sesion::EstadoDeSesion;
 
@@ -353,23 +354,26 @@ async fn material_download_now(comision_id: Value, id: Value, modo: State<'_, Mo
     modo.pruebas()?.bajada_del_material.bajar_ahora(&comision_id, &id).await.map_err(|corte| corte.to_string())
 }
 
-/// Sirve al visor los PDF y las imágenes ya bajados, pedidos por comisión y número. Nada más.
+/// Los PDF bajados que no tienen su texto: la ventana lo saca con PDF.js y lo manda con `material_pdf_text_save`.
+#[tauri::command(async)]
+fn material_pdf_texts_pending(modo: State<Modo>) -> Result<Vec<PdfSinTexto>, String> {
+    modo.pruebas()?.textos_del_material.sin_texto().map_err(|err| err.to_string())
+}
+
+/// El texto de un PDF, sacado por la ventana. Se guarda solo si sigue bajada esa versión.
+#[tauri::command(async)]
+fn material_pdf_text_save(comision_id: Value, id: Value, version: Value, texto: Value, modo: State<Modo>) -> Result<bool, String> {
+    let (comision_id, id) = (id_del_material(&comision_id)?, id_del_material(&id)?);
+    let version = version.as_str().filter(|v| textos::version_valida(v)).ok_or("Versión inválida")?;
+    let texto = texto.as_str().filter(|t| t.len() <= MAX_TEXTO).ok_or("Texto inválido")?;
+    modo.pruebas()?.textos_del_material.guardar(&comision_id, &id, version, texto)
+}
+
+/// Sirve al visor los PDF y las imágenes ya bajados.
 fn servir_al_visor(app: &AppHandle, pedido: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
-    let no_esta = || tauri::http::Response::builder().status(404).body(Vec::new()).unwrap();
-    let partes: Vec<&str> = pedido.uri().path().split('/').collect();
-    let ["", "archivo", comision_id, id] = partes[..] else { return no_esta() };
-    if !materias::es_id_de_miel(comision_id) || !materias::es_id_de_miel(id) {
-        return no_esta();
-    }
-    let Some(modo) = app.try_state::<Modo>() else { return no_esta() };
-    let Ok(pruebas) = modo.inner().pruebas() else { return no_esta() };
-    let Some(ruta) = pruebas.abridor_del_material.ruta_del_visor(comision_id, id) else { return no_esta() };
-    let Ok(bytes) = std::fs::read(&ruta) else { return no_esta() };
-    tauri::http::Response::builder()
-        .header("Content-Type", abrir::tipo_para_el_visor(&ruta))
-        .header("X-Content-Type-Options", "nosniff")
-        .body(bytes)
-        .unwrap_or_else(|_| no_esta())
+    abrir::servir_al_visor(pedido, cfg!(debug_assertions), |comision_id, id| {
+        app.try_state::<Modo>()?.inner().pruebas().ok()?.abridor_del_material.ruta_del_visor(comision_id, id)
+    })
 }
 
 /// El formulario de entrega de una práctica, o `None` si MIeL no lo muestra.
@@ -519,6 +523,8 @@ fn main() {
             material_show_in_folder,
             material_show_folder,
             material_download_now,
+            material_pdf_texts_pending,
+            material_pdf_text_save,
             tema::theme_set
         ])
         .run(tauri::generate_context!())
