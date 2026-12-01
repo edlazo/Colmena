@@ -6,6 +6,8 @@
 //! de Electron (el modo espejo). En desarrollo, con `npm run dev:rust`, entra al MIeL falso con su
 //! propia sesión (el modo pruebas).
 
+#[allow(dead_code)] // Lo usa la app en el PR siguiente.
+mod actualizaciones;
 mod archivo_protegido;
 mod avisos;
 mod base;
