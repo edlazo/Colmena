@@ -164,6 +164,28 @@ pub fn insistir(mut mudar: impl FnMut() -> Result<Mudanza, ErrorDeMudanza>, mut 
     }
 }
 
+/// Cuántas veces y cada cuánto se espera a que termine de cerrarse la Colmena de Electron antes de preguntar.
+const PACIENCIA: u32 = 20;
+pub const ENTRE_MIRADAS: Duration = Duration::from_millis(500);
+
+/// Hace la mudanza esperando un rato a que la Colmena de Electron termine de cerrarse: en el cambio es ella la que abre
+/// esta, y recién después se cierra.
+pub fn con_paciencia(mut mudar: impl FnMut() -> Result<Mudanza, ErrorDeMudanza>, mut esperar: impl FnMut()) -> Result<Mudanza, ErrorDeMudanza> {
+    for _ in 0..PACIENCIA {
+        match mudar() {
+            Err(ErrorDeMudanza::ElectronAbierta) => esperar(),
+            otro => return otro,
+        }
+    }
+    mudar()
+}
+
+/// Tiene paciencia solo en el primer intento: en los que pide la persona, la espera parecería que no responde.
+pub fn con_paciencia_al_empezar(mut mudar: impl FnMut() -> Result<Mudanza, ErrorDeMudanza>, mut esperar: impl FnMut()) -> impl FnMut() -> Result<Mudanza, ErrorDeMudanza> {
+    let mut primero = true;
+    move || if std::mem::take(&mut primero) { con_paciencia(&mut mudar, &mut esperar) } else { mudar() }
+}
+
 /// Cada cuánto se mira si se abrió la Colmena de Electron.
 const CADA: Duration = Duration::from_secs(10);
 

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Colmena",
+  "identifier": "ar.colmena.escritorio",
+  "mainBinaryName": "colmena-rust",
+  "build": {
+    "features": ["modo-real"]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/edlazo/colmena-releases/releases/download/colmena/latest.json"]
+    }
+  }
+}

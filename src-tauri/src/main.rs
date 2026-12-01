@@ -588,7 +588,8 @@ fn main() {
                     let (real, electron) = (entorno.real, datos.join(CARPETA_DE_ELECTRON));
                     let destino = datos.join(if real { CARPETA_DE_DATOS } else { CARPETA_DE_PRUEBAS });
                     if real || entorno::se_muda() {
-                        let mudar = || mudanza::mudar(&electron, &destino, |sitio| entorno.usar(sitio));
+                        let una_vez = || mudanza::mudar(&electron, &destino, |sitio| entorno.usar(sitio));
+                        let mudar = mudanza::con_paciencia_al_empezar(una_vez, || std::thread::sleep(mudanza::ENTRE_MIRADAS));
                         match mudanza::insistir(mudar, escritorio::preguntar_por_la_mudanza) {
                             Some(hecha) => mudanza = hecha,
                             None => std::process::exit(0),

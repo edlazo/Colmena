@@ -120,7 +120,7 @@ Se da por buena cuando una respuesta y un mensaje nuevo mandados desde la app fi
 
 La app pasa de Electron a Rust con [Tauri](https://tauri.app), por partes. La interfaz React de `src/renderer` y `styles.css` se reusan; lo que pasa a Rust es la lógica (`src/core`), el proceso principal (`src/main`), la bandeja, las notificaciones y las actualizaciones.
 
-Mientras dura, **Colmena (Rust)** se publica al lado de la de Electron, como otra app: su propia carpeta de datos (`Colmena (Rust)`), su identificador (`ar.colmena.rust`) y su canal de versiones. Para no duplicar pedidos ni inicios de sesión en MIeL, no le pide nada al MIeL real hasta el cambio final: o lee los datos de la Colmena de Electron sin escribir en su carpeta (modo espejo), o habla con el MIeL falso.
+Mientras dura, **Colmena (Rust)** se publica al lado de la de Electron, como otra app: su propia carpeta de datos (`Colmena (Rust)`), su identificador (`ar.colmena.rust`; el de la que reemplaza a la de Electron es `ar.colmena.escritorio`) y su canal de versiones. Para no duplicar pedidos ni inicios de sesión en MIeL, no le pide nada al MIeL real hasta el cambio final: o lee los datos de la Colmena de Electron sin escribir en su carpeta (modo espejo), o habla con el MIeL falso.
 
 ### Entorno
 
@@ -137,13 +137,14 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 | `npm run dev:actualizaciones` | Como `npm run dev:rust`, con un servidor de versiones falso (`scripts/fake-actualizaciones.mjs`) que anuncia una versión nueva firmada con una clave de prueba: se ve buscar, bajar y "Actualizar". En desarrollo, sin él, las actualizaciones están apagadas |
 | `npm run test:rust` | Tests de la parte en Rust |
 | `npm run instalador:rust` | Arma el instalador de Colmena (Rust) en `src-tauri/target/release/bundle/nsis/` |
-| `npm run publicar:rust` | Publica la versión de `src-tauri/tauri.conf.json` en el canal de Colmena (Rust), firmada (ver abajo) |
+| `npm run instalador:real` | Arma el instalador de la Colmena de Rust que reemplaza a la de Electron: se llama Colmena y prende el modo real (`src-tauri/tauri.real.conf.json`), con el cliente de Google de `.env.local`. Armarlo no le pide nada a MIeL; instalarlo y abrirlo, sí |
+| `npm run publicar:rust` | Publica la versión de `src-tauri/tauri.conf.json`, con el modo real, en su canal de versiones, firmada (ver abajo) |
 
 - `src-tauri/`: la app de Tauri. Cada método de `window.app` llama al comando de Rust de su canal (`auth:getState` → `auth_get_state`) y cada aviso llega como evento con el nombre del canal (`src/renderer/src/view/tauri-api.ts`). Una parte pasa a Rust implementando sus comandos; lo que todavía no está, la interfaz lo recibe como error.
 
 ### Publicar una versión de Colmena (Rust)
 
-Va en el mismo [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), como prerelease `rust-v…`: la Colmena de Electron solo mira la última release que no es prerelease, así que nunca la ve. Las apps de Rust leen el `latest.json` de la release fija `rust`.
+Va en el mismo [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), como prerelease `rust-v…`: la Colmena de Electron solo mira la última release que no es prerelease, así que nunca la ve. Las apps del modo real leen el `latest.json` de la release fija `colmena`. Las de modo espejo miran otra, `rust`, donde no se publica nada: así ninguna se actualiza sola al modo real.
 
 1. Subir `version` en `src-tauri/tauri.conf.json`.
 2. Con `GH_TOKEN` como para `npm run publicar`, correr `npm run publicar:rust`. Firma el instalador con la clave de `%USERPROFILE%\.tauri\colmena-rust.key` (la pública está en `tauri.conf.json`), sube la versión como borrador, la publica y recién al final cambia el `latest.json`. Si se corta a la mitad, alcanza con volver a correrlo.
@@ -177,5 +178,5 @@ La clave privada no está en el repo: quien publique necesita una copia, y convi
 - [x] R3. Mudanza: copiar los datos de la Colmena de Electron (base, credenciales, sesión, freno, Google, material, modo simulación y tema) sin escribir en su carpeta y solo con ella cerrada, y dar el recorrido por visto. Por ahora se prueba con `COLMENA_MUDAR=si` y `npm run dev:rust`, que copia los datos de `npm run dev:fake` si Colmena (Rust) todavía no tiene los suyos
 - [x] R3. Instalador con el asistente de la de Electron: licencia, carpeta, carpeta del menú Inicio, tareas adicionales (acceso en el escritorio e iniciar con Windows) y resumen. Las pantallas están en `src-tauri/instalador.nsh`; las actualizaciones las saltean y respetan lo elegido la primera vez
 - [ ] R3. Actualizaciones con el actualizador de Tauri: las mismas que en Electron (buscar al abrir y una vez por día, bajar en segundo plano, "Actualizar" y la instalación al salir, nunca durante una entrega), solo con versiones firmadas con la clave de Colmena (Rust). Se prueban con `npm run dev:actualizaciones`. Falta darla por buena: que una versión publicada llegue sola a una PC con Colmena (Rust) instalada
-- [ ] R3. Modo real: los dos MIeL y Google, con los datos copiados de la Colmena de Electron. No se abre con esa app abierta y, si se abre después, se detiene. Existe solo en una versión release armada a propósito: `npx tauri build --features modo-real`, con `COLMENA_GOOGLE_ID` y `COLMENA_GOOGLE_SECRET` para Google Calendar. `npm run instalador:rust` y `npm run publicar:rust` no lo prenden, y sin él la app no trae ni la dirección de MIeL. Falta probarlo contra los sitios reales, que se hace en el cambio y lo decide una persona
+- [ ] R3. Modo real: los dos MIeL y Google, con los datos copiados de la Colmena de Electron. No se abre con esa app abierta y, si se abre después, se detiene. Existe solo en una versión release armada a propósito: `npm run instalador:real`, y la que publica `npm run publicar:rust`. `npm run instalador:rust` no lo prende, y sin él la app no trae ni la dirección de MIeL. Falta probarlo contra los sitios reales, que se hace en el cambio y lo decide una persona
 - [ ] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real
