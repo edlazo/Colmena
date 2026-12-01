@@ -25,6 +25,7 @@ mod guardado;
 mod horarios;
 mod materias;
 mod material;
+mod mudanza;
 #[allow(dead_code)] // Las lecturas de entregas y de mensajes enviados van con sus partes; la vuelta usa el resto.
 mod paginas;
 mod panel;
@@ -60,6 +61,7 @@ use freno::EstadoDelFreno;
 use material::abrir::{self, Apertura};
 use material::pantalla;
 use material::textos::{self, PdfSinTexto, MAX_TEXTO};
+use mudanza::Mudanza;
 use pruebas::Pruebas;
 use servicio_de_sesion::EstadoDeSesion;
 
@@ -78,6 +80,10 @@ const VENTANA_LEJOS: &str = "entregas:windowAway";
 
 /// Al arrancar con Windows la app abre junto al reloj, sin mostrar la ventana, como en Electron.
 const OCULTA: &str = "--oculta";
+
+/// Deja el recorrido por visto: quien ya usaba la Colmena de Electron no lo tiene que ver de nuevo. La clave es la de
+/// `src/renderer/src/tour.ts`.
+const RECORRIDO_VISTO: &str = "localStorage.setItem('colmena:recorrido-visto', '1')";
 
 /// La carpeta de la app de Electron que se muestra. En desarrollo, la de `npm run dev:fake`, para no
 /// mezclarse con la cuenta real.
@@ -566,8 +572,17 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let datos = app.path().data_dir()?;
+            let mut mudanza = Mudanza::NoHaceFalta;
             match pruebas::miel_falso() {
                 Some(miel) => {
+                    if pruebas::se_muda() {
+                        let (electron, destino) = (datos.join(CARPETA_DE_ELECTRON), datos.join(CARPETA_DE_PRUEBAS));
+                        let mudar = || mudanza::mudar(&electron, &destino, |_| miel.clone());
+                        match mudanza::insistir(mudar, escritorio::preguntar_por_la_mudanza) {
+                            Some(hecha) => mudanza = hecha,
+                            None => std::process::exit(0),
+                        }
+                    }
                     let pruebas = pruebas::armar(app.handle(), &datos.join(CARPETA_DE_PRUEBAS), miel)?;
                     app.manage(Modo::Pruebas(pruebas));
                 }
@@ -588,7 +603,7 @@ fn main() {
             app.manage(armar_las_actualizaciones(app.handle()));
 
             let con_bandeja = matches!(app.state::<Modo>().inner(), Modo::Pruebas(_));
-            let ventana = WebviewWindowBuilder::new(app, "principal", WebviewUrl::App("tauri.html".into()))
+            let mut ventana = WebviewWindowBuilder::new(app, "principal", WebviewUrl::App("tauri.html".into()))
                 .title("Colmena")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(1024.0, 640.0)
@@ -596,8 +611,11 @@ fn main() {
                 // la pantalla de entrega no lo recibe.
                 .disable_drag_drop_handler()
                 .drag_and_drop(false)
-                .visible(!arranca_oculta(std::env::args(), con_bandeja))
-                .build()?;
+                .visible(!arranca_oculta(std::env::args(), con_bandeja));
+            if mudanza == Mudanza::Hecha {
+                ventana = ventana.initialization_script(RECORRIDO_VISTO);
+            }
+            let ventana = ventana.build()?;
             tema::pintar_el_fondo(&ventana)?;
             if con_bandeja {
                 let avisar = app.handle().clone();
@@ -709,6 +727,12 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_recorrido_queda_por_visto_con_la_clave_de_la_ventana() {
+        assert!(include_str!("../../src/renderer/src/tour.ts").contains("'colmena:recorrido-visto'"));
+        assert!(RECORRIDO_VISTO.contains("'colmena:recorrido-visto'"));
+    }
 
     #[test]
     fn arranca_oculta_solo_con_el_argumento_y_la_bandeja() {

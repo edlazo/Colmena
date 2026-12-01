@@ -14,12 +14,16 @@ use tauri_winrt_notification::Toast;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows_sys::Win32::UI::WindowsAndMessaging::{PBT_APMSUSPEND, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    MessageBoxW, IDRETRY, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_RETRYCANCEL, MB_SETFOREGROUND, MB_YESNO, PBT_APMSUSPEND, WM_POWERBROADCAST,
+    WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK,
+};
 
 use crate::avisos::{Mostrado, Tipo};
 use crate::ciclo::EstadoDeLaSincronizacion;
 use crate::freno::EstadoDelFreno;
 use crate::horarios::es_de_dia;
+use crate::mudanza::{Eleccion, ErrorDeMudanza};
 use crate::pruebas::Pruebas;
 
 /// Windows corta el texto del ícono a 127 caracteres.
@@ -90,6 +94,20 @@ pub fn mostrar_la_ventana(app: &AppHandle) {
         let _ = ventana.unminimize();
         let _ = ventana.show();
         let _ = ventana.set_focus();
+    }
+}
+
+/// Antes de que haya ventana: un cuadro de Windows con Reintentar y Cancelar o, si los datos no se pueden leer, con Sí
+/// (empezar sin ellos) y No, que es lo que queda elegido.
+pub fn preguntar_por_la_mudanza(err: &ErrorDeMudanza) -> Eleccion {
+    let botones = if matches!(err, ErrorDeMudanza::Ilegible) { MB_YESNO | MB_DEFBUTTON2 } else { MB_RETRYCANCEL };
+    let ancho = |texto: &str| texto.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (texto, titulo) = (ancho(&err.to_string()), ancho("Colmena"));
+    // SAFETY: los dos textos terminan en cero y viven durante la llamada.
+    match unsafe { MessageBoxW(std::ptr::null_mut(), texto.as_ptr(), titulo.as_ptr(), botones | MB_ICONWARNING | MB_SETFOREGROUND) } {
+        IDRETRY => Eleccion::Reintentar,
+        IDYES => Eleccion::Seguir,
+        _ => Eleccion::Cerrar,
     }
 }
 

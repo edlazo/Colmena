@@ -136,6 +136,11 @@ pub fn miel_falso() -> Option<String> {
     origen_local(&std::env::var(VARIABLE).ok()?)
 }
 
+/// Si se pidió copiar los datos de la Colmena de Electron de `npm run dev:fake` (`COLMENA_MUDAR=si`). Solo en desarrollo.
+pub fn se_muda() -> bool {
+    cfg!(debug_assertions) && std::env::var("COLMENA_MUDAR").is_ok_and(|valor| valor == "si")
+}
+
 /// El Google falso y su cliente de prueba. Como el MIeL falso, solo en desarrollo y solo en esta misma PC: sin él,
 /// Google Calendar no está disponible.
 fn google_falso() -> Option<(String, ClienteDeGoogle)> {
