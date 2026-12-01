@@ -63,7 +63,7 @@ export function practicaLine(p: PracticaDeMateria): string {
  */
 export const modalidad = (p: PracticaDeMateria) => (grupo(p.historial) || /grupal/i.test(p.nombre) ? 'Grupal' : 'Individual')
 
-/** "Paula Ríos · Tutor/a": quién escribe en la materia, del último mensaje que diga su rol. */
+/** "Ana Ficción · Tutor/a": quién escribe en la materia, del último mensaje que diga su rol. */
 export function docente(m: MateriaDetalle): string | null {
   const mensaje = m.mensajes.find((x) => x.rol !== null)
   if (mensaje) return `${personName(mensaje.remitente)} · ${mensaje.rol}`
@@ -85,7 +85,7 @@ export const inOrder = (historial: PasoDePractica[]) => [...historial].reverse()
 export const grupo = (historial: PasoDePractica[]) =>
   historial.find((p): p is Extract<PasoDePractica, { tipo: 'entrega' }> => p.tipo === 'entrega' && p.grupo !== null)?.grupo ?? null
 
-/** "RÍOS, PAULA" → "Paula Ríos". Si no tiene coma, queda como está. */
+/** "FICCIÓN, ANA" → "Ana Ficción". Si no tiene coma, queda como está. */
 export function personName(value: string): string {
   const [last, first] = value.split(',').map((s) => s.trim())
   if (!first || !last) return value

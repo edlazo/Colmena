@@ -70,7 +70,7 @@ it('el cierre anotado se usa la próxima vez que se abre la app', async () => {
   await db.write((tx) =>
     tx.run(
       `INSERT INTO mensajes (id, comision_id, fecha, remitente, asunto, leido, adjunto, de_practica, previo, visto_el)
-       VALUES ('7', '1001', '2026-10-14T09:00:00', 'Ríos, Paula', 'Aviso', 0, 0, 0, 0, ?)`,
+       VALUES ('7', '1001', '2026-10-14T09:00:00', 'Ficción, Ana', 'Aviso', 0, 0, 0, 0, ?)`,
       [new Date(2026, 9, 14, 9).toISOString()]
     )
   )
@@ -87,7 +87,7 @@ describe('mientras no estabas: cuenta desde la última vez que se escondió la v
     db.write((tx) =>
       tx.run(
         `INSERT INTO mensajes (id, comision_id, fecha, remitente, asunto, leido, adjunto, de_practica, previo, visto_el)
-         VALUES (?, '1001', '2026-10-14T09:00:00', 'Ríos, Paula', ?, 0, 0, 0, 0, ?)`,
+         VALUES (?, '1001', '2026-10-14T09:00:00', 'Ficción, Ana', ?, 0, 0, 0, 0, ?)`,
         [id, `Aviso ${id}`, seenAt.toISOString()]
       )
     )

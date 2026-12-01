@@ -463,7 +463,7 @@ mod tests {
         let mut sesion = sesion(&origen, "ajax");
         sesion.pedir(&navegar("/")).await.unwrap();
 
-        let formulario = vec![("usuario".to_string(), "ana pérez".to_string()), ("clave".to_string(), "a&b=c".to_string())];
+        let formulario = vec![("usuario".to_string(), "alumna ficción".to_string()), ("clave".to_string(), "a&b=c".to_string())];
         let pedido = Pedido {
             metodo: Metodo::Post,
             ruta: "/principal/event/login/".into(),
@@ -476,7 +476,7 @@ mod tests {
 
         let recibido = anotados.lock().unwrap()[1].clone();
         assert_eq!(recibido.linea, "POST /principal/event/login/ HTTP/1.1");
-        assert_eq!(recibido.cuerpo, "usuario=ana+p%C3%A9rez&clave=a%26b%3Dc");
+        assert_eq!(recibido.cuerpo, "usuario=alumna+ficci%C3%B3n&clave=a%26b%3Dc");
         assert_eq!(recibido.cabecera("Content-Type"), Some("application/x-www-form-urlencoded; charset=UTF-8"));
         assert_eq!(recibido.cabecera("X-Requested-With"), Some("XMLHttpRequest"));
         assert_eq!(recibido.cabecera("Origin"), Some(origen.as_str()));

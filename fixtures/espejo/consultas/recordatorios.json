@@ -19,7 +19,7 @@
         "tipo": "foro",
         "frase": "Traigan los ejercicios resueltos.",
         "enlace": "/forov2/mensajes/comision/1001/tema/t1",
-        "autor": "Benítez, Carlos",
+        "autor": "Ficción, Damián",
         "fecha": "2026-10-12T16:40:00"
       }
     },
@@ -42,7 +42,7 @@
         "tipo": "mensaje",
         "frase": "Mandan el resumen el 18.",
         "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m1",
-        "autor": "Quiroga, Mariana",
+        "autor": "Ficción, Beatriz",
         "fecha": "2026-10-13T09:12:00"
       }
     },
@@ -65,7 +65,7 @@
         "tipo": "correccion",
         "frase": "Rehacer el punto 3.",
         "enlace": "/portafolio/entregas/comision/1001/id/501",
-        "autor": "Quiroga, Mariana",
+        "autor": "Ficción, Beatriz",
         "fecha": "2026-10-13T10:00"
       }
     },

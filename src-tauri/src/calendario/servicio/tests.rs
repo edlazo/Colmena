@@ -9,7 +9,7 @@ use tokio::sync::Notify;
 
 use super::*;
 
-const EMAIL: &str = "lucia.fernandez@ejemplo.com";
+const EMAIL: &str = "cuenta.ficcion@ejemplo.com";
 
 fn conectada() -> CuentaDeGoogle {
     CuentaDeGoogle {

@@ -412,7 +412,7 @@ mod tests {
     fn mensaje(base: &Connection, id: &str, visto_el: &str, rol: Option<&str>, previo: i64) {
         base.execute(
             "INSERT INTO mensajes (id, comision_id, fecha, remitente, asunto, leido, adjunto, de_practica, previo, visto_el, rol, texto)
-             VALUES (?, '1001', '2026-10-14T09:12:00', 'Quiroga, Mariana', ?, 0, 0, 0, ?, ?, ?, NULL)",
+             VALUES (?, '1001', '2026-10-14T09:12:00', 'Ficción, Beatriz', ?, 0, 0, 0, ?, ?, ?, NULL)",
             params![id, format!("Asunto {id}"), previo, visto_el, rol],
         )
         .unwrap();
@@ -479,7 +479,7 @@ mod tests {
                     "tipo": "mensaje",
                     "frase": "El TP 3 se entrega hasta el viernes 24/10 a las 20:00.",
                     "enlace": "/mensajeria/verEntrada/x",
-                    "autor": "Quiroga, Mariana",
+                    "autor": "Ficción, Beatriz",
                     "fecha": "2026-10-14T09:12:00"
                 }
             }])
@@ -497,7 +497,7 @@ mod tests {
         .unwrap();
         base.execute(
             "INSERT INTO practica_historial (comision_id, practica_id, tipo, fecha, estado, observaciones, corrector, visto_el)
-             VALUES ('1001', '90001', 'correccion', '2026-10-06T18:30:00', 'A CORREGIR', 'Vuelvan a entregar antes del 24/10.', 'Quiroga, Mariana', 'x')",
+             VALUES ('1001', '90001', 'correccion', '2026-10-06T18:30:00', 'A CORREGIR', 'Vuelvan a entregar antes del 24/10.', 'Ficción, Beatriz', 'x')",
             [],
         )
         .unwrap();
@@ -510,7 +510,7 @@ mod tests {
         .unwrap();
 
         let fuente = panel(&base, None).por_verificar.remove(0).fuente.unwrap();
-        assert_eq!((fuente.tipo.as_str(), fuente.autor.as_deref()), ("correccion", Some("Quiroga, Mariana")));
+        assert_eq!((fuente.tipo.as_str(), fuente.autor.as_deref()), ("correccion", Some("Ficción, Beatriz")));
         assert_eq!(fuente.fecha.as_deref(), Some("2026-10-06T18:30:00"));
     }
 
@@ -573,7 +573,7 @@ mod tests {
         .unwrap();
         base.execute(
             "INSERT INTO foro_publicaciones (id, tema_id, hilo_id, autor, rol, fecha, texto, visto_el)
-             VALUES ('91', '80001', '91', 'Benítez, Laura', 'Tutor/a', '2026-10-14T11:20:00', 'El jueves a las 19.', ?)",
+             VALUES ('91', '80001', '91', 'Ficción, Elisa', 'Tutor/a', '2026-10-14T11:20:00', 'El jueves a las 19.', ?)",
             [iso_ba(14, 11, 20)],
         )
         .unwrap();
@@ -590,7 +590,7 @@ mod tests {
         assert_eq!(
             novedades,
             [
-                ("foro", "Clase de consulta".into(), "Benítez, Laura, Tutor/a".into()),
+                ("foro", "Clase de consulta".into(), "Ficción, Elisa, Tutor/a".into()),
                 ("correccion", "Corrección de CAJA NEGRA".into(), "VISTO, nota 8".into()),
                 ("practica", "Práctica nueva: 7.2 Listas enlazadas".into(), "Matemática Discreta".into()),
             ]

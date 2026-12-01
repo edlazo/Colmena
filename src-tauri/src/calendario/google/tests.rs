@@ -8,7 +8,7 @@ use serde_json::json;
 use super::*;
 use crate::calendario::http::{RespuestaHttp, SinRespuesta};
 
-const EMAIL: &str = "lucia.fernandez@ejemplo.com";
+const EMAIL: &str = "cuenta.ficcion@ejemplo.com";
 
 fn cliente() -> ClienteDeGoogle {
     ClienteDeGoogle { id: "cliente.apps.googleusercontent.com".into(), secreto: "secreto-de-prueba".into() }
@@ -215,7 +215,7 @@ async fn desconectar_sin_poder_borrar_el_calendario_lo_deja_anotado() {
 #[test]
 fn lo_guardado_que_no_se_entiende_cuenta_como_nada_y_se_guarda_como_en_electron() {
     let texto = serde_json::to_string(&conectada()).unwrap();
-    assert_eq!(texto, r#"{"refresh":"largo","email":"lucia.fernandez@ejemplo.com","calendarId":"cal1","syncedAt":"2026-10-21T18:02:00.000Z"}"#);
+    assert_eq!(texto, r#"{"refresh":"largo","email":"cuenta.ficcion@ejemplo.com","calendarId":"cal1","syncedAt":"2026-10-21T18:02:00.000Z"}"#);
     assert_eq!(cuenta_guardada(Some(&texto)), Some(conectada()));
     assert_eq!(cuenta_guardada(Some("un-permiso-de-una-version-de-prueba")), None);
     assert_eq!(cuenta_guardada(Some(r#"{"email":"x"}"#)), None);

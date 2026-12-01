@@ -139,19 +139,19 @@ mod tests {
 
     #[test]
     fn muestra_la_cuenta_de_electron_con_su_nombre() {
-        let carpeta = carpeta_de_electron("cuenta", &[("usuario", "ana.perez"), ("nombre", "PEREZ, ANA")]);
+        let carpeta = carpeta_de_electron("cuenta", &[("usuario", "alumna.ficcion"), ("nombre", "FICCION, ALUMNA")]);
         assert_eq!(
             estado_de_la_sesion(&Espejo::new(carpeta)),
-            json!({ "status": "signedIn", "usuario": "ana.perez", "nombre": "PEREZ, ANA" })
+            json!({ "status": "signedIn", "usuario": "alumna.ficcion", "nombre": "FICCION, ALUMNA" })
         );
     }
 
     #[test]
     fn sin_el_nombre_todavia_muestra_la_cuenta() {
-        let carpeta = carpeta_de_electron("sin-nombre", &[("usuario", "ana.perez")]);
+        let carpeta = carpeta_de_electron("sin-nombre", &[("usuario", "alumna.ficcion")]);
         assert_eq!(
             estado_de_la_sesion(&Espejo::new(carpeta)),
-            json!({ "status": "signedIn", "usuario": "ana.perez", "nombre": null })
+            json!({ "status": "signedIn", "usuario": "alumna.ficcion", "nombre": null })
         );
     }
 
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn si_miel_rechazo_la_clave_no_hay_sesion_aunque_queden_los_datos() {
-        let carpeta = carpeta_de_electron("rechazada", &[("usuario", "ana.perez")]);
+        let carpeta = carpeta_de_electron("rechazada", &[("usuario", "alumna.ficcion")]);
         fs::remove_file(carpeta.join("credenciales.bin")).unwrap();
         assert_eq!(estado_de_la_sesion(&Espejo::new(carpeta))["status"], "signedOut");
     }
@@ -177,21 +177,21 @@ mod tests {
 
     #[test]
     fn con_la_clave_de_otra_base_no_se_puede_leer() {
-        let carpeta = carpeta_de_electron("otra-clave", &[("usuario", "ana.perez")]);
+        let carpeta = carpeta_de_electron("otra-clave", &[("usuario", "alumna.ficcion")]);
         fs::write(carpeta.join("datos.db"), prueba::base(&[9; 32], &sqlite(&[]))).unwrap();
         assert_eq!(Espejo::new(carpeta).base().err(), Some(ErrorDeEspejo::Ilegible));
     }
 
     #[test]
     fn la_base_del_espejo_no_se_puede_modificar() {
-        let carpeta = carpeta_de_electron("solo-lectura", &[("usuario", "ana.perez")]);
+        let carpeta = carpeta_de_electron("solo-lectura", &[("usuario", "alumna.ficcion")]);
         let base = Espejo::new(carpeta).base().unwrap();
         assert!(base.execute("DELETE FROM ajustes", []).is_err());
     }
 
     #[test]
     fn leer_no_cambia_nada_en_la_carpeta_de_electron() {
-        let carpeta = carpeta_de_electron("intacta", &[("usuario", "ana.perez")]);
+        let carpeta = carpeta_de_electron("intacta", &[("usuario", "alumna.ficcion")]);
         let antes = contenido(&carpeta);
         let espejo = Espejo::new(carpeta.clone());
         estado_de_la_sesion(&espejo);

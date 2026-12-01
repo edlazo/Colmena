@@ -72,7 +72,7 @@
           "tipo": "mensaje",
           "frase": "Mandan el resumen el 18.",
           "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m1",
-          "autor": "Quiroga, Mariana",
+          "autor": "Ficción, Beatriz",
           "fecha": "2026-10-13T09:12:00"
         }
       },
@@ -85,7 +85,7 @@
           "tipo": "correccion",
           "frase": "Rehacer el punto 3.",
           "enlace": "/portafolio/entregas/comision/1001/id/501",
-          "autor": "Quiroga, Mariana",
+          "autor": "Ficción, Beatriz",
           "fecha": "2026-10-13T10:00"
         }
       }
@@ -123,7 +123,7 @@
         "key": "mensaje:m1",
         "tipo": "mensaje",
         "titulo": "Cambio de fecha del TP 2",
-        "detalle": "Quiroga, Mariana, Tutor/a",
+        "detalle": "Ficción, Beatriz, Tutor/a",
         "materia": "Matemática Discreta",
         "vistoEl": "2026-10-13T12:15:00.000Z",
         "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m1",
@@ -143,7 +143,7 @@
         "key": "foro:f1",
         "tipo": "foro",
         "titulo": "Consultas TP 1",
-        "detalle": "Benítez, Carlos, Profesor/a",
+        "detalle": "Ficción, Damián, Profesor/a",
         "materia": "Matemática Discreta",
         "vistoEl": "2026-10-12T19:00:00.000Z",
         "enlace": "/forov2/mensajes/comision/1001/tema/t1",
@@ -153,7 +153,7 @@
         "key": "mensaje:m3",
         "tipo": "mensaje",
         "titulo": "Material de la unidad 2",
-        "detalle": "Benítez, Carlos",
+        "detalle": "Ficción, Damián",
         "materia": "Matemática Discreta",
         "vistoEl": "2026-10-11T08:00:00.000Z",
         "enlace": "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/m3",

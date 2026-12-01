@@ -75,9 +75,9 @@ describe('historial', () => {
 
 describe('textos', () => {
   it('da vuelta los nombres de MIeL', () => {
-    expect(personName('RÍOS, PAULA')).toBe('Paula Ríos')
-    expect(personName('DE LA CRUZ, ANA MARÍA')).toBe('Ana María De La Cruz')
-    expect(personName('Paula Ríos')).toBe('Paula Ríos')
+    expect(personName('FICCIÓN, ANA')).toBe('Ana Ficción')
+    expect(personName('DE LA FICCIÓN, ANA BEATRIZ')).toBe('Ana Beatriz De La Ficción')
+    expect(personName('Ana Ficción')).toBe('Ana Ficción')
   })
 
   it('cuándo llegó algo, con hoy y ayer', () => {
@@ -92,8 +92,8 @@ describe('docente', () => {
   const mensaje = (remitente: string, rol: string | null) => ({ id: '1', fecha: '', remitente, rol, asunto: '', texto: null, enlace: '' })
 
   it('del último mensaje con rol, si no del foro', () => {
-    expect(docente(materia({ mensajes: [mensaje('PÉREZ, JUAN', null), mensaje('RÍOS, PAULA', 'Tutor/a')] }))).toBe('Paula Ríos · Tutor/a')
-    expect(docente(materia({ publicaciones: [{ id: '1', tema: '', autor: 'RÍOS, PAULA', fecha: '', texto: '', enlace: '' }] }))).toBe('Paula Ríos')
+    expect(docente(materia({ mensajes: [mensaje('ALUMNO, BRUNO', null), mensaje('FICCIÓN, ANA', 'Tutor/a')] }))).toBe('Ana Ficción · Tutor/a')
+    expect(docente(materia({ publicaciones: [{ id: '1', tema: '', autor: 'FICCIÓN, ANA', fecha: '', texto: '', enlace: '' }] }))).toBe('Ana Ficción')
     expect(docente(materia({}))).toBeNull()
   })
 })

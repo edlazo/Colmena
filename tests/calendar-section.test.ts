@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { accountInitial, connectedLine, expiredLine } from '../src/renderer/src/view/calendar'
 
-const EMAIL = 'lucia.fernandez@ejemplo.com'
+const EMAIL = 'cuenta.ficcion@ejemplo.com'
 
 describe('los renglones de la sección', () => {
   const now = new Date(2026, 9, 21, 15, 40)
@@ -17,7 +17,7 @@ describe('los renglones de la sección', () => {
     expect(connectedLine({ ...connected, syncedAt: null }, now)).toMatch(/Cargando/)
     expect(expiredLine(new Date(2026, 9, 19, 9, 12).toISOString(), now)).toBe('No se pudo actualizar desde el lunes 19/10 a las 09:12.')
     expect(expiredLine(null, now)).toBeNull()
-    expect(accountInitial(EMAIL)).toBe('L')
+    expect(accountInitial(EMAIL)).toBe('C')
     expect(accountInitial(null)).toBe('G')
   })
 })
