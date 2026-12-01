@@ -527,10 +527,12 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
+ "bytes",
  "chrono",
  "ego-tree",
  "fancy-regex",
  "form_urlencoded",
+ "http-body",
  "regex",
  "rusqlite",
  "scraper",

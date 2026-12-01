@@ -32,6 +32,8 @@ mod registro;
 mod servicio_de_sesion;
 mod sesion;
 mod sesion_frenada;
+#[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
+mod subida;
 mod tema;
 mod vigia;
 mod vuelta;

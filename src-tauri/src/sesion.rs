@@ -3,9 +3,15 @@
 //! TLS y HTTP/2 de Chrome, y con las cabeceras de `chrome.rs`. Las cookies se guardan protegidas por
 //! Windows para la próxima vez que se abra la app; el freno y el formulario con archivo van aparte.
 
-use std::sync::Arc;
+use std::convert::Infallible;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
+use bytes::Bytes;
+use http_body::{Frame, SizeHint};
+use tokio::time::Instant;
 use wreq::cookie::Jar;
 use wreq::header::OrigHeaderMap;
 use wreq::redirect::Policy;
@@ -13,9 +19,16 @@ use wreq_util::{Emulation, Platform, Profile};
 
 use crate::archivo_protegido::ArchivoProtegido;
 use crate::chrome::{self, Ajax, Clase, Contexto};
+use crate::subida::{self, Subida};
 
 /// Cuánto se espera una respuesta; en una bajada, cuánto puede pasar sin que lleguen datos.
 const ESPERA: Duration = Duration::from_secs(30);
+
+/// Una entrega se da por perdida si pasa esto sin que avance la subida ni llegue la respuesta.
+const ESPERA_DE_LA_SUBIDA: Duration = Duration::from_secs(60);
+
+/// De a cuánto sale el archivo de una entrega: cada trozo que sale cuenta como avance.
+const TROZO_DE_LA_SUBIDA: usize = 64 * 1024;
 
 /// Cuántas redirecciones se siguen, como Chrome.
 const REDIRECCIONES: usize = 20;
@@ -37,6 +50,8 @@ pub struct Pedido {
     pub ajax: Option<Ajax>,
     /// Bajar un archivo, como al tocar su enlace: la respuesta trae los bytes y la página abierta sigue igual.
     pub bajada: bool,
+    /// Un formulario con archivo, como "Nueva entrega": sale como `multipart/form-data`.
+    pub subida: Option<Subida>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -52,12 +67,16 @@ pub struct Respuesta {
 pub enum ErrorDeMiel {
     /// No se pudo hablar con MIeL: sin conexión, sin respuesta a tiempo o una respuesta cortada.
     Red,
+    /// Una entrega dejó de avanzar y MIeL no respondió a tiempo.
+    SubidaSinRespuesta,
 }
 
 impl ErrorDeMiel {
     pub fn mensaje(&self) -> &'static str {
         match self {
             ErrorDeMiel::Red => "No se pudo conectar con MIeL",
+            // Llega tal cual a la pantalla, como detalle de por qué no se sabe si la entrega llegó.
+            ErrorDeMiel::SubidaSinRespuesta => "MIeL no respondió en 60 segundos",
         }
     }
 }
@@ -148,9 +167,10 @@ impl SesionMiel {
 
     /// Un pedido que se deja de esperar (se suelta el futuro) se corta.
     pub async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel> {
-        let clase = match pedido.ajax {
-            Some(espera) => Clase::Ajax { espera, con_formulario: pedido.formulario.is_some() },
-            None => Clase::Navegacion,
+        let clase = match (&pedido.subida, pedido.ajax) {
+            (Some(subida), _) => Clase::Subida { separador: &subida.separador },
+            (None, Some(espera)) => Clase::Ajax { espera, con_formulario: pedido.formulario.is_some() },
+            (None, None) => Clase::Navegacion,
         };
         let cabeceras = chrome::cabeceras(
             clase,
@@ -180,13 +200,32 @@ impl SesionMiel {
         if let Some(campos) = &pedido.formulario {
             armado = armado.body(form_urlencoded::Serializer::new(String::new()).extend_pairs(campos).finish());
         }
-        // Un archivo grande puede tardar más que el límite: se corta solo si deja de llegar.
-        armado = if pedido.bajada { armado.read_timeout(ESPERA) } else { armado.timeout(ESPERA) };
+        let avance = Arc::new(Mutex::new(Instant::now()));
+        if let Some(subida) = &pedido.subida {
+            armado = armado.body(wreq::Body::wrap(CuerpoDeLaSubida { datos: subida::cuerpo(subida).into(), avance: avance.clone() }));
+        } else if pedido.bajada {
+            // Un archivo grande puede tardar más que el límite: se corta solo si deja de llegar.
+            armado = armado.read_timeout(ESPERA);
+        } else {
+            armado = armado.timeout(ESPERA);
+        }
 
-        let respuesta = armado.send().await.map_err(|_| ErrorDeMiel::Red)?;
-        let estado = respuesta.status().as_u16();
-        let direccion = respuesta.uri().to_string();
-        let bytes = respuesta.bytes().await.map_err(|_| ErrorDeMiel::Red)?;
+        let enviar = async {
+            let respuesta = armado.send().await.map_err(|_| ErrorDeMiel::Red)?;
+            let estado = respuesta.status().as_u16();
+            let direccion = respuesta.uri().to_string();
+            let bytes = respuesta.bytes().await.map_err(|_| ErrorDeMiel::Red)?;
+            Ok::<_, ErrorDeMiel>((estado, direccion, bytes))
+        };
+        let (estado, direccion, bytes) = if pedido.subida.is_some() {
+            // Una entrega puede tardar varios minutos en subir: se corta solo si deja de avanzar.
+            tokio::select! {
+                resultado = enviar => resultado?,
+                () = sin_avance(&avance) => return Err(ErrorDeMiel::SubidaSinRespuesta),
+            }
+        } else {
+            enviar.await?
+        };
 
         // Una navegación cambia la página abierta; un pedido del JavaScript del sitio o una bajada, no.
         if pedido.ajax.is_none() && !pedido.bajada && (200..300).contains(&estado) {
@@ -197,6 +236,47 @@ impl SesionMiel {
         } else {
             Respuesta { estado, cuerpo: String::from_utf8_lossy(&bytes).into_owned(), bytes: None }
         })
+    }
+}
+
+/// El cuerpo de una entrega, que sale de a trozos y anota cuándo salió el último. Declara su largo, así sale
+/// con `Content-Length` como en Chrome.
+struct CuerpoDeLaSubida {
+    datos: Bytes,
+    avance: Arc<Mutex<Instant>>,
+}
+
+impl http_body::Body for CuerpoDeLaSubida {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        if self.datos.is_empty() {
+            return Poll::Ready(None);
+        }
+        let largo = self.datos.len().min(TROZO_DE_LA_SUBIDA);
+        let trozo = self.datos.split_to(largo);
+        *self.avance.lock().unwrap() = Instant::now();
+        Poll::Ready(Some(Ok(Frame::data(trozo))))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.datos.is_empty()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        SizeHint::with_exact(self.datos.len() as u64)
+    }
+}
+
+/// Termina cuando pasó `ESPERA_DE_LA_SUBIDA` desde el último avance de la subida.
+async fn sin_avance(avance: &Mutex<Instant>) {
+    loop {
+        let limite = *avance.lock().unwrap() + ESPERA_DE_LA_SUBIDA;
+        if Instant::now() >= limite {
+            return;
+        }
+        tokio::time::sleep_until(limite).await;
     }
 }
 
@@ -214,7 +294,7 @@ fn cargar_cookies(cookies: &Jar, archivo: &ArchivoProtegido) {
 mod tests {
     use super::*;
     use crate::archivo_protegido::de_prueba;
-    use std::sync::Mutex;
+    use crate::subida::ArchivoSubido;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -282,6 +362,8 @@ mod tests {
                             "/archivo" => ("200 OK", "Content-Type: application/pdf\r\n".into(), vec![0, 159, 255, 1]),
                             "/eco" => ("200 OK", String::new(), recibido.cabecera("cookie").unwrap_or("").as_bytes().to_vec()),
                             "/no-existe" => ("404 Not Found", String::new(), b"no".to_vec()),
+                            // Recibe el pedido entero y nunca responde.
+                            "/muda" => std::future::pending().await,
                             _ => ("200 OK", String::new(), "pagina ñ".as_bytes().to_vec()),
                         };
                         let cabeza = format!("HTTP/1.1 {estado}\r\n{extra}Content-Length: {}\r\n\r\n", cuerpo.len());
@@ -301,7 +383,7 @@ mod tests {
     }
 
     fn navegar(ruta: &str) -> Pedido {
-        Pedido { metodo: Metodo::Get, ruta: ruta.into(), formulario: None, ajax: None, bajada: false }
+        Pedido { metodo: Metodo::Get, ruta: ruta.into(), formulario: None, ajax: None, bajada: false, subida: None }
     }
 
     #[tokio::test]
@@ -388,6 +470,7 @@ mod tests {
             formulario: Some(formulario),
             ajax: Some(Ajax::Json),
             bajada: false,
+            subida: None,
         };
         sesion.pedir(&pedido).await.unwrap();
 
@@ -411,6 +494,49 @@ mod tests {
 
         assert_eq!(respuesta, Respuesta { estado: 200, cuerpo: String::new(), bytes: Some(vec![0, 159, 255, 1]) });
         assert_eq!(sesion.pagina_abierta(), Some(format!("{origen}/").as_str()));
+    }
+
+    fn entrega(ruta: &str, datos: &[u8]) -> Pedido {
+        let archivo = ArchivoSubido { campo: "archivo".into(), nombre: "tp.pdf".into(), datos: datos.to_vec() };
+        let subida = subida::armar(vec![("codPractica".into(), "90001".into())], archivo, &mut crate::vuelta::azar());
+        Pedido { metodo: Metodo::Post, subida: Some(subida), ..navegar(ruta) }
+    }
+
+    #[tokio::test]
+    async fn una_entrega_sale_como_el_formulario_de_chrome_con_su_largo_y_desde_la_practica() {
+        let (origen, anotados) = servidor().await;
+        let mut sesion = sesion(&origen, "entrega");
+        sesion.pedir(&navegar("/portafolio/entregas/comision/1001/id/90001")).await.unwrap();
+
+        // Más grande que un trozo, para que salga de a partes.
+        let datos: Vec<u8> = (0..150_000).map(|i| b'a' + (i % 26) as u8).collect();
+        let pedido = entrega("/portafolio/event/nuevaEntrega/comision/1001", &datos);
+        let respuesta = sesion.pedir(&pedido).await.unwrap();
+
+        assert_eq!(respuesta.estado, 200);
+        let recibido = anotados.lock().unwrap()[1].clone();
+        let subida = pedido.subida.as_ref().unwrap();
+        assert_eq!(recibido.linea, "POST /portafolio/event/nuevaEntrega/comision/1001 HTTP/1.1");
+        assert_eq!(recibido.cuerpo.as_bytes(), subida::cuerpo(subida).as_slice());
+        assert_eq!(recibido.cabecera("Content-Length"), Some(subida::cuerpo(subida).len().to_string().as_str()));
+        assert_eq!(recibido.cabecera("Transfer-Encoding"), None);
+        let tipo = format!("multipart/form-data; boundary={}", subida.separador);
+        assert_eq!(recibido.cabecera("Content-Type"), Some(tipo.as_str()));
+        assert_eq!(recibido.cabecera("Origin"), Some(origen.as_str()));
+        assert_eq!(recibido.cabecera("Referer"), Some(format!("{origen}/portafolio/entregas/comision/1001/id/90001").as_str()));
+        // Es una navegación: la página abierta pasa a ser la respuesta.
+        assert_eq!(sesion.pagina_abierta(), Some(format!("{origen}/portafolio/event/nuevaEntrega/comision/1001").as_str()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn una_entrega_sin_respuesta_se_da_por_perdida_al_minuto_sin_avance() {
+        let (origen, _) = servidor().await;
+        let mut sesion = sesion(&origen, "entrega-muda");
+
+        let resultado = sesion.pedir(&entrega("/muda", b"%PDF")).await;
+
+        assert_eq!(resultado, Err(ErrorDeMiel::SubidaSinRespuesta));
+        assert_eq!(ErrorDeMiel::SubidaSinRespuesta.mensaje(), "MIeL no respondió en 60 segundos");
     }
 
     #[tokio::test]

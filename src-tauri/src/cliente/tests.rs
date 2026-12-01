@@ -1,5 +1,5 @@
-//! Los casos de `tests/miel-client.test.ts` para entrar, los de `tests/auth-service.test.ts` sobre la
-//! portada y los pedidos que salen, y las páginas que lee la vuelta.
+//! Los casos de `tests/miel-client.test.ts` para entrar y entregar, los de `tests/auth-service.test.ts` sobre
+//! la portada y los pedidos que salen, y las páginas que lee la vuelta.
 
 use std::collections::VecDeque;
 use std::io;
@@ -263,4 +263,68 @@ async fn el_freno_frena_la_lectura() {
     let mut c = ClienteMiel::new(SesionFrenada::new(falso, freno));
 
     assert!(c.calendario(&CancellationToken::new()).await.unwrap_err().es_del_freno());
+}
+
+/// Un cliente con la portada abierta y una vuelta empezada en su freno, para ver qué cuenta para la vuelta.
+fn en_una_vuelta(respuestas: Vec<(u16, &'static str)>) -> (ClienteMiel<Falso>, Arc<Mutex<Vec<Pedido>>>, Arc<Mutex<Freno>>) {
+    let falso = Falso { respuestas: respuestas.into(), pagina: Some("/".into()), ..Falso::default() };
+    let pedidos = falso.pedidos.clone();
+    let reloj = Box::new(|| Local.with_ymd_and_hms(2026, 10, 14, 10, 0, 0).unwrap());
+    let freno = Arc::new(Mutex::new(Freno::abrir(Box::new(SinGuardar), reloj, Box::new(|_| {}))));
+    freno.lock().unwrap().empezar_vuelta();
+    (ClienteMiel::new(SesionFrenada::new(falso, freno.clone())), pedidos, freno)
+}
+
+fn subida() -> Subida {
+    let archivo = crate::subida::ArchivoSubido { campo: "archivo".into(), nombre: "tp.pdf".into(), datos: vec![1] };
+    crate::subida::armar(vec![("codPractica".into(), "90001".into())], archivo, &mut crate::vuelta::azar())
+}
+
+#[tokio::test]
+async fn el_formulario_de_entrega_se_pide_como_pedido_del_usuario_para_que_no_cuente_en_la_vuelta() {
+    let (mut c, pedidos, freno) = en_una_vuelta(vec![(200, pagina!("practica"))]);
+
+    let leida = c.pagina_de_entrega("1001", "90001").await.unwrap();
+
+    assert_eq!((leida.form.map(|f| f.cod_practica), leida.entregas), (Some("90001".to_string()), 1));
+    assert_eq!(ruta(&pedidos), "/portafolio/entregas/comision/1001/id/90001");
+    assert_eq!(freno.lock().unwrap().lugar_en_la_vuelta(), crate::freno::POR_VUELTA);
+}
+
+#[tokio::test]
+async fn manda_la_entrega_una_sola_vez_como_pedido_del_usuario() {
+    let (mut c, pedidos, freno) = en_una_vuelta(vec![(200, "<html><main><h1>Entrega de prácticas</h1></main></html>")]);
+    let enviada = subida();
+
+    c.entregar("1001", enviada.clone()).await.unwrap();
+
+    let pedidos = pedidos.lock().unwrap();
+    assert_eq!(pedidos.len(), 1);
+    assert_eq!((pedidos[0].metodo, pedidos[0].ruta.as_str()), (Metodo::Post, "/portafolio/event/nuevaEntrega/comision/1001"));
+    assert_eq!(pedidos[0].subida, Some(enviada));
+    assert_eq!(freno.lock().unwrap().lugar_en_la_vuelta(), crate::freno::POR_VUELTA);
+}
+
+#[tokio::test]
+async fn la_practica_y_la_lista_que_se_releen_para_comprobarla_salen_como_pedidos_del_usuario() {
+    let (mut c, pedidos, freno) = en_una_vuelta(vec![(200, pagina!("practica")), (200, pagina!("practicas"))]);
+
+    assert_eq!(c.practica_a_mano("1001", "90001").await.unwrap().len(), 3);
+    assert_eq!(c.practicas_a_mano("1001").await.unwrap().len(), 2);
+
+    assert_eq!(rutas(&pedidos), ["/portafolio/entregas/comision/1001/id/90001", "/portafolio/practicas/comision/1001"]);
+    assert_eq!(freno.lock().unwrap().lugar_en_la_vuelta(), crate::freno::POR_VUELTA);
+}
+
+#[tokio::test]
+async fn ante_un_error_de_miel_o_la_pagina_de_ingreso_la_entrega_falla_sin_volver_a_mandarla() {
+    let casos = [
+        ((500, ""), "MIeL respondió 500 a la entrega"),
+        ((200, r#"<html><form id="formLogin"></form></html>"#), "MIeL respondió a la entrega con la página de ingreso"),
+    ];
+    for (respuesta, mensaje) in casos {
+        let (mut c, pedidos, _) = en_una_vuelta(vec![respuesta]);
+        assert_eq!(c.entregar("1001", subida()).await, Err(ErrorDePedido::Inesperada(mensaje.into())));
+        assert_eq!(pedidos.lock().unwrap().len(), 1);
+    }
 }

@@ -1,4 +1,4 @@
-//! Los casos de `tests/braked-session.test.ts` que no dependen de las entregas.
+//! Los casos de `tests/braked-session.test.ts`.
 
 use std::collections::VecDeque;
 use std::io;
@@ -56,7 +56,7 @@ fn sesion(respuestas: Vec<Result<Respuesta, ErrorDeMiel>>) -> (SesionFrenada<Fal
 }
 
 fn navegar(ruta: &str) -> Pedido {
-    Pedido { metodo: Metodo::Get, ruta: ruta.into(), formulario: None, ajax: None, bajada: false }
+    Pedido { metodo: Metodo::Get, ruta: ruta.into(), formulario: None, ajax: None, bajada: false, subida: None }
 }
 
 fn pagina(estado: u16) -> Result<Respuesta, ErrorDeMiel> {
@@ -139,6 +139,56 @@ async fn si_el_freno_salta_con_un_pedido_en_camino_lo_corta() {
     freno.lock().unwrap().frenar(DETENER.into(), None);
 
     assert_eq!(en_camino.await.unwrap(), Err(ErrorDePedido::Frenado(FRENADO.into())));
+}
+
+/// Una sesión de mentira que responde 200 recién cuando se le avisa.
+struct Demorada {
+    enviados: Arc<Mutex<Vec<String>>>,
+    responder: Arc<tokio::sync::Notify>,
+}
+
+impl Canal for Demorada {
+    async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDeMiel> {
+        self.enviados.lock().unwrap().push(pedido.ruta.clone());
+        self.responder.notified().await;
+        Ok(Respuesta { estado: 200, cuerpo: "<html></html>".into(), bytes: None })
+    }
+
+    fn hay_pagina_abierta(&self) -> bool {
+        false
+    }
+}
+
+fn entrega() -> Pedido {
+    let archivo = crate::subida::ArchivoSubido { campo: "archivo".into(), nombre: "tp.pdf".into(), datos: vec![1] };
+    let subida = crate::subida::armar(vec![("codPractica".into(), "90001".into())], archivo, &mut crate::vuelta::azar());
+    Pedido { metodo: Metodo::Post, subida: Some(subida), ..navegar("/portafolio/event/nuevaEntrega/comision/1001") }
+}
+
+#[tokio::test]
+async fn una_entrega_en_camino_no_se_corta_porque_un_archivo_a_medio_subir_no_se_sabe_como_queda() {
+    let (enviados, responder) = (Arc::default(), Arc::new(tokio::sync::Notify::new()));
+    let canal = Demorada { enviados: Arc::clone(&enviados), responder: responder.clone() };
+    let freno = freno();
+    let mut sesion = SesionFrenada::new(canal, freno.clone());
+    let en_camino = tokio::spawn(async move { sesion.pedir(&entrega(), Clase::Manual, None).await });
+    hasta_que_salga(&enviados, 1).await;
+
+    freno.lock().unwrap().frenar(DETENER.into(), None);
+    responder.notify_one();
+
+    assert_eq!(en_camino.await.unwrap().map(|r| r.estado), Ok(200));
+}
+
+#[tokio::test]
+async fn con_el_freno_activado_una_entrega_no_sale() {
+    let (mut sesion, enviados, freno) = sesion(vec![pagina(200)]);
+    freno.lock().unwrap().frenar(DETENER.into(), None);
+
+    let resultado = sesion.pedir(&entrega(), Clase::Manual, None).await;
+
+    assert_eq!(resultado.map(|r| r.estado), Err(ErrorDePedido::Frenado(FRENADO.into())));
+    assert!(enviados.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

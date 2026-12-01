@@ -1,5 +1,5 @@
-//! Lo que se le pide a MIeL, como `src/core/miel/client.ts`: entrar, consultar si la sesión sigue viva y
-//! abrir las páginas que lee la vuelta. Cada pedido pasa por el freno de emergencia.
+//! Lo que se le pide a MIeL, como `src/core/miel/client.ts`: entrar, consultar si la sesión sigue viva,
+//! abrir las páginas que lee la vuelta y mandar una entrega. Cada pedido pasa por el freno de emergencia.
 
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -7,11 +7,12 @@ use tokio_util::sync::CancellationToken;
 use crate::chrome::Ajax;
 use crate::freno::{Clase, RUTA_DE_INGRESO};
 use crate::paginas::{
-    self, BandejaDeEntrada, CarpetaMaterial, Comision, ErrorDePagina, Evento, MensajeCompleto, PasoHistorial, Practica,
-    PublicacionForo, TemaForo,
+    self, BandejaDeEntrada, CarpetaMaterial, Comision, ErrorDePagina, Evento, MensajeCompleto, PaginaDeEntrega, PasoHistorial,
+    Practica, PublicacionForo, TemaForo,
 };
 use crate::sesion::{Metodo, Pedido, Respuesta};
 use crate::sesion_frenada::{Canal, ErrorDePedido, SesionFrenada};
+use crate::subida::Subida;
 
 const PORTADA: &str = "/";
 const SESION_VIVA: &str = "/principal/event/isLogged/";
@@ -166,6 +167,7 @@ impl<C: Canal> ClienteMiel<C> {
             formulario: Some(formulario.iter().map(|(campo, valor)| (campo.to_string(), valor.to_string())).collect()),
             ajax: Some(Ajax::Json),
             bajada: false,
+            subida: None,
         };
         let respuesta = self.pedir(&pedido).await?;
         if respuesta.estado != 200 {
@@ -185,7 +187,7 @@ impl<C: Canal> ClienteMiel<C> {
 
         // El sitio hace esta consulta con `cache: false`, que agrega la hora a la dirección.
         let ruta = format!("{SESION_VIVA}?_={}", chrono::Utc::now().timestamp_millis());
-        let pedido = Pedido { metodo: Metodo::Get, ruta, formulario: None, ajax: Some(Ajax::Cualquiera), bajada: false };
+        let pedido = Pedido { metodo: Metodo::Get, ruta, formulario: None, ajax: Some(Ajax::Cualquiera), bajada: false, subida: None };
         let respuesta = self.pedir(&pedido).await?;
         if respuesta.estado != 200 {
             return Err(ErrorDePedido::Inesperada(format!("La consulta de sesión respondió {}", respuesta.estado)));
@@ -197,13 +199,53 @@ impl<C: Canal> ClienteMiel<C> {
         }
     }
 
+    /// El formulario de entrega de una práctica, que está en la misma página que su historial, y cuántas
+    /// entregas muestra ese historial: después de entregar tiene que haber una más.
+    #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
+    pub async fn pagina_de_entrega(&mut self, comision_id: &str, practica_id: &str) -> Lectura<PaginaDeEntrega> {
+        let html = self.abrir_a_mano(format!("/portafolio/entregas/comision/{comision_id}/id/{practica_id}")).await?;
+        Ok(paginas::pagina_de_entrega(&html)?)
+    }
+
+    /// Manda una entrega: el formulario "Nueva entrega" con su archivo, como lo envía el navegador. Una sola
+    /// vez: si falla, no se sabe si llegó y no se vuelve a mandar. Que la respuesta sea una página de MIeL no
+    /// prueba que haya llegado; para eso hay que volver a leer la práctica.
+    #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
+    pub async fn entregar(&mut self, comision_id: &str, subida: Subida) -> Result<(), ErrorDePedido> {
+        let ruta = format!("/portafolio/event/nuevaEntrega/comision/{comision_id}");
+        let pedido = Pedido { metodo: Metodo::Post, ruta, formulario: None, ajax: None, bajada: false, subida: Some(subida) };
+        let respuesta = self.sesion.pedir(&pedido, Clase::Manual, None).await?;
+        if !(200..300).contains(&respuesta.estado) {
+            return Err(ErrorDePedido::Inesperada(format!("MIeL respondió {} a la entrega", respuesta.estado)));
+        }
+        if paginas::es_pagina_de_ingreso(&respuesta.cuerpo) {
+            return Err(ErrorDePedido::Inesperada("MIeL respondió a la entrega con la página de ingreso".into()));
+        }
+        Ok(())
+    }
+
+    /// Las prácticas de una comisión, cuando las pide el usuario (por ejemplo, al comprobar una entrega) y no
+    /// la sincronización: no cuentan para los límites de la vuelta en curso.
+    #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
+    pub async fn practicas_a_mano(&mut self, comision_id: &str) -> Lectura<Vec<Practica>> {
+        let html = self.abrir_a_mano(format!("/portafolio/practicas/comision/{comision_id}")).await?;
+        Ok(paginas::practicas(&html)?)
+    }
+
+    /// El historial de una práctica, cuando lo pide el usuario.
+    #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
+    pub async fn practica_a_mano(&mut self, comision_id: &str, practica_id: &str) -> Lectura<Vec<PasoHistorial>> {
+        let html = self.abrir_a_mano(format!("/portafolio/entregas/comision/{comision_id}/id/{practica_id}")).await?;
+        Ok(paginas::practica(&html)?)
+    }
+
     /// En un navegador, el formulario y las consultas salen siempre desde una página ya cargada. La
     /// portada también es la que entrega la cookie de sesión. Si la portada no carga, no se manda nada más.
     async fn abrir_la_portada_si_no_hay_pagina(&mut self) -> Result<(), ErrorDePedido> {
         if self.sesion.canal().hay_pagina_abierta() {
             return Ok(());
         }
-        let pedido = Pedido { metodo: Metodo::Get, ruta: PORTADA.into(), formulario: None, ajax: None, bajada: false };
+        let pedido = Pedido { metodo: Metodo::Get, ruta: PORTADA.into(), formulario: None, ajax: None, bajada: false, subida: None };
         let respuesta = self.pedir(&pedido).await?;
         if !(200..300).contains(&respuesta.estado) {
             return Err(ErrorDePedido::Inesperada(format!("La portada de MIeL respondió {}", respuesta.estado)));
@@ -213,8 +255,18 @@ impl<C: Canal> ClienteMiel<C> {
 
     /// Navega a una página de MIeL y devuelve su HTML, como lo pide la sincronización.
     async fn abrir(&mut self, ruta: String, cancelar: &CancellationToken) -> Result<String, ErrorDePedido> {
-        let pedido = Pedido { metodo: Metodo::Get, ruta, formulario: None, ajax: None, bajada: false };
+        let pedido = Pedido { metodo: Metodo::Get, ruta, formulario: None, ajax: None, bajada: false, subida: None };
         let respuesta = self.sesion.pedir(&pedido, Clase::Vuelta, Some(cancelar)).await?;
+        if respuesta.estado != 200 {
+            return Err(ErrorDePedido::Inesperada(format!("MIeL respondió {} al abrir {}", respuesta.estado, pedido.ruta)));
+        }
+        Ok(respuesta.cuerpo)
+    }
+
+    /// Navega a una página de MIeL que pidió el usuario y devuelve su HTML.
+    async fn abrir_a_mano(&mut self, ruta: String) -> Result<String, ErrorDePedido> {
+        let pedido = Pedido { metodo: Metodo::Get, ruta, formulario: None, ajax: None, bajada: false, subida: None };
+        let respuesta = self.sesion.pedir(&pedido, Clase::Manual, None).await?;
         if respuesta.estado != 200 {
             return Err(ErrorDePedido::Inesperada(format!("MIeL respondió {} al abrir {}", respuesta.estado, pedido.ruta)));
         }
