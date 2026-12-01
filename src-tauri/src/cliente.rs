@@ -226,7 +226,6 @@ impl<C: Canal> ClienteMiel<C> {
 
     /// Baja un archivo del material, como al tocar su enlace. Con la sesión vencida, MIeL manda la página de
     /// ingreso en vez del archivo: eso se avisa como sesión vencida, no se guarda como si fuera el archivo.
-    #[allow(dead_code)] // Lo usa la bajada del material, que llega en el PR siguiente.
     pub async fn bajar(&mut self, ruta: &str, clase: Clase, cancelar: &CancellationToken) -> Lectura<Vec<u8>> {
         if !ruta.starts_with("/contenido/event/descargarElemento/") || ruta.contains("..") {
             return Err(ErrorDePedido::Inesperada("La dirección del archivo no es de MIeL".into()).into());
@@ -298,7 +297,6 @@ impl<C: Canal> ClienteMiel<C> {
 }
 
 /// ¿Empieza como una página? Con mirar el principio alcanza.
-#[allow(dead_code)] // Lo usa la bajada del material, que llega en el PR siguiente.
 fn es_html(bytes: &[u8]) -> bool {
     let principio = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]);
     principio.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}').starts_with('<')

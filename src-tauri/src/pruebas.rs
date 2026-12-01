@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, Url};
 use crate::archivo_protegido::ArchivoProtegido;
 use crate::avisos::Avisador;
 use crate::base::{abrir_la_base, Base, ErrorDeBase, Reloj};
-use crate::ciclo::{Ciclo, CorrerVuelta, HistorialEnLaBase};
+use crate::ciclo::{Ciclo, CorrerVuelta, EstadoDeLaSincronizacion, HistorialEnLaBase};
 use crate::cliente::ClienteMiel;
 use crate::credenciales::ArchivoDeCredenciales;
 use crate::cuenta::DatosEnLaBase;
@@ -28,6 +28,10 @@ use crate::escritorio;
 use crate::freno::{EstadoDelFreno, Freno};
 use crate::guardado::Guardado;
 use crate::horarios::Horarios;
+use crate::material::bajada::{AlrededorDeLaBajada, BajadaDelMaterial};
+use crate::material::bajador::Bajador;
+use crate::material::en_la_app::{BajadaDeLaApp, DatosConMaterial, PaginasDelMaterialDeLaApp};
+use crate::material::Archivos;
 use crate::panel::{self, iso};
 use crate::recordatorios::Recordatorios;
 use crate::registro::RegistroEnLaBase;
@@ -92,10 +96,12 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
 
     let sesion = SesionMiel::new(&miel, IDIOMA, ArchivoProtegido::new(carpeta.join("sesion.bin")))?;
     let registro = Box::new(RegistroEnLaBase::new(base.clone()));
+    // El material bajado es de la cuenta: se borra con ella. La bajada se arma después, porque baja por la sesión.
+    let material_de_la_cuenta: Arc<OnceLock<Arc<BajadaDeLaApp>>> = Arc::default();
     let mut servicio = ServicioDeSesion::new(
         ClienteMiel::new(SesionFrenada::new(sesion, freno.clone()).con_registro(registro)),
         ArchivoDeCredenciales(ArchivoProtegido::new(carpeta.join("credenciales.bin"))),
-        Box::new(DatosEnLaBase(base.clone())),
+        Box::new(DatosConMaterial { datos: DatosEnLaBase(base.clone()), material: material_de_la_cuenta.clone() }),
         // Los dos MIeL, el de la carrera y el de ingreso, son el mismo MIeL falso.
         Box::new(move |_| miel.clone()),
     );
@@ -103,6 +109,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     // El ciclo se arma después del servicio, porque sus vueltas usan la sesión.
     let ciclo_de_la_sesion: Arc<OnceLock<Arc<Ciclo>>> = Arc::default();
     let ciclo_para_el_servicio = ciclo_de_la_sesion.clone();
+    let material_para_el_servicio = material_de_la_cuenta.clone();
     servicio.al_cambiar(move |estado| {
         let _ = ventana.emit("auth:changed", estado);
         if let Some(motivo) = motivo_para_frenar(estado) {
@@ -113,6 +120,9 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
             ParaElCiclo::Empezar => ciclo.empezar(),
             ParaElCiclo::Detener => {
                 tauri::async_runtime::spawn(async move { ciclo.detener().await });
+                if let Some(material) = material_para_el_servicio.get().cloned() {
+                    tauri::async_runtime::spawn(async move { material.detener().await });
+                }
             }
             ParaElCiclo::Nada => {}
         }
@@ -123,7 +133,9 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     // La bandeja se arma al final, pero el freno y el ciclo la actualizan desde antes.
     let bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>> = Arc::default();
     let pendientes = Arc::new(EntregasPendientes::new(base.clone(), Arc::new(chrono::Local::now)));
-    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), pendientes.clone(), bandeja.clone());
+    let material = armar_la_bajada(app, carpeta, servicio.clone(), freno.clone(), base.clone(), avisador.clone(), ciclo_de_la_sesion.clone());
+    let _ = material_de_la_cuenta.set(material.clone());
+    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), pendientes.clone(), material, bandeja.clone());
     // El modo simulación es de esta PC, no de la cuenta: va aparte, en la carpeta de datos.
     let simulacion = Arc::new(Simulacion::new(carpeta.join("simulacion.txt")));
     let alrededor = AlrededorEnLaApp {
@@ -273,6 +285,41 @@ fn armar_el_avisador(app: &AppHandle, base: Arc<Mutex<Base>>) -> Arc<Avisador> {
 }
 
 /// El ciclo de vueltas del modo pruebas: sincroniza solo, en sus horarios, contra el MIeL falso.
+/// La bajada del material, como `MaterialSync` en `index.ts`: baja por la sesión de la app, a la carpeta `material`
+/// de los datos, y cuenta para el freno.
+fn armar_la_bajada(
+    app: &AppHandle,
+    carpeta: &Path,
+    servicio: Arc<ServicioDeSesion<SesionMiel>>,
+    freno: Arc<Mutex<Freno>>,
+    base: Arc<Mutex<Base>>,
+    avisador: Arc<Avisador>,
+    ciclo: Arc<OnceLock<Arc<Ciclo>>>,
+) -> Arc<BajadaDeLaApp> {
+    let archivos = Archivos::new(carpeta.join("material"));
+    // El texto de los PDF, para la búsqueda: aparte, para no mezclarlo con el material.
+    let textos = Archivos::new(carpeta.join("material-texto"));
+    let bajador = Bajador::new(base, PaginasDelMaterialDeLaApp(servicio), archivos, textos, Arc::new(chrono::Local::now));
+    let (freno_del_dia, freno_de_la_vuelta) = (freno.clone(), freno);
+    let ventana = app.clone();
+    let alrededor = AlrededorDeLaBajada {
+        vuelta_corriendo: Box::new(move || ciclo.get().is_some_and(|c| matches!(c.estado(), EstadoDeLaSincronizacion::Corriendo { .. }))),
+        pedidos_de_hoy: Box::new(move || freno_del_dia.lock().unwrap().pedidos_de_hoy()),
+        lugar_en_la_vuelta: Box::new(move || freno_de_la_vuelta.lock().unwrap().lugar_en_la_vuelta()),
+        al_cambiar: Box::new(move || {
+            let _ = ventana.emit("material:changed", ());
+        }),
+        al_cargar: Box::new(move |comisiones| {
+            if let Err(err) = avisador.material_cargado(&comisiones) {
+                eprintln!("No se pudo avisar que se cargó el material: {err}");
+            }
+        }),
+        esperar: Box::new(|espera| Box::pin(tokio::time::sleep(espera))),
+        azar: Mutex::new(azar()),
+    };
+    Arc::new(BajadaDelMaterial::new(bajador, alrededor))
+}
+
 fn armar_el_ciclo(
     app: &AppHandle,
     servicio: Arc<ServicioDeSesion<SesionMiel>>,
@@ -281,6 +328,7 @@ fn armar_el_ciclo(
     recordatorios: Arc<Recordatorios>,
     avisador: Arc<Avisador>,
     pendientes: Arc<EntregasPendientes>,
+    material: Arc<BajadaDeLaApp>,
     bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>>,
 ) -> Arc<Ciclo> {
     let reloj: Reloj = Arc::new(|| chrono::Local::now().fixed_offset());
@@ -297,7 +345,7 @@ fn armar_el_ciclo(
     let ventana = app.clone();
     let correr: CorrerVuelta = Box::new(move |cortar| {
         let (vuelta, servicio, freno, ventana) = (vuelta.clone(), servicio.clone(), freno.clone(), ventana.clone());
-        let (recordatorios, avisador, pendientes) = (recordatorios.clone(), avisador.clone(), pendientes.clone());
+        let (recordatorios, avisador, pendientes, material) = (recordatorios.clone(), avisador.clone(), pendientes.clone(), material.clone());
         Box::pin(async move {
             // Sin conexión al abrir la app, la sesión se vuelve a intentar en cada vuelta.
             let adentro = |estado: EstadoDeSesion| matches!(estado, EstadoDeSesion::Adentro { .. });
@@ -309,6 +357,10 @@ fn armar_el_ciclo(
             let mut paginas = PaginasDeLaSesion(servicio.clone());
             let recuperar = async || adentro(servicio.retomar().await);
             let resultado = vuelta.lock().await.correr(&mut paginas, recuperar, &cortar).await;
+            // Lo nuevo del material va dentro de la vuelta: cuenta para sus límites.
+            if !cortar.is_cancelled() {
+                material.bajar_lo_nuevo(&cortar).await;
+            }
             freno.lock().unwrap().terminar_vuelta();
             servicio.con_el_cliente(async |cliente| cliente.sesion().guardar_el_registro()).await;
             // También si falló alguna sección: lo que sí se leyó ya está guardado y puede traer plazos.
@@ -317,9 +369,11 @@ fn armar_el_ciclo(
                     eprintln!("No se pudieron revisar los plazos: {err}");
                 }
                 servicio.refrescar_nombre();
-                for aviso in ["panel:changed", "materias:changed", "notifications:changed"] {
+                for aviso in ["panel:changed", "materias:changed", "material:changed", "notifications:changed"] {
                     let _ = ventana.emit(aviso, ());
                 }
+                // La primera bajada de cada materia corre aparte, después de la vuelta: no se la espera.
+                drop(material.despues_de_la_vuelta());
                 if let Err(err) = avisador.despues_de_la_vuelta() {
                     eprintln!("No se pudieron revisar las novedades: {err}");
                 }

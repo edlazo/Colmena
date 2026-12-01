@@ -22,7 +22,7 @@ mod freno;
 mod guardado;
 mod horarios;
 mod materias;
-#[allow(dead_code)] // La bajada alrededor de la vuelta y la pantalla del material llegan en los PRs siguientes.
+#[allow(dead_code)] // La pantalla del material llega en el PR siguiente.
 mod material;
 #[allow(dead_code)] // Las lecturas de entregas y de mensajes enviados van con sus partes; la vuelta usa el resto.
 mod paginas;
@@ -301,7 +301,9 @@ fn notifications_unread(modo: State<Modo>) -> Result<i64, String> {
 #[tauri::command]
 async fn entregas_form(comision_id: Value, practica_id: Value, modo: State<'_, Modo>) -> Result<Option<paginas::FormularioDeEntrega>, String> {
     let (comision_id, practica_id) = (datos::id_valido(&comision_id)?, datos::id_valido(&practica_id)?);
-    modo.pruebas()?.entregas.formulario(&comision_id, &practica_id).await
+    let pruebas = modo.pruebas()?;
+    let _prioridad = pruebas.servicio.con_prioridad();
+    pruebas.entregas.formulario(&comision_id, &practica_id).await
 }
 
 /// El archivo llega entero como cuerpo del comando; el pedido, su nombre y la confirmación, como cabeceras.
@@ -313,7 +315,9 @@ async fn entregas_send(request: tauri::ipc::Request<'_>, modo: State<'_, Modo>) 
     let envio = datos::envio_valido(&datos::json_de_la_cabecera(cabeceras, "envio", "Envío inválido")?)?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Archivo inválido".into()) };
     let archivo = ArchivoElegido { nombre, datos: bytes.clone() };
-    modo.pruebas()?.entregas.enviar(pedido, archivo, envio).await
+    let pruebas = modo.pruebas()?;
+    let _prioridad = pruebas.servicio.con_prioridad();
+    pruebas.entregas.enviar(pedido, archivo, envio).await
 }
 
 #[tauri::command]

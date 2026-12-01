@@ -16,12 +16,19 @@ pub trait DatosDeLaCuenta: Send + Sync {
 /// Los datos de la cuenta en la base propia de Colmena (Rust).
 pub struct DatosEnLaBase(pub Arc<Mutex<Base>>);
 
+impl DatosEnLaBase {
+    /// Si reclamarlos para `usuario` los borra: son de otra cuenta o no tienen dueño.
+    pub fn es_de_otra_cuenta(&self, usuario: &str) -> Result<bool, ErrorDeBase> {
+        Ok(!self.0.lock().unwrap().ajuste(USUARIO)?.is_some_and(|dueno| misma_cuenta(&dueno, usuario)))
+    }
+}
+
 impl DatosDeLaCuenta for DatosEnLaBase {
     fn reclamar(&self, usuario: &str) -> Result<(), ErrorDeBase> {
-        let mut base = self.0.lock().unwrap();
-        if base.ajuste(USUARIO)?.is_some_and(|dueno| misma_cuenta(&dueno, usuario)) {
+        if !self.es_de_otra_cuenta(usuario)? {
             return Ok(());
         }
+        let mut base = self.0.lock().unwrap();
         // Los mensajes y foros de una cuenta no tienen que quedar a la vista de otra. Datos sin dueño
         // también se borran: solo pueden ser restos de una cuenta que ya cerró sesión.
         base.borrar_todo()?;
@@ -100,6 +107,17 @@ mod tests {
 
         assert_eq!(ajuste(&base, USUARIO).as_deref(), Some("otra"));
         assert_eq!(ajuste(&base, "nota"), None);
+    }
+
+    #[test]
+    fn avisa_antes_si_reclamarlos_los_borra_para_borrar_tambien_el_material() {
+        let (datos, _) = datos("de-otra");
+        assert!(datos.es_de_otra_cuenta("alumno").unwrap());
+
+        datos.reclamar("alumno").unwrap();
+
+        assert!(!datos.es_de_otra_cuenta(" Alumno").unwrap());
+        assert!(datos.es_de_otra_cuenta("otra").unwrap());
     }
 
     #[test]

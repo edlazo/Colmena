@@ -190,7 +190,6 @@ impl Avisador {
 
     /// "Material cargado": terminó la primera bajada del material de una materia. No es "nuevo": casi todo
     /// estaba desde el primer día. Una materia sin archivos no avisa.
-    #[allow(dead_code)] // Lo llama la bajada del material, que todavía no está en Rust.
     pub fn material_cargado(&self, comisiones: &[String]) -> Resultado<()> {
         let _uno = self.de_a_uno.lock().unwrap();
         let mut nuevas = vec![];

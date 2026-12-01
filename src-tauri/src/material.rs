@@ -11,7 +11,9 @@ use serde::Serialize;
 use crate::materias::es_id_de_miel;
 use crate::paginas::TipoDeElemento;
 
+pub mod bajada;
 pub mod bajador;
+pub mod en_la_app;
 
 /// El texto de un PDF, para la búsqueda: con el nombre del archivo, en la carpeta de los textos.
 pub fn nombre_del_texto(nombre: &str) -> String {

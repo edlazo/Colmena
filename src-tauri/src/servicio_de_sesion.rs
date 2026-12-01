@@ -11,12 +11,14 @@ use serde::Serialize;
 use crate::base::ErrorDeBase;
 use std::sync::Arc;
 
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::cliente::{ClienteMiel, ErrorDeLectura, PaginaPrincipal, PaginasDeMiel, ResultadoDeIngreso};
 use crate::paginas::{BandejaDeEntrada, CarpetaMaterial, Evento, MensajeCompleto, PasoHistorial, Practica, PublicacionForo, TemaForo};
 use crate::credenciales::{ArchivoDeCredenciales, Credenciales, Sitio};
 use crate::cuenta::DatosDeLaCuenta;
+use crate::freno::Clase;
 use crate::sesion_frenada::{ErrorDePedido, SesionDeMiel};
 
 /// El estado de la sesión tal como lo ve la interfaz (`AuthState` de `src/shared/auth.ts`). `nombre` es
@@ -125,6 +127,20 @@ pub struct ServicioDeSesion<C> {
     /// Cuántas operaciones terminaron: la que esperó a otra lo ve cambiado y no corre.
     terminadas: AtomicU64,
     oyentes: Vec<Oyente>,
+    /// Cuántas cosas de la persona (una entrega) están en curso: la bajada del material les cede el cliente.
+    prioridad: watch::Sender<usize>,
+}
+
+/// Cuántas veces un archivo puede ceder el cliente antes de quedar para la próxima vuelta.
+const MAX_CESIONES: u32 = 3;
+
+/// Mientras vive, la bajada del material no usa el cliente.
+pub struct Prioridad<'a>(&'a watch::Sender<usize>);
+
+impl Drop for Prioridad<'_> {
+    fn drop(&mut self) {
+        self.0.send_modify(|cuantas| *cuantas -= 1);
+    }
 }
 
 impl<C: SesionDeMiel> ServicioDeSesion<C> {
@@ -140,6 +156,7 @@ impl<C: SesionDeMiel> ServicioDeSesion<C> {
             estado: Mutex::new(EstadoDeSesion::Afuera { detalle: None }),
             terminadas: AtomicU64::new(0),
             oyentes: vec![],
+            prioridad: watch::Sender::new(0),
         }
     }
 
@@ -171,6 +188,53 @@ impl<C: SesionDeMiel> ServicioDeSesion<C> {
     /// de esas operaciones en curso, espera a que termine.
     pub async fn con_el_cliente<T>(&self, usar: impl AsyncFnOnce(&mut ClienteMiel<C>) -> T) -> T {
         usar(&mut self.interno.lock().await.cliente).await
+    }
+
+    /// Lo de la persona va primero. Los pedidos salen de a uno, así que una entrega esperaría a que termine el archivo
+    /// que se esté bajando; en Electron salen en paralelo.
+    pub fn con_prioridad(&self) -> Prioridad<'_> {
+        self.prioridad.send_modify(|cuantas| *cuantas += 1);
+        Prioridad(&self.prioridad)
+    }
+
+    /// Baja un archivo del material, cediendo el cliente a lo de la persona: el archivo en camino se corta, sin contar
+    /// como error, y se vuelve a pedir cuando ella termina. Cada pedido cuenta para el freno, y dentro de una vuelta
+    /// pedir pocas veces la misma página ya lo hace saltar: ahí no se vuelve a pedir, y aparte, hasta `MAX_CESIONES`
+    /// veces. Lo que queda sin bajar se intenta en la próxima vuelta, sin gastar un intento.
+    pub async fn bajar(&self, ruta: &str, clase: Clase, cancelar: &CancellationToken) -> Result<Vec<u8>, ErrorDeLectura> {
+        let mut cesiones = 0;
+        loop {
+            let mut prioridad = self.prioridad.subscribe();
+            tokio::select! {
+                () = async { drop(prioridad.wait_for(|cuantas| *cuantas == 0).await) } => {}
+                () = cancelar.cancelled() => return Err(ErrorDePedido::Cancelado.into()),
+            }
+            let mut interno = self.interno.lock().await;
+            // Mientras esperaba su turno pudo llegar algo de la persona.
+            if *prioridad.borrow() > 0 {
+                continue;
+            }
+            let corte = cancelar.child_token();
+            let resultado = {
+                let bajada = interno.cliente.bajar(ruta, clase, &corte);
+                tokio::pin!(bajada);
+                tokio::select! {
+                    resultado = &mut bajada => resultado,
+                    () = async { drop(prioridad.wait_for(|cuantas| *cuantas > 0).await) } => {
+                        corte.cancel();
+                        bajada.await
+                    }
+                }
+            };
+            // Si llegó entero justo antes del corte, sirve.
+            if resultado.is_ok() || !corte.is_cancelled() || cancelar.is_cancelled() {
+                return resultado;
+            }
+            cesiones += 1;
+            if clase == Clase::Vuelta || cesiones >= MAX_CESIONES {
+                return resultado;
+            }
+        }
     }
 
     /// Después de cada vuelta: si llegó el nombre de la persona (o cambió), la interfaz se entera.
