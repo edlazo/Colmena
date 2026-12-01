@@ -16,10 +16,16 @@ use tauri::{AppHandle, Emitter, Url};
 use crate::archivo_protegido::ArchivoProtegido;
 use crate::avisos::Avisador;
 use crate::base::{abrir_la_base, Base, ErrorDeBase, Reloj};
+use crate::calendario::api::CalendarioDeGoogle;
+use crate::calendario::en_la_app::{CalendarioDeLaApp, GoogleDeLaApp, IdEnLaCuenta};
+use crate::calendario::google::{ClienteDeGoogle, DireccionesDeGoogle, PermisoDeGoogle};
+use crate::calendario::http::HttpDeVerdad;
+use crate::calendario::servicio::CalendarioDeLaCuenta;
+use crate::calendario::sincronizar::CargaDelCalendario;
 use crate::ciclo::{Ciclo, CorrerVuelta, EstadoDeLaSincronizacion, HistorialEnLaBase};
 use crate::cliente::ClienteMiel;
 use crate::credenciales::ArchivoDeCredenciales;
-use crate::cuenta::DatosEnLaBase;
+use crate::cuenta::{DatosDeLaCuenta, DatosEnLaBase};
 use crate::entregas::en_la_app::{AlrededorEnLaApp, EntregasDeLaApp, PaginasDeLaApp};
 use crate::entregas::pendientes::EntregasPendientes;
 use crate::entregas::simulacion::Simulacion;
@@ -30,9 +36,9 @@ use crate::guardado::Guardado;
 use crate::horarios::Horarios;
 use crate::material::bajada::{AlrededorDeLaBajada, BajadaDelMaterial};
 use crate::material::bajador::Bajador;
-use crate::material::abrir::AbridorDelMaterial;
+use crate::material::abrir::{AbridorDelMaterial, Escritorio};
 use crate::material::en_la_app::{
-    AbridorDeLaApp, AlrededorDeLaAperturaEnLaApp, BajadaDeLaApp, DatosConMaterial, EscritorioDeWindows, PaginasDelMaterialDeLaApp,
+    AbridorDeLaApp, AlrededorDeLaAperturaEnLaApp, BajadaDeLaApp, EscritorioDeWindows, PaginasDelMaterialDeLaApp,
 };
 use crate::material::pantalla::PantallaDelMaterial;
 use crate::material::textos::TextosDelMaterial;
@@ -48,6 +54,12 @@ use crate::vuelta::{azar, ErrorDeVuelta, Esperar, Vuelta};
 /// La variable con la dirección del MIeL falso, que pone `scripts/dev-rust.mjs`.
 const VARIABLE: &str = "COLMENA_MIEL";
 
+/// Las variables del Google falso y su cliente de prueba, que pone `scripts/dev-rust.mjs`.
+const VARIABLES_DE_GOOGLE: [&str; 3] = ["COLMENA_GOOGLE", "COLMENA_GOOGLE_CLIENTE", "COLMENA_GOOGLE_SECRETO"];
+
+/// Donde se borra a mano un calendario que quedó en Google. En el modo pruebas, lo cargado en el Google falso.
+const PAGINA_DE_GOOGLE: &str = "https://calendar.google.com/calendar/r/settings";
+
 /// El idioma de la interfaz como lo informa Chrome en Windows en español de Argentina. En el cambio
 /// final hay que leerlo de Windows, como `app.getLocale()`.
 const IDIOMA: &str = "es-419";
@@ -58,6 +70,33 @@ const ESPERA_AL_SALIR: Duration = Duration::from_secs(10);
 
 /// Lo más que espera "Salir" a que termine de subir una entrega que sigue avanzando (`UPLOAD_QUIT_MAX_MS`).
 const ESPERA_A_LA_ENTREGA_AL_SALIR: Duration = Duration::from_secs(5 * 60);
+
+/// Lo más que espera "Salir" a que termine de desconectarse Google Calendar de la cuenta que cerró sesión. Cada pedido
+/// a Google tiene su propio límite; esto es para no quedar colgado si se suman varios.
+const ESPERA_A_GOOGLE_AL_SALIR: Duration = Duration::from_secs(60);
+
+/// Las desconexiones de Google Calendar que siguen en camino: borrar los datos de la cuenta no puede esperarlas, pero
+/// "Salir" sí. Si la app se cerrara antes, Google seguiría conectado y la próxima cuenta cargaría sus entregas en el
+/// calendario de la anterior.
+#[derive(Clone, Default)]
+struct Desconexiones(Arc<Mutex<Vec<tauri::async_runtime::JoinHandle<()>>>>);
+
+impl Desconexiones {
+    fn anotar(&self, desconexion: tauri::async_runtime::JoinHandle<()>) {
+        self.0.lock().unwrap().push(desconexion);
+    }
+
+    /// Espera las que siguen en camino, hasta `tope`. `false` si no terminaron a tiempo.
+    async fn esperar(&self, tope: Duration) -> bool {
+        let pendientes = std::mem::take(&mut *self.0.lock().unwrap());
+        let todas = async {
+            for desconexion in pendientes {
+                let _ = desconexion.await;
+            }
+        };
+        tokio::time::timeout(tope, todas).await.is_ok()
+    }
+}
 
 /// La carpeta del material bajado, dentro de los datos.
 const MATERIAL: &str = "material";
@@ -81,6 +120,10 @@ pub struct Pruebas {
     pub bajada_del_material: Arc<BajadaDeLaApp>,
     pub abridor_del_material: Arc<AbridorDeLaApp>,
     pub textos_del_material: Arc<TextosDelMaterial>,
+    pub calendario: Arc<CalendarioDeLaApp>,
+    desconexiones: Desconexiones,
+    /// Lo que abre "Abrir Google Calendar" en Cuenta.
+    pub pagina_de_google: String,
 }
 
 /// La dirección del MIeL falso, si la app corre en desarrollo y la variable apunta a esta misma PC.
@@ -89,6 +132,16 @@ pub fn miel_falso() -> Option<String> {
         return None;
     }
     origen_local(&std::env::var(VARIABLE).ok()?)
+}
+
+/// El Google falso y su cliente de prueba. Como el MIeL falso, solo en desarrollo y solo en esta misma PC: sin él,
+/// Google Calendar no está disponible.
+fn google_falso() -> Option<(String, ClienteDeGoogle)> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let [origen, id, secreto] = VARIABLES_DE_GOOGLE.map(|variable| std::env::var(variable).ok());
+    Some((origen_local(&origen?)?, ClienteDeGoogle { id: id?, secreto: secreto? }))
 }
 
 /// El origen (`http://127.0.0.1:4010`) de una dirección en esta misma PC; `None` si es otra.
@@ -111,12 +164,19 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
 
     let sesion = SesionMiel::new(&miel, IDIOMA, ArchivoProtegido::new(carpeta.join("sesion.bin")))?;
     let registro = Box::new(RegistroEnLaBase::new(base.clone()));
-    // El material bajado es de la cuenta: se borra con ella. La bajada se arma después, porque baja por la sesión.
+    // El material bajado y el calendario de Google son de la cuenta: se borran con ella. Se arman después.
     let material_de_la_cuenta: Arc<OnceLock<Arc<BajadaDeLaApp>>> = Arc::default();
+    let calendario_de_la_cuenta: Arc<OnceLock<Arc<CalendarioDeLaApp>>> = Arc::default();
+    let desconexiones = Desconexiones::default();
     let mut servicio = ServicioDeSesion::new(
         ClienteMiel::new(SesionFrenada::new(sesion, freno.clone()).con_registro(registro)),
         ArchivoDeCredenciales(ArchivoProtegido::new(carpeta.join("credenciales.bin"))),
-        Box::new(DatosConMaterial { datos: DatosEnLaBase(base.clone()), material: material_de_la_cuenta.clone() }),
+        Box::new(DatosDeLaCuentaEnLaApp {
+            datos: DatosEnLaBase(base.clone()),
+            material: material_de_la_cuenta.clone(),
+            calendario: calendario_de_la_cuenta.clone(),
+            desconexiones: desconexiones.clone(),
+        }),
         // Los dos MIeL, el de la carrera y el de ingreso, son el mismo MIeL falso.
         Box::new(move |_| miel.clone()),
     );
@@ -144,7 +204,17 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     });
     let servicio = Arc::new(servicio);
     let avisador = armar_el_avisador(app, base.clone());
-    let recordatorios = Arc::new(Recordatorios::new(base.clone(), Arc::new(chrono::Local::now)));
+    let mut recordatorios = Recordatorios::new(base.clone(), Arc::new(chrono::Local::now));
+    // Lo que la persona carga o cambia va enseguida a Google Calendar.
+    let calendario_al_cambiar = calendario_de_la_cuenta.clone();
+    recordatorios.al_cambiar(move || {
+        if let Some(calendario) = calendario_al_cambiar.get().cloned() {
+            tauri::async_runtime::spawn(async move { calendario.cargar().await });
+        }
+    });
+    let recordatorios = Arc::new(recordatorios);
+    let (calendario, pagina_de_google) = armar_el_calendario(app, carpeta, base.clone())?;
+    let _ = calendario_de_la_cuenta.set(calendario.clone());
     // La bandeja se arma al final, pero el freno y el ciclo la actualizan desde antes.
     let bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>> = Arc::default();
     let pendientes = Arc::new(EntregasPendientes::new(base.clone(), Arc::new(chrono::Local::now)));
@@ -163,7 +233,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         Arc::new(chrono::Local::now),
     ));
     let bajada_del_material = material.clone();
-    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), pendientes.clone(), material, bandeja.clone());
+    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), pendientes.clone(), material, calendario.clone(), bandeja.clone());
     // El modo simulación es de esta PC, no de la cuenta: va aparte, en la carpeta de datos.
     let simulacion = Arc::new(Simulacion::new(carpeta.join("simulacion.txt")));
     let alrededor = AlrededorEnLaApp {
@@ -236,7 +306,14 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         bajada_del_material,
         abridor_del_material,
         textos_del_material,
+        calendario: calendario.clone(),
+        desconexiones,
+        pagina_de_google,
     };
+    // Al abrir la app sigue como quedó: si quedó conectada, carga enseguida.
+    if calendario.empezar() {
+        tauri::async_runtime::spawn(async move { calendario.cargar().await });
+    }
     let _ = bandeja.set(escritorio::armar_la_bandeja(app, pruebas.clone())?);
 
     // Los avisos de entregas cercanas no dependen de MIeL: salen aunque la sincronización esté en pausa.
@@ -289,6 +366,9 @@ impl Pruebas {
         if tokio::time::timeout(ESPERA_A_LA_ENTREGA_AL_SALIR, self.entregas.al_cerrar()).await.is_err() {
             eprintln!("La entrega en camino tardó demasiado: se sale igual.");
         }
+        if !self.desconexiones.esperar(ESPERA_A_GOOGLE_AL_SALIR).await {
+            eprintln!("Desconectar Google Calendar tardó demasiado: se sale igual.");
+        }
         let ordenar = async {
             self.ciclo.detener().await;
             self.servicio.con_el_cliente(async |cliente| cliente.sesion().guardar_el_registro()).await;
@@ -299,6 +379,50 @@ impl Pruebas {
         if tokio::time::timeout(ESPERA_AL_SALIR, ordenar).await.is_err() {
             eprintln!("Cerrar tardó demasiado: se sale igual.");
         }
+    }
+}
+
+/// Los datos de la cuenta con lo que va con ellos, como `beforeWipe`: antes de borrarlos (al cerrar sesión, o al entrar
+/// con otro usuario) se corta la bajada y se borra el material de la PC, y se desconecta Google Calendar, que borra el
+/// calendario "Colmena" de Google: si no, el de la cuenta anterior sigue avisando.
+struct DatosDeLaCuentaEnLaApp {
+    datos: DatosEnLaBase,
+    material: Arc<OnceLock<Arc<BajadaDeLaApp>>>,
+    calendario: Arc<OnceLock<Arc<CalendarioDeLaApp>>>,
+    desconexiones: Desconexiones,
+}
+
+impl DatosDeLaCuentaEnLaApp {
+    fn antes_de_borrar(&self) {
+        if let Some(material) = self.material.get() {
+            // No se puede esperar a que termine el archivo en camino: se corta y lo que llegue ya no se guarda.
+            material.cortar();
+            material.borrar_lo_bajado();
+        }
+        // El id del calendario está junto al permiso, no en la base: se puede borrar de Google después. "Salir" espera
+        // a que termine.
+        if let Some(calendario) = self.calendario.get().cloned() {
+            let desconexion = tauri::async_runtime::spawn(async move { calendario.desconectar().await });
+            self.desconexiones.anotar(desconexion);
+        }
+    }
+}
+
+impl DatosDeLaCuenta for DatosDeLaCuentaEnLaApp {
+    fn reclamar(&self, usuario: &str) -> Result<(), ErrorDeBase> {
+        if self.datos.es_de_otra_cuenta(usuario)? {
+            self.antes_de_borrar();
+        }
+        self.datos.reclamar(usuario)
+    }
+
+    fn borrar(&self) -> Result<(), ErrorDeBase> {
+        self.antes_de_borrar();
+        self.datos.borrar()
+    }
+
+    fn nombre(&self) -> Option<String> {
+        self.datos.nombre()
     }
 }
 
@@ -324,7 +448,55 @@ fn armar_el_avisador(app: &AppHandle, base: Arc<Mutex<Base>>) -> Arc<Avisador> {
     Arc::new(avisador)
 }
 
-/// El ciclo de vueltas del modo pruebas: sincroniza solo, en sus horarios, contra el MIeL falso.
+/// Google Calendar, como `CalendarService` en `index.ts`: contra el Google falso, con la cuenta en `google.bin` y el
+/// calendario en la zona horaria de la PC. Sin el Google falso queda "no disponible". Devuelve también lo que abre
+/// "Abrir Google Calendar".
+fn armar_el_calendario(app: &AppHandle, carpeta: &Path, base: Arc<Mutex<Base>>) -> Result<(Arc<CalendarioDeLaApp>, String), Box<dyn Error>> {
+    let falso = google_falso();
+    let pagina = falso.as_ref().map_or_else(|| PAGINA_DE_GOOGLE.to_string(), |(origen, _)| format!("{origen}/__pruebas/calendario"));
+    let direcciones = falso.as_ref().map_or_else(DireccionesDeGoogle::de_google, |(origen, _)| DireccionesDeGoogle::falso(origen));
+    // Sin cliente, el permiso no se usa: el calendario queda "no disponible" y nunca pide nada.
+    let cliente = falso.as_ref().map_or_else(|| ClienteDeGoogle { id: String::new(), secreto: String::new() }, |(_, cliente)| cliente.clone());
+    let http = Arc::new(HttpDeVerdad::new()?);
+    let almacen = Box::new(ArchivoProtegido::new(carpeta.join("google.bin")));
+    let permiso = Arc::new(PermisoDeGoogle::new(direcciones, cliente, almacen, http.clone(), Arc::new(chrono::Local::now)));
+    let zona = iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into());
+    let api = CalendarioDeGoogle::new(http, permiso.clone());
+    let carga = CargaDelCalendario::new(base, api, Box::new(IdEnLaCuenta(permiso.clone())), zona);
+    let abrir: Box<dyn Fn(&str) + Send + Sync> = if falso.is_some() {
+        // El Google falso autoriza solo: Colmena sigue la dirección como lo haría el navegador, que vuelve enseguida a
+        // la PC con el código. Así se prueba sin depender del navegador de la PC ni abrirle pestañas.
+        Box::new(|url| {
+            let url = url.to_string();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = seguir_como_el_navegador(&url).await {
+                    eprintln!("No se pudo autorizar en el Google falso: {err}");
+                }
+            });
+        })
+    } else {
+        Box::new(|url| {
+            if let Err(err) = EscritorioDeWindows.abrir_en_el_navegador(url) {
+                eprintln!("No se pudo abrir el navegador para conectar Google: {err}");
+            }
+        })
+    };
+    let google = falso.is_some().then(|| GoogleDeLaApp { permiso, abrir });
+    let calendario = Arc::new(CalendarioDeLaCuenta::new(google, carga, Arc::new(chrono::Local::now)));
+    let ventana = app.clone();
+    calendario.al_cambiar(move |estado| {
+        let _ = ventana.emit("calendar:changed", estado);
+    });
+    Ok((calendario, pagina))
+}
+
+/// Hace de navegador con el Google falso: pide la dirección para autorizar y sigue la vuelta a la PC.
+async fn seguir_como_el_navegador(url: &str) -> wreq::Result<()> {
+    let navegador = wreq::Client::builder().redirect(wreq::redirect::Policy::limited(3)).timeout(Duration::from_secs(30)).build()?;
+    navegador.get(url).send().await?;
+    Ok(())
+}
+
 /// La bajada del material, como `MaterialSync` en `index.ts`: baja por la sesión de la app, a la carpeta `material`
 /// de los datos, y cuenta para el freno.
 fn armar_la_bajada(
@@ -359,6 +531,7 @@ fn armar_la_bajada(
     Arc::new(BajadaDelMaterial::new(bajador, alrededor))
 }
 
+/// El ciclo de vueltas del modo pruebas: sincroniza solo, en sus horarios, contra el MIeL falso.
 fn armar_el_ciclo(
     app: &AppHandle,
     servicio: Arc<ServicioDeSesion<SesionMiel>>,
@@ -368,6 +541,7 @@ fn armar_el_ciclo(
     avisador: Arc<Avisador>,
     pendientes: Arc<EntregasPendientes>,
     material: Arc<BajadaDeLaApp>,
+    calendario: Arc<CalendarioDeLaApp>,
     bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>>,
 ) -> Arc<Ciclo> {
     let reloj: Reloj = Arc::new(|| chrono::Local::now().fixed_offset());
@@ -385,6 +559,7 @@ fn armar_el_ciclo(
     let correr: CorrerVuelta = Box::new(move |cortar| {
         let (vuelta, servicio, freno, ventana) = (vuelta.clone(), servicio.clone(), freno.clone(), ventana.clone());
         let (recordatorios, avisador, pendientes, material) = (recordatorios.clone(), avisador.clone(), pendientes.clone(), material.clone());
+        let calendario = calendario.clone();
         Box::pin(async move {
             // Sin conexión al abrir la app, la sesión se vuelve a intentar en cada vuelta.
             let adentro = |estado: EstadoDeSesion| matches!(estado, EstadoDeSesion::Adentro { .. });
@@ -416,6 +591,8 @@ fn armar_el_ciclo(
                 if let Err(err) = avisador.despues_de_la_vuelta() {
                     eprintln!("No se pudieron revisar las novedades: {err}");
                 }
+                // No se espera: Google no tiene que demorar la vuelta, y un error queda en Cuenta.
+                tauri::async_runtime::spawn(async move { calendario.cargar().await });
                 // Las entregas que no se pudieron confirmar y ya figuran en el historial guardado.
                 match pendientes.comprobar() {
                     Ok(registradas) => {
@@ -502,8 +679,36 @@ fn espera_hasta(vence: Option<DateTime<FixedOffset>>, ahora: DateTime<FixedOffse
 }
 
 #[cfg(test)]
+mod datos_de_la_cuenta;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tarea(dura: Duration, termino: &Arc<Mutex<bool>>) -> tauri::async_runtime::JoinHandle<()> {
+        let termino = termino.clone();
+        tauri::async_runtime::JoinHandle::Tokio(tokio::spawn(async move {
+            tokio::time::sleep(dura).await;
+            *termino.lock().unwrap() = true;
+        }))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn salir_espera_las_desconexiones_de_google_en_camino_y_las_corta_al_tope() {
+        let desconexiones = Desconexiones::default();
+        assert!(desconexiones.esperar(ESPERA_A_GOOGLE_AL_SALIR).await, "sin ninguna, no espera");
+
+        let (primera, segunda) = (Arc::new(Mutex::new(false)), Arc::new(Mutex::new(false)));
+        desconexiones.anotar(tarea(Duration::from_secs(5), &primera));
+        desconexiones.anotar(tarea(Duration::from_secs(20), &segunda));
+        assert!(desconexiones.esperar(ESPERA_A_GOOGLE_AL_SALIR).await);
+        assert!(*primera.lock().unwrap() && *segunda.lock().unwrap());
+
+        let colgada = Arc::new(Mutex::new(false));
+        desconexiones.anotar(tarea(ESPERA_A_GOOGLE_AL_SALIR * 2, &colgada));
+        assert!(!desconexiones.esperar(ESPERA_A_GOOGLE_AL_SALIR).await);
+        assert!(!*colgada.lock().unwrap());
+    }
 
     #[test]
     fn frena_si_miel_rechaza_las_credenciales_guardadas_o_bloquea_la_cuenta_pero_no_por_un_error_de_tipeo() {

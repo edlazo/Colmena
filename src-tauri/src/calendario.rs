@@ -3,6 +3,7 @@
 //! falso (`scripts/fake-google.mjs`): hasta el cambio final, Colmena (Rust) no le habla al Google real.
 
 pub mod api;
+pub mod en_la_app;
 pub mod google;
 pub mod http;
 pub mod ingreso;

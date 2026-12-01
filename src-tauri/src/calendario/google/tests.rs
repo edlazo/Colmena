@@ -117,7 +117,6 @@ fn la_direccion_pide_el_permiso_de_su_calendario_y_el_mail_con_pkce_y_un_permiso
         ("prompt", "consent"),
     ];
     assert_eq!(parametros, esperado.map(|(c, v)| (c.to_string(), v.to_string())));
-    assert!(PERMISOS.starts_with(PERMISO_DE_CALENDAR));
 }
 
 #[tokio::test]

@@ -16,10 +16,8 @@ use super::http::{Http, Metodo, PedidoHttp};
 use crate::archivo_protegido::ArchivoProtegido;
 use crate::ciclo::RelojLocal;
 
-/// El permiso de Calendar que pide Colmena: crear su propio calendario y manejar sus eventos.
-pub const PERMISO_DE_CALENDAR: &str = "https://www.googleapis.com/auth/calendar.app.created";
-
-/// Con `openid email`, además, el mail de la cuenta: para mostrar en Cuenta cuál se conectó.
+/// Los permisos que pide Colmena: crear su propio calendario y manejar sus eventos (`calendar.app.created`) y, con
+/// `openid email`, el mail de la cuenta, para mostrar en Cuenta cuál se conectó.
 pub const PERMISOS: &str = "https://www.googleapis.com/auth/calendar.app.created openid email";
 
 /// Dónde está cada parte de Google. En el modo pruebas, todo en el Google falso.

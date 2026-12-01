@@ -10,7 +10,6 @@ mod archivo_protegido;
 mod avisos;
 mod base;
 mod chrome;
-#[allow(dead_code)] // La sincronización y la conexión desde Cuenta llegan en los PRs siguientes.
 mod calendario;
 mod ciclo;
 mod cifrado;
@@ -47,6 +46,7 @@ use rusqlite::Connection;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
+use calendario::servicio::EstadoDelCalendario;
 use ciclo::EstadoDeLaSincronizacion;
 use credenciales::Sitio;
 use entregas::{datos, ArchivoElegido, ResultadoDeEntrega};
@@ -301,6 +301,49 @@ fn notifications_unread(modo: State<Modo>) -> Result<i64, String> {
     con_la_base(&modo, |base| recordatorios::sin_leer(base).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
+/// Google Calendar desde Cuenta. En modo espejo no se puede conectar: la cuenta de Google es la de Electron.
+#[tauri::command(async)]
+fn calendar_get_state(modo: State<Modo>) -> EstadoDelCalendario {
+    match modo.inner() {
+        Modo::Pruebas(pruebas) => pruebas.calendario.estado(),
+        Modo::Espejo(_) => EstadoDelCalendario::Unavailable,
+    }
+}
+
+/// Abre el navegador para autorizar y espera la respuesta. Ningún comando del calendario trae datos de la ventana.
+#[tauri::command]
+async fn calendar_connect(modo: State<'_, Modo>) -> Result<(), String> {
+    modo.pruebas()?.calendario.conectar().await;
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn calendar_cancel(modo: State<Modo>) -> Result<(), String> {
+    modo.pruebas()?.calendario.cancelar();
+    Ok(())
+}
+
+/// Borra el calendario "Colmena" de Google y el permiso.
+#[tauri::command]
+async fn calendar_disconnect(modo: State<'_, Modo>) -> Result<(), String> {
+    modo.pruebas()?.calendario.desconectar().await;
+    Ok(())
+}
+
+/// "Ya lo borré": el calendario que quedó en Google se borró a mano.
+#[tauri::command]
+async fn calendar_dismiss(modo: State<'_, Modo>) -> Result<(), String> {
+    modo.pruebas()?.calendario.descartar().await;
+    Ok(())
+}
+
+/// Abre Google Calendar en el navegador, para borrar a mano el calendario que quedó.
+#[tauri::command(async)]
+fn calendar_open_google(modo: State<Modo>) -> Result<(), String> {
+    use material::abrir::Escritorio;
+    material::en_la_app::EscritorioDeWindows.abrir_en_el_navegador(&modo.pruebas()?.pagina_de_google)
+}
+
 /// Un número de MIeL que llega de la ventana para el material.
 fn id_del_material(valor: &Value) -> Result<String, String> {
     valor.as_str().filter(|id| materias::es_id_de_miel(id)).map(str::to_string).ok_or_else(|| "Material inválido".to_string())
@@ -527,6 +570,12 @@ fn main() {
             material_download_now,
             material_pdf_texts_pending,
             material_pdf_text_save,
+            calendar_get_state,
+            calendar_connect,
+            calendar_cancel,
+            calendar_disconnect,
+            calendar_dismiss,
+            calendar_open_google,
             tema::theme_set
         ])
         .run(tauri::generate_context!())
