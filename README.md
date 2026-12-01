@@ -2,6 +2,8 @@
 
 App de escritorio para MIeL (Electron + TypeScript, en camino a Rust con Tauri: ver [Migración a Rust](#migración-a-rust)). Especificación: <https://claude.ai/artifact/MHQHqZqrVqSqQ281pVFw77>
 
+Colmena es un proyecto independiente de estudiantes. No es una app oficial: no está desarrollada, avalada ni mantenida por la Universidad Nacional de La Matanza ni por los responsables de MIeL, y los nombres son de sus dueños.
+
 ## Comandos
 
 | Comando | Qué hace |
@@ -20,7 +22,7 @@ El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y 
 
 ## Publicar una versión
 
-Las apps instaladas buscan versiones nuevas en [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), un repositorio público que tiene solo los instaladores: el del código es privado y la app no podría leerlo.
+Las apps instaladas buscan versiones nuevas en [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), un repositorio aparte que tiene solo los instaladores.
 
 1. Subir `version` en `package.json` (por ejemplo de `0.2.0` a `0.2.1`). Una app solo se actualiza a una versión más alta que la suya.
 2. Con un token de GitHub que pueda escribir en `colmena-releases` en la variable `GH_TOKEN`, correr `npm run publicar`. Crea la release como borrador, sube el instalador, su `.blockmap` y `latest.yml` (lo que leen las apps para saber cuál es la última) y recién al final la publica. Si se corta a la mitad, la release queda como borrador, las apps no la ven, y alcanza con volver a correrlo.
@@ -36,6 +38,10 @@ Quien tenga una versión de antes de las actualizaciones (la 0.1.0) instala a ma
 - `src/renderer/`: la interfaz (React). Nunca se conecta a MIeL.
 - `src/shared/`: tipos compartidos entre interfaz y lógica.
 - `fixtures/miel/`: páginas con la estructura de MIeL y datos inventados, para los tests y el MIeL falso.
+
+## Licencia, privacidad y colaboración
+
+El código tiene [licencia MIT](LICENSE). Qué datos usa la app está en [PRIVACIDAD.md](PRIVACIDAD.md); cómo avisar de una falla de seguridad, en [SECURITY.md](SECURITY.md), y cómo colaborar, en [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Etapa 1: solo lectura
 
@@ -54,7 +60,7 @@ Falta darla por buena: según la especificación, dos semanas de uso comparando 
 Las versiones nuevas llegan solas a cada PC con la app instalada: nadie vuelve a instalar a mano.
 
 - [x] Instalador de Windows (`npm run instalador`), con asistente: licencia (`build/licencia.txt`), carpeta de instalación, tareas adicionales (acceso en el escritorio e iniciar con Windows) y resumen antes de instalar. El acceso del menú Inicio va en la carpeta "Colmena". Las pantallas están en `build/installer.nsh`; las actualizaciones las saltean y respetan lo elegido la primera vez
-- [x] Publicar cada versión como release de GitHub, en un repositorio aparte (el del código es privado y la app no puede leerlo)
+- [x] Publicar cada versión como release de GitHub, en un repositorio aparte
 - [x] Búsqueda automática al abrir la app y una vez por día, con la descarga en segundo plano
 - [x] Botón "Actualizar" en la barra de arriba y aviso de Windows cuando hay una versión lista; si nadie lo toca, se instala al salir de la app
 - [x] En Cuenta, la versión instalada y "Buscar actualizaciones"

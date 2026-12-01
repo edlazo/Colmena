@@ -1,31 +1,37 @@
-﻿ACUERDO DE LICENCIA DE USUARIO FINAL DE COLMENA
+﻿LICENCIA DE COLMENA
 
-Última actualización: 24/10/2026
+Colmena es software libre, con licencia MIT: podés usarla, copiarla, modificarla, distribuirla y venderla, dejando el aviso de autoría y el texto de la licencia. No tiene garantía. Vale el texto en inglés:
 
-Este acuerdo es entre vos y los autores de Colmena. Al instalar o usar Colmena aceptás sus términos. Si no estás de acuerdo, no la instales ni la uses.
+MIT License
 
-1. Qué es Colmena. Colmena es una aplicación de escritorio para consultar MIeL, el campus virtual de la Universidad Nacional de La Matanza (prácticas, mensajes, foros y recordatorios de entrega), y hacer entregas desde tu computadora. La desarrollan Elias Demian Lazo (edlazo) y n4hue (en adelante, "los autores") como proyecto independiente.
+Copyright (c) 2026 Elias Demian Lazo and Nahuel Nicolas Vignolo
 
-2. No es una aplicación oficial. Colmena no está desarrollada, avalada ni mantenida por la Universidad Nacional de La Matanza ni por los responsables de MIeL. MIeL es siempre la fuente válida: si la app y MIeL muestran algo distinto, vale lo que figure en MIeL.
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
-3. Licencia de uso. Los autores te otorgan una licencia gratuita, personal, no exclusiva, intransferible y revocable para instalar y usar Colmena en tus propias computadoras. Sin autorización escrita de los autores no podés vender, alquilar, sublicenciar, redistribuir, modificar, descompilar ni aplicar ingeniería inversa a la aplicación. Los autores conservan todos los derechos sobre el software que no se otorgan de forma expresa en este acuerdo.
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
-4. Tu cuenta y tus datos. Para funcionar, Colmena inicia sesión en MIeL con tus credenciales y guarda tus datos (sesión, mensajes, prácticas y recordatorios) encriptados en tu computadora. Colmena se comunica con MIeL; con GitHub, para buscar actualizaciones, y con Google, solo si conectás Google Calendar. Tus credenciales de MIeL viajan únicamente a MIeL. A Google Calendar van las entregas que confirmaste (título, fecha, materia y formato), y Colmena lee el mail de la cuenta de Google que conectaste, solo para mostrarlo en la app. Los autores no reciben ni almacenan tus credenciales ni tus datos. Sos responsable de la seguridad de tu computadora y del uso de tu cuenta.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-5. Entregas. Colmena te pide confirmar cada entrega antes de enviarla y te da unos segundos para deshacerla. Una vez enviada, en MIeL no se puede borrar ni reemplazar. Sos el único responsable de revisar el archivo, la materia y la práctica antes de confirmar, y de comprobar en MIeL que la entrega quedó registrada. Los autores no se hacen responsables de entregas fuera de término, incompletas, duplicadas o enviadas a la práctica equivocada.
+----------------------------------------
 
-6. Uso responsable. Te comprometés a usar Colmena respetando las condiciones de uso de MIeL y de la universidad. La app limita la frecuencia con la que se conecta para no sobrecargar el sitio; no debés modificar ni eludir esos límites.
+INFORMACIÓN SOBRE COLMENA
 
-7. Actualizaciones. Colmena busca versiones nuevas sola, las descarga y las instala cuando lo indicás o al cerrar la app. Al aceptar este acuerdo, aceptás también recibir esas actualizaciones. Cada versión nueva puede traer una versión actualizada de este acuerdo, que reemplaza a la anterior.
+Lo que sigue es información para usar la app: no es parte de la licencia ni le agrega condiciones.
 
-8. Sin garantía. Colmena se ofrece "tal como está" y "según disponibilidad", sin garantías de ningún tipo, expresas o implícitas. Los autores no garantizan que funcione sin errores, que siga funcionando si MIeL cambia ni que la información que muestra esté siempre completa o al día.
+1. Qué es Colmena. Colmena es una aplicación de escritorio para consultar MIeL, el campus virtual de la Universidad Nacional de La Matanza (prácticas, mensajes, foros y recordatorios de entrega), y hacer entregas desde tu computadora. La desarrollan Elias Demian Lazo (edlazo) y Nahuel Nicolas Vignolo (n4hue) como proyecto independiente.
 
-9. Limitación de responsabilidad. En la medida en que lo permita la ley, los autores no responden por daños directos o indirectos derivados del uso de Colmena o de la imposibilidad de usarla, incluidos la pérdida de datos, las entregas fallidas y los perjuicios académicos.
+2. No es una aplicación oficial. Colmena no está desarrollada, avalada ni mantenida por la Universidad Nacional de La Matanza ni por los responsables de MIeL. MIeL es siempre la fuente válida: si la app y MIeL muestran algo distinto, vale lo que figure en MIeL. La licencia de Colmena no reemplaza las condiciones de uso de MIeL ni las de la universidad, que siguen valiendo para tu cuenta.
 
-10. Terminación. Podés dejar de usar Colmena cuando quieras desinstalándola. Si no cumplís este acuerdo, la licencia termina automáticamente y tenés que desinstalarla.
+3. Tu cuenta y tus datos. Para funcionar, Colmena inicia sesión en MIeL con tus credenciales y guarda tus datos (sesión, mensajes, prácticas y recordatorios) encriptados en tu computadora. El material que baja queda sin encriptar. Colmena se comunica con MIeL; con GitHub, para buscar actualizaciones, y con Google, solo si conectás Google Calendar. Tus credenciales de MIeL viajan únicamente a MIeL. A Google Calendar van las entregas que confirmaste (título, fecha, materia y formato), y Colmena lee el mail de la cuenta de Google que conectaste, solo para mostrarlo en la app. Los autores no reciben ni almacenan tus credenciales ni tus datos. El detalle está en https://github.com/edlazo/Colmena/blob/main/PRIVACIDAD.md
 
-11. Ley aplicable. Este acuerdo se rige por las leyes de la República Argentina. Si alguna cláusula resultara inválida, las demás siguen vigentes.
+4. Entregas. Colmena te pide confirmar cada entrega antes de enviarla y te da unos segundos para deshacerla. Una vez enviada, en MIeL no se puede borrar ni reemplazar: revisá el archivo, la materia y la práctica antes de confirmar, y comprobá en MIeL que la entrega quedó registrada.
 
-12. Contacto. https://github.com/edlazo/colmena-releases
+5. Frecuencia de los pedidos. La app limita la frecuencia con la que se conecta para no sobrecargar MIeL.
 
-© 2026 Elias Demian Lazo y n4hue. Todos los derechos reservados.
+6. Actualizaciones. Colmena busca versiones nuevas sola, las descarga y las instala cuando lo indicás o al cerrar la app.
+
+7. Sin garantía. Como dice la licencia, Colmena se ofrece tal como está. Puede tener errores, dejar de funcionar si MIeL cambia o mostrar información incompleta o atrasada.
+
+8. Componentes de terceros. Colmena incluye componentes de otros autores, cada uno con su propia licencia.
+
+9. Código y contacto. https://github.com/edlazo/Colmena
