@@ -10,6 +10,8 @@ mod archivo_protegido;
 mod avisos;
 mod base;
 mod chrome;
+#[allow(dead_code)] // La sincronización y la conexión desde Cuenta llegan en los PRs siguientes.
+mod calendario;
 mod ciclo;
 mod cifrado;
 mod cliente;
