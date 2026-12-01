@@ -6,7 +6,7 @@ import { GoogleError } from '../src/core/calendar/google-calendar'
 import type { CalendarState } from '../src/shared/calendar'
 
 const CLIENT = { id: 'cliente.apps.googleusercontent.com', secret: 'secreto-de-prueba' }
-const EMAIL = 'lucia.fernandez@ejemplo.com'
+const EMAIL = 'cuenta.ficcion@ejemplo.com'
 const CONNECTED: GoogleAccount = { refresh: 'largo', email: EMAIL, calendarId: 'cal1', syncedAt: '2026-10-21T18:02:00.000Z' }
 
 class MemoryAccount implements GoogleAccountStore {

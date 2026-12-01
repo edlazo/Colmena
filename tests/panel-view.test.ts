@@ -65,8 +65,8 @@ it('whileClosedVerb concuerda con lo que llegó: "llegó 1 mensaje", "llegaron 2
 })
 
 it('sourceLabel dice de dónde salió', () => {
-  expect(sourceLabel({ tipo: 'mensaje', frase: '', enlace: '', autor: 'Quiroga, Mariana', fecha: null })).toBe(
-    'En un mensaje de Quiroga, Mariana'
+  expect(sourceLabel({ tipo: 'mensaje', frase: '', enlace: '', autor: 'Ficción, Beatriz', fecha: null })).toBe(
+    'En un mensaje de Ficción, Beatriz'
   )
   expect(sourceLabel({ tipo: 'evento', frase: '', enlace: '', autor: null, fecha: null })).toBe('En el calendario de MIeL')
   expect(sourceLabel(null)).toBe('Detectado en MIeL')

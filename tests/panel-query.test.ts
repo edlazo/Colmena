@@ -28,7 +28,7 @@ const reminder = (id: number, titulo: string, vence: string, estado = 'confirmad
 const message = (id: string, vistoEl: string, rol: string | null = 'Tutor/a', previo = 0) =>
   sql(
     `INSERT INTO mensajes (id, comision_id, fecha, remitente, asunto, leido, adjunto, de_practica, previo, visto_el, rol, texto)
-     VALUES (?, '1001', '2026-10-14T09:12:00', 'Quiroga, Mariana', ?, 0, 0, 0, ?, ?, ?, NULL)`,
+     VALUES (?, '1001', '2026-10-14T09:12:00', 'Ficción, Beatriz', ?, 0, 0, 0, ?, ?, ?, NULL)`,
     [id, `Asunto ${id}`, previo, vistoEl, rol]
   )
 
@@ -91,7 +91,7 @@ describe('por verificar', () => {
           tipo: 'mensaje',
           frase: 'El TP 3 se entrega hasta el viernes 24/10 a las 20:00.',
           enlace: '/mensajeria/verEntrada/x',
-          autor: 'Quiroga, Mariana',
+          autor: 'Ficción, Beatriz',
           fecha: '2026-10-14T09:12:00'
         }
       }
@@ -105,7 +105,7 @@ describe('por verificar', () => {
     )
     await sql(
       `INSERT INTO practica_historial (comision_id, practica_id, tipo, fecha, estado, observaciones, corrector, visto_el)
-       VALUES ('1001', '90001', 'correccion', '2026-10-06T18:30:00', 'A CORREGIR', 'Vuelvan a entregar antes del 24/10.', 'Quiroga, Mariana', 'x')`
+       VALUES ('1001', '90001', 'correccion', '2026-10-06T18:30:00', 'A CORREGIR', 'Vuelvan a entregar antes del 24/10.', 'Ficción, Beatriz', 'x')`
     )
     await reminder(1, 'CAJA NEGRA', '2026-10-24T23:59', 'por_verificar', { practica: '90001' })
     await sql(
@@ -115,7 +115,7 @@ describe('por verificar', () => {
 
     expect(query.read(null).porVerificar[0]?.fuente).toMatchObject({
       tipo: 'correccion',
-      autor: 'Quiroga, Mariana',
+      autor: 'Ficción, Beatriz',
       fecha: '2026-10-06T18:30:00'
     })
   })
@@ -173,7 +173,7 @@ describe('novedades de docentes', () => {
     )
     await sql(
       `INSERT INTO foro_publicaciones (id, tema_id, hilo_id, autor, rol, fecha, texto, visto_el)
-       VALUES ('91', '80001', '91', 'Benítez, Laura', 'Tutor/a', '2026-10-14T11:20:00', 'El jueves a las 19.', ?)`,
+       VALUES ('91', '80001', '91', 'Ficción, Elisa', 'Tutor/a', '2026-10-14T11:20:00', 'El jueves a las 19.', ?)`,
       [iso(14, 11, 20)]
     )
     await sql(
@@ -184,7 +184,7 @@ describe('novedades de docentes', () => {
     )
 
     expect(query.read(null).novedades.map((n) => [n.tipo, n.titulo, n.detalle])).toEqual([
-      ['foro', 'Clase de consulta', 'Benítez, Laura, Tutor/a'],
+      ['foro', 'Clase de consulta', 'Ficción, Elisa, Tutor/a'],
       ['correccion', 'Corrección de CAJA NEGRA', 'VISTO, nota 8'],
       ['practica', 'Práctica nueva: 7.2 Listas enlazadas', 'Matemática Discreta']
     ])

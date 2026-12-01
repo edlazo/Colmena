@@ -3,8 +3,8 @@ import { accountName, displayName, initials } from '../src/renderer/src/view/acc
 
 describe('nombre de la cuenta', () => {
   it('"APELLIDO, NOMBRES" se muestra como "Nombres Apellido"', () => {
-    expect(displayName('LAZO, ELIAS DEMIAN')).toBe('Elias Demian Lazo')
-    expect(displayName('DE LA TORRE, MARÍA DEL CARMEN')).toBe('María del Carmen De la Torre')
+    expect(displayName('FICCION, ALUMNO BRUNO')).toBe('Alumno Bruno Ficcion')
+    expect(displayName('DE LA FICCIÓN, ALUMNA DEL EJEMPLO')).toBe('Alumna del Ejemplo De la Ficción')
     expect(displayName('PRUEBA ALUMNO')).toBe('Prueba Alumno')
   })
 
@@ -14,7 +14,7 @@ describe('nombre de la cuenta', () => {
   })
 
   it('las iniciales son de la primera y la última palabra', () => {
-    expect(initials('Elias Demian Lazo')).toBe('EL')
+    expect(initials('Alumno Bruno Ficcion')).toBe('AF')
     expect(initials('40123456')).toBe('40')
   })
 })
