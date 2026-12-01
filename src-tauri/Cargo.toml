@@ -24,7 +24,7 @@ ego-tree = "0.11"
 regex = "1"
 unicode-normalization = "0.1.26"
 tokio-util = "0.7.20"
-tokio = { version = "1", features = ["macros", "rt", "time"] }
+tokio = { version = "1", features = ["macros", "rt", "time", "net", "io-util"] }
 tauri-winrt-notification = "=0.7.2"
 bytes = "1.12.2"
 http-body = "1.0.1"
