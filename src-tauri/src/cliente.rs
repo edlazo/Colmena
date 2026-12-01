@@ -201,7 +201,6 @@ impl<C: Canal> ClienteMiel<C> {
 
     /// El formulario de entrega de una práctica, que está en la misma página que su historial, y cuántas
     /// entregas muestra ese historial: después de entregar tiene que haber una más.
-    #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
     pub async fn pagina_de_entrega(&mut self, comision_id: &str, practica_id: &str) -> Lectura<PaginaDeEntrega> {
         let html = self.abrir_a_mano(format!("/portafolio/entregas/comision/{comision_id}/id/{practica_id}")).await?;
         Ok(paginas::pagina_de_entrega(&html)?)
@@ -210,7 +209,6 @@ impl<C: Canal> ClienteMiel<C> {
     /// Manda una entrega: el formulario "Nueva entrega" con su archivo, como lo envía el navegador. Una sola
     /// vez: si falla, no se sabe si llegó y no se vuelve a mandar. Que la respuesta sea una página de MIeL no
     /// prueba que haya llegado; para eso hay que volver a leer la práctica.
-    #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
     pub async fn entregar(&mut self, comision_id: &str, subida: Subida) -> Result<(), ErrorDePedido> {
         let ruta = format!("/portafolio/event/nuevaEntrega/comision/{comision_id}");
         let pedido = Pedido { metodo: Metodo::Post, ruta, formulario: None, ajax: None, bajada: false, subida: Some(subida) };
@@ -256,14 +254,12 @@ impl<C: Canal> ClienteMiel<C> {
 
     /// Las prácticas de una comisión, cuando las pide el usuario (por ejemplo, al comprobar una entrega) y no
     /// la sincronización: no cuentan para los límites de la vuelta en curso.
-    #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
     pub async fn practicas_a_mano(&mut self, comision_id: &str) -> Lectura<Vec<Practica>> {
         let html = self.abrir_a_mano(format!("/portafolio/practicas/comision/{comision_id}")).await?;
         Ok(paginas::practicas(&html)?)
     }
 
     /// El historial de una práctica, cuando lo pide el usuario.
-    #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
     pub async fn practica_a_mano(&mut self, comision_id: &str, practica_id: &str) -> Lectura<Vec<PasoHistorial>> {
         let html = self.abrir_a_mano(format!("/portafolio/entregas/comision/{comision_id}/id/{practica_id}")).await?;
         Ok(paginas::practica(&html)?)

@@ -8,7 +8,7 @@ use percent_encoding::percent_decode_str;
 use serde_json::Value;
 use tauri::http::HeaderMap;
 
-use super::{EnvioDeEntrega, PedidoDeEntrega, MAX_MENSAJE};
+use super::{EnvioDeEntrega, PedidoDeEntrega, MAX_BYTES, MAX_MENSAJE, MUY_GRANDE};
 use crate::materias::es_id_de_miel;
 
 /// El largo máximo del nombre de un archivo en Windows, contado en UTF-16.
@@ -54,7 +54,8 @@ pub fn envio_valido(valor: &Value) -> Result<EnvioDeEntrega, String> {
     }
 }
 
-/// El nombre del archivo elegido: no vacío, que entre en Windows y sin carpetas ni caracteres de control.
+/// El nombre del archivo elegido: no vacío, que entre en Windows y sin carpetas ni caracteres de control. No sirve
+/// como ruta: deja pasar `..` y lo que Windows no acepta. Solo va en el `filename` del formulario.
 pub fn nombre_valido(nombre: &str) -> Result<String, String> {
     let largo = nombre.encode_utf16().count();
     let raro = |c: char| c.is_control() || c == '/' || c == '\\';
@@ -62,6 +63,14 @@ pub fn nombre_valido(nombre: &str) -> Result<String, String> {
         return Err("Archivo inválido".into());
     }
     Ok(nombre.to_string())
+}
+
+/// El archivo que llega como cuerpo del comando. El tamaño se mira antes de copiarlo.
+pub fn archivo_valido(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    if bytes.len() > MAX_BYTES {
+        return Err(MUY_GRANDE.into());
+    }
+    Ok(bytes.to_vec())
 }
 
 /// El texto de una cabecera que la ventana mandó con `encodeURIComponent`.
@@ -134,6 +143,12 @@ mod tests {
         for invalido in ["", "../tp.pdf", "C:\\tp.pdf", "tp\n.pdf", &"a".repeat(256)] {
             assert_eq!(nombre_valido(invalido), Err("Archivo inválido".into()), "{invalido:?}");
         }
+    }
+
+    #[test]
+    fn un_archivo_de_mas_de_40_mb_se_rechaza_sin_copiarlo() {
+        assert_eq!(archivo_valido(b"tp").unwrap(), b"tp");
+        assert_eq!(archivo_valido(&vec![0; MAX_BYTES + 1]), Err(MUY_GRANDE.to_string()));
     }
 
     #[test]

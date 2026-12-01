@@ -11,6 +11,7 @@ use rusqlite::{params, OptionalExtension, Transaction};
 use serde::Serialize;
 
 use crate::base::{Base, ErrorDeBase};
+use crate::material::bajador::VERSION;
 use crate::panel::iso;
 
 /// Si una vuelta trae más que esto, sale un solo aviso con el resumen.
@@ -39,7 +40,6 @@ pub enum Tipo {
     /// La sincronización se detuvo.
     Freno,
     /// Una entrega hecha desde Colmena ya figura en MIeL.
-    #[allow(dead_code)] // Lo usan las entregas, que todavía no están en Rust.
     Registrada,
     /// Terminó de bajarse el material de una materia.
     Material,
@@ -195,10 +195,11 @@ impl Avisador {
         let mut nuevas = vec![];
         for id in comisiones {
             let fila: Option<(String, Option<String>, i64, i64)> = self.base.lock().unwrap().conexion().query_row(
-                "SELECT c.nombre, c.material_bajado_el, COUNT(m.id),
-                   COALESCE(SUM(CASE WHEN m.bajado_de = m.subida || '|' || COALESCE(m.bytes, '') THEN 1 ELSE 0 END), 0)
-                 FROM comisiones c LEFT JOIN material m ON m.comision_id = c.id AND m.tipo = 'archivo'
-                 WHERE c.id = ? GROUP BY c.id",
+                &format!(
+                    "SELECT c.nombre, c.material_bajado_el, COUNT(m.id), COALESCE(SUM(CASE WHEN m.bajado_de = {VERSION} THEN 1 ELSE 0 END), 0)
+                     FROM comisiones c LEFT JOIN material m ON m.comision_id = c.id AND m.tipo = 'archivo'
+                     WHERE c.id = ? GROUP BY c.id"
+                ),
                 [id],
                 |f| Ok((f.get(0)?, f.get(1)?, f.get(2)?, f.get(3)?)),
             ).optional()?;
@@ -276,7 +277,6 @@ fn ya_avisada(tx: &Transaction, clave: &str) -> rusqlite::Result<bool> {
 }
 
 /// "Álgebra: 12 archivos.", o cuántos faltan si alguno no se pudo bajar.
-#[allow(dead_code)] // Lo usa la bajada del material, que todavía no está en Rust.
 pub fn texto_del_material(materia: &str, bajados: i64, total: i64) -> String {
     let archivos = |n: i64| if n == 1 { "1 archivo".to_string() } else { format!("{n} archivos") };
     if bajados == total {
