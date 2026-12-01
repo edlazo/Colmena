@@ -15,6 +15,8 @@ mod cifrado;
 mod cliente;
 mod credenciales;
 mod cuenta;
+#[allow(dead_code)] // Lo usa la ventana, en el PR siguiente.
+mod entregas;
 mod escritorio;
 mod espejo;
 mod freno;
