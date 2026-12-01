@@ -76,6 +76,9 @@ const LARGO_MAXIMO: usize = 256;
 /// una entrega en la cuenta para deshacer se cancela.
 const VENTANA_LEJOS: &str = "entregas:windowAway";
 
+/// Al arrancar con Windows la app abre junto al reloj, sin mostrar la ventana, como en Electron.
+const OCULTA: &str = "--oculta";
+
 /// La carpeta de la app de Electron que se muestra. En desarrollo, la de `npm run dev:fake`, para no
 /// mezclarse con la cuenta real.
 const CARPETA_DE_ELECTRON: &str = if cfg!(debug_assertions) { "Colmena (pruebas)" } else { "Colmena" };
@@ -544,8 +547,22 @@ fn armar_las_actualizaciones(app: &AppHandle) -> Actualizaciones {
     actualizaciones
 }
 
+/// Si la app arranca sin mostrar la ventana. Sin la bandeja (en modo espejo) no habría cómo abrirla: se muestra igual.
+fn arranca_oculta(argumentos: impl IntoIterator<Item = String>, con_bandeja: bool) -> bool {
+    con_bandeja && argumentos.into_iter().skip(1).any(|argumento| argumento == OCULTA)
+}
+
 fn main() {
+    let mut contexto = tauri::generate_context!();
+    // La app de desarrollo es otra: no la tapa una instalada abierta, ni comparte con ella lo que guarda la ventana.
+    if pruebas::miel_falso().is_some() {
+        contexto.config_mut().identifier.push_str(".pruebas");
+    } else if cfg!(debug_assertions) {
+        contexto.config_mut().identifier.push_str(".dev");
+    }
     tauri::Builder::default()
+        // Va primero: abrir Colmena de nuevo (por ejemplo, desde el menú Inicio) muestra la ventana que ya corre.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| escritorio::mostrar_la_ventana(app)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let datos = app.path().data_dir()?;
@@ -570,6 +587,7 @@ fn main() {
             app.set_theme(modo.tema());
             app.manage(armar_las_actualizaciones(app.handle()));
 
+            let con_bandeja = matches!(app.state::<Modo>().inner(), Modo::Pruebas(_));
             let ventana = WebviewWindowBuilder::new(app, "principal", WebviewUrl::App("tauri.html".into()))
                 .title("Colmena")
                 .inner_size(1280.0, 800.0)
@@ -578,9 +596,10 @@ fn main() {
                 // la pantalla de entrega no lo recibe.
                 .disable_drag_drop_handler()
                 .drag_and_drop(false)
+                .visible(!arranca_oculta(std::env::args(), con_bandeja))
                 .build()?;
             tema::pintar_el_fondo(&ventana)?;
-            if matches!(app.state::<Modo>().inner(), Modo::Pruebas(_)) {
+            if con_bandeja {
                 let avisar = app.handle().clone();
                 escritorio::al_bloquear_o_suspender(&ventana, move || {
                     let _ = avisar.emit(VENTANA_LEJOS, ());
@@ -669,7 +688,7 @@ fn main() {
             updates_install,
             tema::theme_set
         ])
-        .build(tauri::generate_context!())
+        .build(contexto)
         .expect("no se pudo abrir Colmena (Rust)")
         .run({
             let mut salir = false;
@@ -690,6 +709,15 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arranca_oculta_solo_con_el_argumento_y_la_bandeja() {
+        let con = |argumentos: &[&str]| argumentos.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert!(arranca_oculta(con(&["colmena.exe", "--oculta"]), true));
+        assert!(!arranca_oculta(con(&["colmena.exe"]), true));
+        assert!(!arranca_oculta(con(&["--oculta"]), true));
+        assert!(!arranca_oculta(con(&["colmena.exe", "--oculta"]), false));
+    }
 
     #[test]
     fn valida_el_ingreso_que_llega_de_la_ventana_como_electron() {
