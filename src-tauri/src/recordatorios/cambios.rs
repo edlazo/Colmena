@@ -78,7 +78,6 @@ impl Recordatorios {
 
     /// Avisa cuando la persona carga o cambia un recordatorio, ya guardado (Google Calendar lo toma
     /// enseguida). Lo que cambia una vuelta no avisa: después de cada vuelta ya se sincroniza.
-    #[allow(dead_code)] // Lo usa Google Calendar, que todavía no está en Rust.
     pub fn al_cambiar(&mut self, oyente: impl Fn() + Send + Sync + 'static) {
         self.oyentes.push(Box::new(oyente));
     }

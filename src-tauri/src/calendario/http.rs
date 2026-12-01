@@ -8,6 +8,8 @@ const ESPERA: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Metodo {
+    /// Solo lo usan los tests, que hacen de navegador.
+    #[cfg_attr(not(test), allow(dead_code))]
     Get,
     Post,
     Put,
