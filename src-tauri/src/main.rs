@@ -51,6 +51,7 @@ use credenciales::Sitio;
 use entregas::{datos, ArchivoElegido, ResultadoDeEntrega};
 use espejo::{ErrorDeEspejo, Espejo};
 use freno::EstadoDelFreno;
+use material::pantalla;
 use pruebas::Pruebas;
 use servicio_de_sesion::EstadoDeSesion;
 
@@ -297,6 +298,29 @@ fn notifications_unread(modo: State<Modo>) -> Result<i64, String> {
     con_la_base(&modo, |base| recordatorios::sin_leer(base).map_err(|_| ErrorDeEspejo::Ilegible))
 }
 
+/// Un número de MIeL que llega de la ventana para el material.
+fn id_del_material(valor: &Value) -> Result<String, String> {
+    valor.as_str().filter(|id| materias::es_id_de_miel(id)).map(str::to_string).ok_or_else(|| "Material inválido".to_string())
+}
+
+/// El material de una materia, o `None` si ya no está en MIeL.
+#[tauri::command(async)]
+fn material_get(comision_id: Value, modo: State<Modo>) -> Result<Option<pantalla::MaterialDeMateria>, String> {
+    let comision_id = id_del_material(&comision_id)?;
+    modo.pruebas()?.pantalla_del_material.materia(&comision_id).map_err(|err| err.to_string())
+}
+
+#[tauri::command(async)]
+fn material_search(busqueda: Value, modo: State<Modo>) -> Result<Vec<pantalla::ResultadoDeBusqueda>, String> {
+    let busqueda = pantalla::busqueda_valida(&busqueda)?;
+    modo.pruebas()?.pantalla_del_material.buscar(&busqueda).map_err(|err| err.to_string())
+}
+
+#[tauri::command(async)]
+fn material_progress(modo: State<Modo>) -> Result<pantalla::Progreso, String> {
+    modo.pruebas()?.pantalla_del_material.progreso().map_err(|err| err.to_string())
+}
+
 /// El formulario de entrega de una práctica, o `None` si MIeL no lo muestra.
 #[tauri::command]
 async fn entregas_form(comision_id: Value, practica_id: Value, modo: State<'_, Modo>) -> Result<Option<paginas::FormularioDeEntrega>, String> {
@@ -431,6 +455,9 @@ fn main() {
             entregas_countdown,
             entregas_get_simulation,
             entregas_set_simulation,
+            material_get,
+            material_search,
+            material_progress,
             tema::theme_set
         ])
         .run(tauri::generate_context!())
