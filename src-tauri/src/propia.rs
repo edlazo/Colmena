@@ -1,7 +1,5 @@
-//! El modo pruebas: con `npm run dev:rust`, Colmena (Rust) deja el modo espejo y entra al MIeL falso
-//! (`scripts/fake-miel.mjs`) con su propia sesión, su freno y su base, en una carpeta de datos aparte.
-//! Solo existe en desarrollo y solo acepta un MIeL en esta misma PC: hasta el cambio final, Colmena
-//! (Rust) no le habla al MIeL real.
+//! La app con sus propios datos: su sesión de MIeL, su freno y su base, en su carpeta. Con qué sitios habla lo dice
+//! `Entorno`.
 
 use std::error::Error;
 use std::path::Path;
@@ -11,7 +9,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, FixedOffset, Local};
 
-use tauri::{AppHandle, Emitter, Url};
+use tauri::{AppHandle, Emitter};
 
 use crate::archivo_protegido::ArchivoProtegido;
 use crate::avisos::Avisador;
@@ -24,12 +22,13 @@ use crate::calendario::servicio::CalendarioDeLaCuenta;
 use crate::calendario::sincronizar::CargaDelCalendario;
 use crate::ciclo::{Ciclo, CorrerVuelta, EstadoDeLaSincronizacion, HistorialEnLaBase};
 use crate::cliente::ClienteMiel;
-use crate::credenciales::ArchivoDeCredenciales;
+use crate::credenciales::{ArchivoDeCredenciales, Sitio};
 use crate::cuenta::{DatosDeLaCuenta, DatosEnLaBase};
 use crate::entregas::en_la_app::{AlrededorEnLaApp, EntregasDeLaApp, PaginasDeLaApp};
 use crate::entregas::pendientes::EntregasPendientes;
 use crate::entregas::simulacion::Simulacion;
 use crate::entregas::Entregas;
+use crate::entorno::{Entorno, Google, OrigenActual};
 use crate::escritorio;
 use crate::freno::{EstadoDelFreno, Freno};
 use crate::guardado::Guardado;
@@ -50,19 +49,6 @@ use crate::servicio_de_sesion::{EstadoDeSesion, PaginasDeLaSesion, ServicioDeSes
 use crate::sesion::SesionMiel;
 use crate::sesion_frenada::SesionFrenada;
 use crate::vuelta::{azar, ErrorDeVuelta, Esperar, Vuelta};
-
-/// La variable con la dirección del MIeL falso, que pone `scripts/dev-rust.mjs`.
-const VARIABLE: &str = "COLMENA_MIEL";
-
-/// Las variables del Google falso y su cliente de prueba, que pone `scripts/dev-rust.mjs`.
-const VARIABLES_DE_GOOGLE: [&str; 3] = ["COLMENA_GOOGLE", "COLMENA_GOOGLE_CLIENTE", "COLMENA_GOOGLE_SECRETO"];
-
-/// Donde se borra a mano un calendario que quedó en Google. En el modo pruebas, lo cargado en el Google falso.
-const PAGINA_DE_GOOGLE: &str = "https://calendar.google.com/calendar/r/settings";
-
-/// El idioma de la interfaz como lo informa Chrome en Windows en español de Argentina. En el cambio
-/// final hay que leerlo de Windows, como `app.getLocale()`.
-const IDIOMA: &str = "es-419";
 
 /// Lo más que espera "Salir" a que termine la vuelta en curso y se guarde lo pendiente, como `QUIT_TIMEOUT_MS`:
 /// salir nunca queda colgado.
@@ -108,7 +94,7 @@ const TEXTOS_DEL_MATERIAL: &str = "material-texto";
 const REVISAR_LA_SUSPENSION: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
-pub struct Pruebas {
+pub struct Propia {
     pub servicio: Arc<ServicioDeSesion<SesionMiel>>,
     pub ciclo: Arc<Ciclo>,
     pub freno: Arc<Mutex<Freno>>,
@@ -122,44 +108,14 @@ pub struct Pruebas {
     pub textos_del_material: Arc<TextosDelMaterial>,
     pub calendario: Arc<CalendarioDeLaApp>,
     desconexiones: Desconexiones,
-    /// El origen del MIeL falso: "Ver en MIeL" abre sus páginas.
-    pub miel: String,
+    /// "Ver en MIeL" abre sus páginas.
+    pub miel: OrigenActual,
     /// Lo que abre "Abrir Google Calendar" en Cuenta.
-    pub pagina_de_google: String,
+    pub pagina_de_google: Option<String>,
 }
 
-/// La dirección del MIeL falso, si la app corre en desarrollo y la variable apunta a esta misma PC.
-pub fn miel_falso() -> Option<String> {
-    if !cfg!(debug_assertions) {
-        return None;
-    }
-    origen_local(&std::env::var(VARIABLE).ok()?)
-}
-
-/// Si se pidió copiar los datos de la Colmena de Electron de `npm run dev:fake` (`COLMENA_MUDAR=si`). Solo en desarrollo.
-pub fn se_muda() -> bool {
-    cfg!(debug_assertions) && std::env::var("COLMENA_MUDAR").is_ok_and(|valor| valor == "si")
-}
-
-/// El Google falso y su cliente de prueba. Como el MIeL falso, solo en desarrollo y solo en esta misma PC: sin él,
-/// Google Calendar no está disponible.
-fn google_falso() -> Option<(String, ClienteDeGoogle)> {
-    if !cfg!(debug_assertions) {
-        return None;
-    }
-    let [origen, id, secreto] = VARIABLES_DE_GOOGLE.map(|variable| std::env::var(variable).ok());
-    Some((origen_local(&origen?)?, ClienteDeGoogle { id: id?, secreto: secreto? }))
-}
-
-/// El origen (`http://127.0.0.1:4010`) de una dirección en esta misma PC; `None` si es otra.
-fn origen_local(direccion: &str) -> Option<String> {
-    let url = Url::parse(direccion).ok()?;
-    let local = matches!(url.host_str()?, "127.0.0.1" | "localhost" | "[::1]");
-    (local && matches!(url.scheme(), "http" | "https")).then(|| url.origin().ascii_serialization())
-}
-
-/// Arma la sesión, el freno y la base del modo pruebas en `carpeta`, y retoma la sesión guardada.
-pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, Box<dyn Error>> {
+/// Arma la sesión, el freno y la base en `carpeta`, y retoma la sesión guardada.
+pub fn armar(app: &AppHandle, carpeta: &Path, mut entorno: Entorno) -> Result<Propia, Box<dyn Error>> {
     let ventana = app.clone();
     let freno = Freno::abrir(
         Box::new(ArchivoProtegido::new(carpeta.join("freno.bin"))),
@@ -169,7 +125,11 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     let freno = Arc::new(Mutex::new(freno));
     let base = Arc::new(Mutex::new(abrir_la_base(carpeta, Arc::new(|| chrono::Local::now().fixed_offset()))?));
 
-    let sesion = SesionMiel::new(&miel, IDIOMA, ArchivoProtegido::new(carpeta.join("sesion.bin")))?;
+    // La sesión arranca apuntando al MIeL de la cuenta guardada; al entrar con otra, cambia.
+    let credenciales = ArchivoDeCredenciales(ArchivoProtegido::new(carpeta.join("credenciales.bin")));
+    let miel = entorno.usar(credenciales.cargar().map_or(Sitio::Miel, |c| c.sitio));
+    let sesion = SesionMiel::new(&miel, &entorno.idioma, ArchivoProtegido::new(carpeta.join("sesion.bin")))?;
+    let (miel_actual, google) = (entorno.actual(), entorno.google.take());
     let registro = Box::new(RegistroEnLaBase::new(base.clone()));
     // El material bajado y el calendario de Google son de la cuenta: se borran con ella. Se arman después.
     let material_de_la_cuenta: Arc<OnceLock<Arc<BajadaDeLaApp>>> = Arc::default();
@@ -177,18 +137,14 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     let desconexiones = Desconexiones::default();
     let mut servicio = ServicioDeSesion::new(
         ClienteMiel::new(SesionFrenada::new(sesion, freno.clone()).con_registro(registro)),
-        ArchivoDeCredenciales(ArchivoProtegido::new(carpeta.join("credenciales.bin"))),
+        credenciales,
         Box::new(DatosDeLaCuentaEnLaApp {
             datos: DatosEnLaBase(base.clone()),
             material: material_de_la_cuenta.clone(),
             calendario: calendario_de_la_cuenta.clone(),
             desconexiones: desconexiones.clone(),
         }),
-        // Los dos MIeL, el de la carrera y el de ingreso, son el mismo MIeL falso.
-        Box::new({
-            let miel = miel.clone();
-            move |_| miel.clone()
-        }),
+        Box::new(move |sitio| entorno.usar(sitio)),
     );
     let freno_de_la_sesion = freno.clone();
     // El ciclo se arma después del servicio, porque sus vueltas usan la sesión.
@@ -223,7 +179,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         }
     });
     let recordatorios = Arc::new(recordatorios);
-    let (calendario, pagina_de_google) = armar_el_calendario(app, carpeta, base.clone())?;
+    let (calendario, pagina_de_google) = armar_el_calendario(app, carpeta, base.clone(), google)?;
     let _ = calendario_de_la_cuenta.set(calendario.clone());
     // La bandeja se arma al final, pero el freno y el ciclo la actualizan desde antes.
     let bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>> = Arc::default();
@@ -304,7 +260,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         freno_que_vence.lock().unwrap().estado();
     });
 
-    let pruebas = Pruebas {
+    let propia = Propia {
         servicio,
         ciclo,
         freno,
@@ -318,14 +274,14 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         textos_del_material,
         calendario: calendario.clone(),
         desconexiones,
-        miel,
+        miel: miel_actual,
         pagina_de_google,
     };
     // Al abrir la app sigue como quedó: si quedó conectada, carga enseguida.
     if calendario.empezar() {
         tauri::async_runtime::spawn(async move { calendario.cargar().await });
     }
-    let _ = bandeja.set(escritorio::armar_la_bandeja(app, pruebas.clone())?);
+    let _ = bandeja.set(escritorio::armar_la_bandeja(app, propia.clone())?);
 
     // Los avisos de entregas cercanas no dependen de MIeL: salen aunque la sincronización esté en pausa.
     let avisador_por_minuto = avisador.clone();
@@ -338,7 +294,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
 
     // Al volver de una suspensión se recalcula la próxima vuelta y se revisan las entregas cercanas enseguida,
     // como `powerMonitor.on('resume')`. Se nota porque el reloj avanzó mucho más de lo que se durmió.
-    let (ciclo_al_volver, avisador_al_volver) = (pruebas.ciclo.clone(), avisador.clone());
+    let (ciclo_al_volver, avisador_al_volver) = (propia.ciclo.clone(), avisador.clone());
     std::thread::spawn(move || {
         let mut antes = chrono::Local::now();
         loop {
@@ -354,12 +310,12 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
         }
     });
 
-    let servicio_al_abrir = pruebas.servicio.clone();
+    let servicio_al_abrir = propia.servicio.clone();
     tauri::async_runtime::spawn(async move { servicio_al_abrir.retomar().await });
-    Ok(pruebas)
+    Ok(propia)
 }
 
-impl Pruebas {
+impl Propia {
     /// Anota que se escondió la ventana o se salió de la app (`recordClose`): desde ahí cuenta "mientras no
     /// estabas" en el panel.
     pub fn anotar_el_cierre(&self) {
@@ -459,22 +415,22 @@ fn armar_el_avisador(app: &AppHandle, base: Arc<Mutex<Base>>) -> Arc<Avisador> {
     Arc::new(avisador)
 }
 
-/// Google Calendar, como `CalendarService` en `index.ts`: contra el Google falso, con la cuenta en `google.bin` y el
-/// calendario en la zona horaria de la PC. Sin el Google falso queda "no disponible". Devuelve también lo que abre
-/// "Abrir Google Calendar".
-fn armar_el_calendario(app: &AppHandle, carpeta: &Path, base: Arc<Mutex<Base>>) -> Result<(Arc<CalendarioDeLaApp>, String), Box<dyn Error>> {
-    let falso = google_falso();
-    let pagina = falso.as_ref().map_or_else(|| PAGINA_DE_GOOGLE.to_string(), |(origen, _)| format!("{origen}/__pruebas/calendario"));
-    let direcciones = falso.as_ref().map_or_else(DireccionesDeGoogle::de_google, |(origen, _)| DireccionesDeGoogle::falso(origen));
+/// Google Calendar, como `CalendarService` en `index.ts`, con la cuenta en `google.bin` y el calendario en la zona
+/// horaria de la PC. Sin cliente de Google queda "no disponible". Devuelve también lo que abre "Abrir Google Calendar".
+fn armar_el_calendario(app: &AppHandle, carpeta: &Path, base: Arc<Mutex<Base>>, google: Option<Google>) -> Result<(Arc<CalendarioDeLaApp>, Option<String>), Box<dyn Error>> {
+    let (disponible, falso) = (google.is_some(), google.as_ref().is_some_and(|g| g.falso));
     // Sin cliente, el permiso no se usa: el calendario queda "no disponible" y nunca pide nada.
-    let cliente = falso.as_ref().map_or_else(|| ClienteDeGoogle { id: String::new(), secreto: String::new() }, |(_, cliente)| cliente.clone());
+    let (direcciones, cliente, pagina) = match google {
+        Some(google) => (google.direcciones, google.cliente, Some(google.pagina)),
+        None => (DireccionesDeGoogle::de_google(), ClienteDeGoogle { id: String::new(), secreto: String::new() }, None),
+    };
     let http = Arc::new(HttpDeVerdad::new()?);
     let almacen = Box::new(ArchivoProtegido::new(carpeta.join("google.bin")));
     let permiso = Arc::new(PermisoDeGoogle::new(direcciones, cliente, almacen, http.clone(), Arc::new(chrono::Local::now)));
     let zona = iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into());
     let api = CalendarioDeGoogle::new(http, permiso.clone());
     let carga = CargaDelCalendario::new(base, api, Box::new(IdEnLaCuenta(permiso.clone())), zona);
-    let abrir: Box<dyn Fn(&str) + Send + Sync> = if falso.is_some() {
+    let abrir: Box<dyn Fn(&str) + Send + Sync> = if falso {
         // El Google falso autoriza solo: Colmena sigue la dirección como lo haría el navegador, que vuelve enseguida a
         // la PC con el código. Así se prueba sin depender del navegador de la PC ni abrirle pestañas.
         Box::new(|url| {
@@ -492,7 +448,7 @@ fn armar_el_calendario(app: &AppHandle, carpeta: &Path, base: Arc<Mutex<Base>>) 
             }
         })
     };
-    let google = falso.is_some().then(|| GoogleDeLaApp { permiso, abrir });
+    let google = disponible.then(|| GoogleDeLaApp { permiso, abrir });
     let calendario = Arc::new(CalendarioDeLaCuenta::new(google, carga, Arc::new(chrono::Local::now)));
     let ventana = app.clone();
     calendario.al_cambiar(move |estado| {
@@ -542,7 +498,7 @@ fn armar_la_bajada(
     Arc::new(BajadaDelMaterial::new(bajador, alrededor))
 }
 
-/// El ciclo de vueltas del modo pruebas: sincroniza solo, en sus horarios, contra el MIeL falso.
+/// El ciclo de vueltas: sincroniza solo, en sus horarios.
 fn armar_el_ciclo(
     app: &AppHandle,
     servicio: Arc<ServicioDeSesion<SesionMiel>>,
@@ -802,16 +758,5 @@ mod tests {
         assert_eq!(espera_hasta(None, ahora), None);
         assert_eq!(espera_hasta(Some(hora("2026-10-14T13:05:00.000Z")), ahora), Some(Duration::from_secs(300)));
         assert_eq!(espera_hasta(Some(hora("2026-10-14T12:00:00.000Z")), ahora), Some(Duration::ZERO));
-    }
-
-    #[test]
-    fn solo_acepta_un_miel_en_esta_misma_pc() {
-        assert_eq!(origen_local("http://127.0.0.1:4010").as_deref(), Some("http://127.0.0.1:4010"));
-        assert_eq!(origen_local("http://localhost:4010/principal/").as_deref(), Some("http://localhost:4010"));
-        assert_eq!(origen_local("http://[::1]:4010").as_deref(), Some("http://[::1]:4010"));
-        assert_eq!(origen_local("https://miel.unlam.edu.ar"), None);
-        assert_eq!(origen_local("http://127.0.0.1.miel.unlam.edu.ar"), None);
-        assert_eq!(origen_local("file://localhost/C:/x"), None);
-        assert_eq!(origen_local("no es una dirección"), None);
     }
 }
