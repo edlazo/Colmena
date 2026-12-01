@@ -131,8 +131,18 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 | `npm run dev:actualizaciones` | Como `npm run dev:rust`, con un servidor de versiones falso (`scripts/fake-actualizaciones.mjs`) que anuncia una versión nueva firmada con una clave de prueba: se ve buscar, bajar y "Actualizar". En desarrollo, sin él, las actualizaciones están apagadas |
 | `npm run test:rust` | Tests de la parte en Rust |
 | `npm run instalador:rust` | Arma el instalador de Colmena (Rust) en `src-tauri/target/release/bundle/nsis/` |
+| `npm run publicar:rust` | Publica la versión de `src-tauri/tauri.conf.json` en el canal de Colmena (Rust), firmada (ver abajo) |
 
 - `src-tauri/`: la app de Tauri. Cada método de `window.app` llama al comando de Rust de su canal (`auth:getState` → `auth_get_state`) y cada aviso llega como evento con el nombre del canal (`src/renderer/src/view/tauri-api.ts`). Una parte pasa a Rust implementando sus comandos; lo que todavía no está, la interfaz lo recibe como error.
+
+### Publicar una versión de Colmena (Rust)
+
+Va en el mismo [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), como prerelease `rust-v…`: la Colmena de Electron solo mira la última release que no es prerelease, así que nunca la ve. Las apps de Rust leen el `latest.json` de la release fija `rust`.
+
+1. Subir `version` en `src-tauri/tauri.conf.json`.
+2. Con `GH_TOKEN` como para `npm run publicar`, correr `npm run publicar:rust`. Firma el instalador con la clave de `%USERPROFILE%\.tauri\colmena-rust.key` (la pública está en `tauri.conf.json`), sube la versión como borrador, la publica y recién al final cambia el `latest.json`. Si se corta a la mitad, alcanza con volver a correrlo.
+
+La clave privada no está en el repo: quien publique necesita una copia, y conviene guardar otra aparte. Si se pierde, las apps instaladas no aceptan más versiones y hay que volver a instalarlas a mano con una clave nueva. Quien la consiga puede publicar versiones que aceptan todas: antes de la primera publicación hay que cambiarla por una con contraseña (`npx tauri signer generate`, y la pública nueva en `tauri.conf.json`), que se pasa en `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` al publicar.
 
 ### Partes
 
@@ -156,5 +166,5 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 - [x] R2. Entregas: el formulario de la práctica, el envío del archivo como lo manda Chrome, la comprobación en MIeL, el modo simulación y las entregas sin confirmar que se siguen buscando en cada vuelta. El archivo llega entero desde la ventana, que en Tauri no ve rutas. Por ahora solo en el modo pruebas
 - [x] R2. Material: la bajada (la primera de cada materia aparte de las vueltas, lo nuevo dentro de cada vuelta y "Bajar ahora"), el aviso "Material cargado", la pestaña y la sección Material con la búsqueda, y abrirlo en el visor, en Windows o en el navegador. El texto de los PDF lo saca la ventana con PDF.js y lo guarda Rust. Por ahora solo en el modo pruebas
 - [x] R2. Google Calendar: conectar la cuenta desde el navegador (PKCE, con la respuesta en un puerto de esta PC), el calendario "Colmena" con un evento por entrega confirmada que se carga después de cada vuelta y cuando cambia un recordatorio, y desconectar borrando el calendario. Por ahora solo en el modo pruebas, contra el Google falso (`scripts/fake-google.mjs`, que abre `npm run dev:rust`): hasta el cambio final no le habla al Google real
-- [ ] R3. Actualizaciones con el actualizador de Tauri
+- [ ] R3. Actualizaciones con el actualizador de Tauri: las mismas que en Electron (buscar al abrir y una vez por día, bajar en segundo plano, "Actualizar" y la instalación al salir, nunca durante una entrega), solo con versiones firmadas con la clave de Colmena (Rust). Se prueban con `npm run dev:actualizaciones`. Falta darla por buena: que una versión publicada llegue sola a una PC con Colmena (Rust) instalada
 - [ ] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real

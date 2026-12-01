@@ -21,7 +21,8 @@
     "dev:rust": "node scripts/dev-rust.mjs",
     "dev:actualizaciones": "node scripts/fake-actualizaciones.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "instalador:rust": "tauri build"
+    "instalador:rust": "tauri build",
+    "publicar:rust": "node scripts/publicar-rust.mjs"
   },
   "dependencies": {
     "css-select": "^7.0.0",
