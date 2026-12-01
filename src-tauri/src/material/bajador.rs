@@ -25,7 +25,7 @@ use crate::sesion_frenada::ErrorDePedido;
 pub const MAX_INTENTOS: i64 = 3;
 
 /// La versión que muestra MIeL ("subida|bytes"): si cambia, se vuelve a bajar.
-const VERSION: &str = "m.subida || '|' || COALESCE(m.bytes, '')";
+pub(super) const VERSION: &str = "m.subida || '|' || COALESCE(m.bytes, '')";
 
 /// Lo que se le pide a MIeL para bajar. Lo cumple la sesión de la app. La primera bajada corre como tarea aparte,
 /// así que todo tiene que poder pasar de un hilo a otro.

@@ -14,6 +14,7 @@ use crate::paginas::TipoDeElemento;
 pub mod bajada;
 pub mod bajador;
 pub mod en_la_app;
+pub mod pantalla;
 
 /// El texto de un PDF, para la búsqueda: con el nombre del archivo, en la carpeta de los textos.
 pub fn nombre_del_texto(nombre: &str) -> String {
@@ -42,6 +43,15 @@ pub fn nombre_del_archivo(id: &str, archivo: Option<&str>) -> String {
         .map_or(limpio.len(), |(i, _)| i);
     let recortado = &limpio[desde..];
     format!("{id}-{}", if recortado.is_empty() { "archivo" } else { recortado })
+}
+
+/// El tipo de un elemento como está en la base. Uno desconocido cuenta como archivo.
+pub fn tipo_guardado(tipo: &str) -> TipoDeElemento {
+    match tipo {
+        "link" => TipoDeElemento::Link,
+        "video" => TipoDeElemento::Video,
+        _ => TipoDeElemento::Archivo,
+    }
 }
 
 /// Cómo se muestra y se abre un elemento del material.
