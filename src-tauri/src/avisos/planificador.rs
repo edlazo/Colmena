@@ -10,8 +10,9 @@ use crate::horarios::medianoche;
 use crate::paginas::es_docente;
 use crate::panel::iso;
 
-/// Avisos antes de una entrega confirmada: el más urgente que ya corresponda.
-const AVISOS_ANTES: [(&str, i64); 3] = [("3h", 3 * HORA), ("1d", DIA), ("3d", 3 * DIA)];
+/// Avisos antes de una entrega confirmada: el más urgente que ya corresponda. Google Calendar avisa en los mismos
+/// momentos, en milisegundos antes de la entrega.
+pub(crate) const AVISOS_ANTES: [(&str, i64); 3] = [("3h", 3 * HORA), ("1d", DIA), ("3d", 3 * DIA)];
 
 const MINUTO: i64 = 60_000;
 const HORA: i64 = 60 * MINUTO;
