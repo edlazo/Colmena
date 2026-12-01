@@ -3,6 +3,7 @@ name = "colmena"
 version = "0.1.0"
 description = "Colmena (Rust): la app de escritorio para MIeL, sobre Tauri"
 edition = "2024"
+license = "MIT"
 publish = false
 
 [build-dependencies]

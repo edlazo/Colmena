@@ -3,6 +3,7 @@
   "productName": "Colmena",
   "version": "0.2.8",
   "private": true,
+  "license": "MIT",
   "description": "App de escritorio para MIeL: prácticas, mensajes, foros y recordatorios de entrega.",
   "main": "./out/main/index.js",
   "scripts": {
