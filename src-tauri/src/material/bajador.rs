@@ -6,6 +6,7 @@
 //! borra el texto de la anterior, y la ventana saca el de la nueva.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::io;
 use std::sync::{Arc, Mutex};
 
@@ -55,6 +56,15 @@ pub enum CorteDeLaBajada {
     Base(ErrorDeBase),
 }
 
+impl fmt::Display for CorteDeLaBajada {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            CorteDeLaBajada::Miel(err) => write!(f, "{}", err.mensaje()),
+            CorteDeLaBajada::Base(err) => write!(f, "{err}"),
+        }
+    }
+}
+
 impl From<ErrorDeBase> for CorteDeLaBajada {
     fn from(err: ErrorDeBase) -> Self {
         CorteDeLaBajada::Base(err)
@@ -66,6 +76,15 @@ impl From<ErrorDeBase> for CorteDeLaBajada {
 pub enum ErrorDeLaCarpeta {
     Base(ErrorDeBase),
     Disco(io::Error),
+}
+
+impl fmt::Display for ErrorDeLaCarpeta {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ErrorDeLaCarpeta::Base(err) => write!(f, "{err}"),
+            ErrorDeLaCarpeta::Disco(err) => write!(f, "{err}"),
+        }
+    }
 }
 
 impl From<rusqlite::Error> for ErrorDeLaCarpeta {

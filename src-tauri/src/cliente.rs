@@ -242,6 +242,18 @@ impl<C: Canal> ClienteMiel<C> {
         Ok(bytes)
     }
 
+    /// El aviso que manda la página de MIeL al abrir un link o un video: así queda marcado como visto, igual que
+    /// desde el navegador. Lo pide el usuario, no la sincronización.
+    pub async fn marcar_abierto(&mut self, comision_id: &str, id: &str) -> Result<(), ErrorDePedido> {
+        let ruta = format!("/contenido/event/marcarElementoDescargadoAjax/comision/{comision_id}?id={id}");
+        let pedido = Pedido { metodo: Metodo::Get, ruta, formulario: None, ajax: Some(Ajax::Cualquiera), bajada: false, subida: None };
+        let respuesta = self.sesion.pedir(&pedido, Clase::Manual, None).await?;
+        if respuesta.estado != 200 {
+            return Err(ErrorDePedido::Inesperada(format!("MIeL respondió {} al marcar el material como visto", respuesta.estado)));
+        }
+        Ok(())
+    }
+
     /// Las prácticas de una comisión, cuando las pide el usuario (por ejemplo, al comprobar una entrega) y no
     /// la sincronización: no cuentan para los límites de la vuelta en curso.
     #[allow(dead_code)] // Lo usan las entregas, que llegan en el PR siguiente.
