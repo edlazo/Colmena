@@ -20,6 +20,7 @@ use crate::ciclo::{Ciclo, CorrerVuelta, HistorialEnLaBase};
 use crate::cliente::ClienteMiel;
 use crate::credenciales::ArchivoDeCredenciales;
 use crate::cuenta::DatosEnLaBase;
+use crate::entregas::pendientes::EntregasPendientes;
 use crate::escritorio;
 use crate::freno::{EstadoDelFreno, Freno};
 use crate::guardado::Guardado;
@@ -113,7 +114,8 @@ pub fn armar(app: &AppHandle, carpeta: &Path, miel: String) -> Result<Pruebas, B
     let recordatorios = Arc::new(Recordatorios::new(base.clone(), Arc::new(chrono::Local::now)));
     // La bandeja se arma al final, pero el freno y el ciclo la actualizan desde antes.
     let bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>> = Arc::default();
-    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), bandeja.clone());
+    let pendientes = Arc::new(EntregasPendientes::new(base.clone(), Arc::new(chrono::Local::now)));
+    let ciclo = armar_el_ciclo(app, servicio.clone(), freno.clone(), base.clone(), recordatorios.clone(), avisador.clone(), pendientes, bandeja.clone());
     let _ = ciclo_de_la_sesion.set(ciclo.clone());
 
     let ventana = app.clone();
@@ -254,15 +256,24 @@ fn armar_el_ciclo(
     base: Arc<Mutex<Base>>,
     recordatorios: Arc<Recordatorios>,
     avisador: Arc<Avisador>,
+    pendientes: Arc<EntregasPendientes>,
     bandeja: Arc<OnceLock<Arc<dyn Fn() + Send + Sync>>>,
 ) -> Arc<Ciclo> {
     let reloj: Reloj = Arc::new(|| chrono::Local::now().fixed_offset());
     let esperar: Esperar = Box::new(|espera| Box::pin(tokio::time::sleep(espera)));
-    let vuelta = Arc::new(tokio::sync::Mutex::new(Vuelta::new(Guardado::new(base.clone(), reloj.clone()), reloj, esperar, azar())));
+    let mut vuelta = Vuelta::new(Guardado::new(base.clone(), reloj.clone()), reloj, esperar, azar());
+    let a_buscar = pendientes.clone();
+    vuelta.con_practicas_a_leer(move || {
+        a_buscar.comisiones().unwrap_or_else(|err| {
+            eprintln!("No se pudieron leer las entregas sin confirmar: {err}");
+            vec![]
+        })
+    });
+    let vuelta = Arc::new(tokio::sync::Mutex::new(vuelta));
     let ventana = app.clone();
     let correr: CorrerVuelta = Box::new(move |cortar| {
         let (vuelta, servicio, freno, ventana) = (vuelta.clone(), servicio.clone(), freno.clone(), ventana.clone());
-        let (recordatorios, avisador) = (recordatorios.clone(), avisador.clone());
+        let (recordatorios, avisador, pendientes) = (recordatorios.clone(), avisador.clone(), pendientes.clone());
         Box::pin(async move {
             // Sin conexión al abrir la app, la sesión se vuelve a intentar en cada vuelta.
             let adentro = |estado: EstadoDeSesion| matches!(estado, EstadoDeSesion::Adentro { .. });
@@ -287,6 +298,17 @@ fn armar_el_ciclo(
                 }
                 if let Err(err) = avisador.despues_de_la_vuelta() {
                     eprintln!("No se pudieron revisar las novedades: {err}");
+                }
+                // Las entregas que no se pudieron confirmar y ya figuran en el historial guardado.
+                match pendientes.comprobar() {
+                    Ok(registradas) => {
+                        for entrega in registradas {
+                            if let Err(err) = avisador.entrega_registrada(&entrega) {
+                                eprintln!("No se pudo avisar que se registró una entrega: {err}");
+                            }
+                        }
+                    }
+                    Err(err) => eprintln!("No se pudieron revisar las entregas sin confirmar: {err}"),
                 }
             }
             resultado.map(|_| ())
