@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { writeNotices } from './licencias.mjs'
 import { missingGoogleEnv } from './publicar.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -17,7 +18,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 /** La configuración del modo real. Con `sign`, además firma el instalador para el actualizador. */
 export function realConfig({ sign = false } = {}) {
   const real = JSON.parse(readFileSync(new URL('../src-tauri/tauri.real.conf.json', import.meta.url), 'utf8'))
-  return sign ? { ...real, bundle: { createUpdaterArtifacts: true } } : real
+  return sign ? { ...real, bundle: { ...real.bundle, createUpdaterArtifacts: true } } : real
 }
 
 /** El cliente de Google, con los nombres que toma Rust al compilar. */
@@ -37,6 +38,7 @@ export function realInstaller() {
 export async function buildReal({ key } = {}) {
   const { loadEnv } = await import('vite')
   const google = googleForRust(loadEnv('production', ROOT, 'MAIN_VITE_'))
+  writeNotices({ rust: true })
   const config = join(mkdtempSync(join(tmpdir(), 'colmena-real-')), 'real.json')
   writeFileSync(config, JSON.stringify(realConfig({ sign: Boolean(key) })))
   const env = { ...process.env, ...google, ...(key ? { TAURI_SIGNING_PRIVATE_KEY: key } : {}) }

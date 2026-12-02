@@ -17,13 +17,13 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "instalador": "npm run build && electron-builder --win",
-    "publicar": "npm run build && node scripts/publicar.mjs",
+    "instalador": "npm run build && node scripts/licencias.mjs && electron-builder --win",
+    "publicar": "npm run build && node scripts/licencias.mjs && node scripts/publicar.mjs",
     "dev:rust": "node scripts/dev-rust.mjs",
     "dev:actualizaciones": "node scripts/fake-actualizaciones.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "instalador:rust": "tauri build",
-    "instalador:relevo": "npm run build && node scripts/relevo.mjs",
+    "instalador:relevo": "npm run build && node scripts/licencias.mjs && node scripts/relevo.mjs",
     "instalador:real": "node scripts/instalador-real.mjs",
     "publicar:rust": "node scripts/publicar-rust.mjs"
   },
@@ -66,6 +66,12 @@
       "out/**",
       "!out/tauri/**",
       "resources/**"
+    ],
+    "extraFiles": [
+      {
+        "from": "build/licencias/electron.txt",
+        "to": "LICENCIAS-DE-TERCEROS.txt"
+      }
     ],
     "asar": false,
     "electronDist": "node_modules/electron/dist",

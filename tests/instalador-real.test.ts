@@ -32,8 +32,15 @@ describe('el instalador del modo real', () => {
   })
 
   it('solo al publicar se firma', () => {
-    expect(realConfig().bundle).toBeUndefined()
-    expect(realConfig({ sign: true }).bundle).toEqual({ createUpdaterArtifacts: true })
+    expect(realConfig().bundle.createUpdaterArtifacts).toBeUndefined()
+    expect(realConfig({ sign: true }).bundle.createUpdaterArtifacts).toBe(true)
+  })
+
+  it('lleva las licencias de terceros, se firme o no', () => {
+    const resources = { '../build/licencias/rust.txt': 'LICENCIAS-DE-TERCEROS.txt' }
+
+    expect(realConfig().bundle.resources).toEqual(resources)
+    expect(realConfig({ sign: true }).bundle.resources).toEqual(resources)
   })
 
   it('sin el cliente de Google no se arma', () => {

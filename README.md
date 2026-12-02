@@ -59,7 +59,7 @@ Falta darla por buena: según la especificación, dos semanas de uso comparando 
 
 Las versiones nuevas llegan solas a cada PC con la app instalada: nadie vuelve a instalar a mano.
 
-- [x] Instalador de Windows (`npm run instalador`), con asistente: licencia (`build/licencia.txt`), carpeta de instalación, tareas adicionales (acceso en el escritorio e iniciar con Windows) y resumen antes de instalar. El acceso del menú Inicio va en la carpeta "Colmena". Las pantallas están en `build/installer.nsh`; las actualizaciones las saltean y respetan lo elegido la primera vez
+- [x] Instalador de Windows (`npm run instalador`), con asistente: licencia (`build/licencia.txt`), carpeta de instalación, tareas adicionales (acceso en el escritorio e iniciar con Windows) y resumen antes de instalar. El acceso del menú Inicio va en la carpeta "Colmena". Las pantallas están en `build/installer.nsh`; las actualizaciones las saltean y respetan lo elegido la primera vez. Junto al ejecutable va `LICENCIAS-DE-TERCEROS.txt`, que arma `scripts/licencias.mjs` (también en la de Rust que se publica)
 - [x] Publicar cada versión como release de GitHub, en un repositorio aparte
 - [x] Búsqueda automática al abrir la app y una vez por día, con la descarga en segundo plano
 - [x] Botón "Actualizar" en la barra de arriba y aviso de Windows cuando hay una versión lista; si nadie lo toca, se instala al salir de la app
