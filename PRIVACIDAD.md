@@ -23,7 +23,7 @@ De una entrega grupal guarda el nombre del grupo, no sus integrantes.
 
 ## Google Calendar
 
-Es opcional y se conecta desde Cuenta. Colmena pide estos permisos:
+Es opcional y se conecta desde Cuenta. La [política de privacidad de Google Calendar](https://edlazo.github.io/colmena-releases/privacidad.html) está publicada aparte y dice lo mismo. Colmena pide estos permisos:
 
 - `calendar.app.created`: crear un calendario "Colmena" y manejar sus eventos. No puede leer ni cambiar tus otros calendarios.
 - `openid email`: saber el mail de la cuenta conectada, solo para mostrarlo en la app.
