@@ -137,6 +137,7 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 | `npm run dev:actualizaciones` | Como `npm run dev:rust`, con un servidor de versiones falso (`scripts/fake-actualizaciones.mjs`) que anuncia una versión nueva firmada con una clave de prueba: se ve buscar, bajar y "Actualizar". En desarrollo, sin él, las actualizaciones están apagadas |
 | `npm run test:rust` | Tests de la parte en Rust |
 | `npm run instalador:rust` | Arma el instalador de Colmena (Rust) en `src-tauri/target/release/bundle/nsis/` |
+| `npm run instalador:relevo` | Arma la última versión de Electron: la puerta, con el instalador de la Colmena de Rust adentro. Se publica con `npm run publicar -- --relevo` |
 | `npm run instalador:real` | Arma el instalador de la Colmena de Rust que reemplaza a la de Electron: se llama Colmena y prende el modo real (`src-tauri/tauri.real.conf.json`), con el cliente de Google de `.env.local`. Armarlo no le pide nada a MIeL; instalarlo y abrirlo, sí |
 | `npm run publicar:rust` | Publica la versión de `src-tauri/tauri.conf.json`, con el modo real, en su canal de versiones, firmada (ver abajo) |
 
@@ -179,4 +180,19 @@ La clave privada no está en el repo: quien publique necesita una copia, y convi
 - [x] R3. Instalador con el asistente de la de Electron: licencia, carpeta, carpeta del menú Inicio, tareas adicionales (acceso en el escritorio e iniciar con Windows) y resumen. Las pantallas están en `src-tauri/instalador.nsh`; las actualizaciones las saltean y respetan lo elegido la primera vez
 - [ ] R3. Actualizaciones con el actualizador de Tauri: las mismas que en Electron (buscar al abrir y una vez por día, bajar en segundo plano, "Actualizar" y la instalación al salir, nunca durante una entrega), solo con versiones firmadas con la clave de Colmena (Rust). Se prueban con `npm run dev:actualizaciones`. Falta darla por buena: que una versión publicada llegue sola a una PC con Colmena (Rust) instalada
 - [ ] R3. Modo real: los dos MIeL y Google, con los datos copiados de la Colmena de Electron. No se abre con esa app abierta y, si se abre después, se detiene. Existe solo en una versión release armada a propósito: `npm run instalador:real`, y la que publica `npm run publicar:rust`. `npm run instalador:rust` no lo prende, y sin él la app no trae ni la dirección de MIeL. Falta probarlo contra los sitios reales, que se hace en el cambio y lo decide una persona
-- [ ] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real
+- [ ] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real. Está escrita (`src/main/relevo.ts`): instala la de Rust en silencio, respetando el inicio con Windows y el acceso del escritorio, la abre, saca los suyos y queda de puerta: si se la vuelve a abrir, abre la de Rust y busca versiones de Electron. Falta publicarla
+
+### El cambio, paso a paso
+
+Cada paso lo hace una persona, y recién cuando el anterior está bien:
+
+1. Cambiar la clave de firma por una con contraseña (ver "Publicar una versión de Colmena (Rust)"). Al publicar va en `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, y `publicar:rust` revisa que sea la de la clave antes de crear la release.
+2. Poner en `src-tauri/tauri.conf.json` una versión más alta que la última de Electron.
+3. Probar el modo real en una sola PC, con la Colmena de Electron cerrada y sin iniciar con Windows: `npm run instalador:real`, instalarla y mirar una vuelta con el modo simulación prendido.
+4. Publicar la de Rust con `npm run publicar:rust`: desde ahí las de Rust se actualizan solas, y todavía no la tiene nadie más.
+5. Subir `version` en `package.json` y publicar la puerta con `npm run publicar -- --relevo`. Las apps instaladas la bajan solas.
+
+Para volver atrás, publicar una versión común más alta (`npm run publicar`). Le llega sola solo a quien todavía no abrió la puerta. Al que ya se mudó no, porque la puerta se quedó sin inicio con Windows y sin accesos, y nada la abre:
+
+- Si la de Rust abre, el problema se arregla publicando otra versión de la de Rust, que se actualiza sola.
+- Si no abre, hay que desinstalarla e instalar a mano la versión común, que vuelve a poner los accesos y el inicio con Windows. Queda con los datos que tenía la de Electron: lo que se haya hecho en la de Rust no vuelve.

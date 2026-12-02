@@ -14,3 +14,5 @@ graphify-out/
 # Lo que compilan Cargo y Tauri.
 src-tauri/target/
 src-tauri/gen/
+# El instalador de Rust que lleva la última versión de Electron (scripts/relevo.mjs).
+build/relevo/

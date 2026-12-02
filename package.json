@@ -23,6 +23,7 @@
     "dev:actualizaciones": "node scripts/fake-actualizaciones.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "instalador:rust": "tauri build",
+    "instalador:relevo": "npm run build && node scripts/relevo.mjs",
     "instalador:real": "node scripts/instalador-real.mjs",
     "publicar:rust": "node scripts/publicar-rust.mjs"
   },
@@ -63,6 +64,7 @@
     },
     "files": [
       "out/**",
+      "!out/tauri/**",
       "resources/**"
     ],
     "asar": false,

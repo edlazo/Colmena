@@ -4,11 +4,13 @@
 // cambia recién al final, con la versión ya subida y publicada. Las de modo espejo miran otra, `rust`, donde no se
 // publica nada: si vieran esta, se actualizarían al modo real sin que nadie lo decida.
 //
-// El instalador se firma con la clave de Colmena (Rust), sin contraseña, en `%USERPROFILE%\.tauri\colmena-rust.key`
-// (o la ruta de COLMENA_RUST_KEY). TAURI_SIGNING_PRIVATE_KEY no sirve para elegirla: Tauri también acepta ahí la clave
-// misma, y el script se la pasa a Tauri como ruta. Sin esa clave, las apps instaladas no aceptan versiones nuevas.
-import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+// El instalador se firma con la clave de Colmena (Rust), en `%USERPROFILE%\.tauri\colmena-rust.key`
+// (o la ruta de COLMENA_RUST_KEY). Si tiene contraseña, va en TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Para elegir la clave no
+// sirve TAURI_SIGNING_PRIVATE_KEY: Tauri también acepta ahí la clave misma, y el script se la pasa a Tauri como ruta. Sin
+// esa clave, las apps instaladas no aceptan versiones nuevas.
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildReal } from './instalador-real.mjs'
@@ -74,6 +76,20 @@ export async function publishRelease({ fetchFn = fetch, token, release }) {
   return github(fetchFn, token, 'PATCH', `/repos/${OWNER}/${REPO}/releases/${release.id}`, { draft: false, ...HIDDEN })
 }
 
+/** Firma algo cualquiera: si la contraseña falta o no es, se sabe antes de crear la release y de armar. */
+export function checkKey(key) {
+  const dir = mkdtempSync(join(tmpdir(), 'colmena-firma-'))
+  try {
+    const file = join(dir, 'prueba')
+    writeFileSync(file, '')
+    const { TAURI_SIGNING_PRIVATE_KEY: _, ...env } = process.env
+    const signed = spawnSync(`npx tauri signer sign --private-key-path "${key}" "${file}"`, { stdio: 'ignore', shell: true, env })
+    if (signed.status !== 0) throw new Error(`No se pudo firmar con ${key}. Si tiene contraseña, va en TAURI_SIGNING_PRIVATE_KEY_PASSWORD.`)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 /** El `latest.json` que lee el actualizador de Tauri. */
 export function manifest({ version, signature, url, date = new Date() }) {
   return { version, notes: '', pub_date: date.toISOString(), platforms: { 'windows-x86_64': { signature, url } } }
@@ -89,6 +105,7 @@ async function main() {
   if (readFileSync(`${key}.pub`, 'utf8').trim() !== conf.plugins.updater.pubkey) {
     throw new Error(`La clave ${key} no es la de tauri.conf.json: las apps instaladas no aceptarían la versión.`)
   }
+  checkKey(key)
   const version = conf.version
 
   const release = await prepareRelease({ token, tag: `rust-v${version}`, name: `Colmena (Rust) ${version}`, draft: true })
