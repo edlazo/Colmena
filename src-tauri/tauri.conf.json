@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Colmena (Rust)",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "identifier": "ar.colmena.rust",
   "build": {
     "devUrl": "http://localhost:5174",
@@ -17,7 +17,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENCMjMxNzQ2QTM1NEM5QzAKUldUQXlWU2pSaGNqeTl3YVIxMVd3SW43VnNSWHJoWlkxbUpNbWdYczZMZkdCNVM0Sll1UTlhbW0K",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYzMkIxMTIyNERBMzUzODAKUldTQVU2Tk5JaEVyWTdhQ01kZUZURWFjci9HVWk2UWQ5dXJXL1I2NHRyVDJWSWdBSStaRThlb3cK",
       "endpoints": ["https://github.com/edlazo/Colmena/releases/download/rust/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
