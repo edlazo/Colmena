@@ -100,6 +100,10 @@ export function checkKey(key) {
   }
 }
 
+/** De dónde se baja el instalador de una release ya publicada. No sirve la dirección que da GitHub al subirlo: con la
+ * release en borrador es una provisoria (`untagged-…`), que deja de andar al publicarla. */
+export const installerUrl = (release, name) => `https://github.com/${OWNER}/${REPO}/releases/download/${release.tag_name}/${encodeURIComponent(name)}`
+
 /** El `latest.json` que lee el actualizador de Tauri. */
 export function manifest({ version, signature, url, date = new Date() }) {
   return { version, notes: '', pub_date: date.toISOString(), platforms: { 'windows-x86_64': { signature, url } } }
@@ -133,7 +137,7 @@ async function main() {
   console.log(`Publicada: ${published.html_url}`)
 
   const channel = await prepareRelease({ token, tag: CHANNEL_TAG, name: 'Colmena: canal de versiones', draft: false })
-  const latest = JSON.stringify(manifest({ version, signature, url: asset.browser_download_url }), null, 2)
+  const latest = JSON.stringify(manifest({ version, signature, url: installerUrl(published, asset.name) }), null, 2)
   await replaceAsset({ token, release: channel, name: 'latest.json', data: latest, contentType: 'application/json' })
   console.log(`Las apps de Colmena (Rust) ya ven la ${version}.`)
 }
