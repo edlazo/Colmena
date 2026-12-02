@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 
 use base64::prelude::*;
 use serde_json::json;
@@ -123,6 +122,42 @@ fn con_electron_abierta_no_copia_y_un_candado_que_quedo_no_molesta() {
     drop(abierto);
     assert!(candado.exists());
     assert_eq!(mudar(&electron, &rust, origen_de).unwrap(), Mudanza::Hecha);
+}
+
+#[test]
+fn si_no_se_puede_mirar_el_candado_solo_frena_la_mudanza_que_falta() {
+    let (electron, rust) = carpetas("candado-raro");
+    // Windows no deja abrir una carpeta como archivo: acceso denegado, ni "no existe" ni "en uso".
+    fs::create_dir(electron.join("lockfile")).unwrap();
+    assert!(esta_abierta(&electron).is_err());
+    assert!(matches!(mudar(&electron, &rust, origen_de), Err(ErrorDeMudanza::Archivo(_))));
+    assert!(!rust.join(BASE).exists());
+
+    fs::write(rust.join(BASE), "mía").unwrap();
+    assert_eq!(mudar(&electron, &rust, origen_de).unwrap(), Mudanza::NoHaceFalta);
+}
+
+#[test]
+fn con_electron_abierta_no_se_abre_aunque_la_mudanza_este_hecha_y_se_avisa_si_se_abre_despues() {
+    let (electron, rust) = carpetas("ya-mudada");
+    assert_eq!(mudar(&electron, &rust, origen_de).unwrap(), Mudanza::Hecha);
+    let veces = std::cell::Cell::new(0);
+    let avisar = || veces.set(veces.get() + 1);
+    revisar(&electron, avisar);
+    assert_eq!(veces.get(), 0);
+
+    let abierto = OpenOptions::new().write(true).create(true).truncate(false).share_mode(7).open(electron.join("lockfile")).unwrap();
+    assert!(matches!(mudar(&electron, &rust, origen_de), Err(ErrorDeMudanza::ElectronAbierta)));
+    revisar(&electron, avisar);
+    revisar(&electron, avisar);
+    assert_eq!(veces.get(), 2);
+
+    drop(abierto);
+    revisar(&electron, avisar);
+    assert_eq!(veces.get(), 2);
+    assert_eq!(mudar(&electron, &rust, origen_de).unwrap(), Mudanza::NoHaceFalta);
+    // Sin la carpeta de Electron, no está abierta.
+    assert!(!esta_abierta(&electron.join("no está")).unwrap());
 }
 
 #[test]

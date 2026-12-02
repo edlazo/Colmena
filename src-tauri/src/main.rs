@@ -57,7 +57,7 @@ use ciclo::EstadoDeLaSincronizacion;
 use credenciales::Sitio;
 use entregas::{datos, ArchivoElegido, ResultadoDeEntrega};
 use espejo::{ErrorDeEspejo, Espejo};
-use freno::EstadoDelFreno;
+use freno::{EstadoDelFreno, Freno};
 use material::abrir::{self, Apertura};
 use material::pantalla;
 use material::textos::{self, PdfSinTexto, MAX_TEXTO};
@@ -554,6 +554,14 @@ fn armar_las_actualizaciones(app: &AppHandle) -> Actualizaciones {
     actualizaciones
 }
 
+/// Con las dos Colmenas abiertas la cuenta tendría el doble de pedidos y de inicios de sesión: esta se detiene, y no sirve
+/// reanudarla hasta que se cierre la otra.
+fn frenar_por_electron(freno: &mut Freno) {
+    if !matches!(freno.estado(), EstadoDelFreno::Frenado { .. }) {
+        freno.frenar("Se abrió la Colmena de antes. Salí de ella desde su ícono junto al reloj y reanudá acá.".into(), None);
+    }
+}
+
 /// Si la app arranca sin mostrar la ventana. Sin la bandeja (en modo espejo) no habría cómo abrirla: se muestra igual.
 fn arranca_oculta(argumentos: impl IntoIterator<Item = String>, con_bandeja: bool) -> bool {
     con_bandeja && argumentos.into_iter().skip(1).any(|argumento| argumento == OCULTA)
@@ -562,8 +570,8 @@ fn arranca_oculta(argumentos: impl IntoIterator<Item = String>, con_bandeja: boo
 fn main() {
     let mut contexto = tauri::generate_context!();
     // La app de desarrollo es otra: no la tapa una instalada abierta, ni comparte con ella lo que guarda la ventana.
-    let entorno = Entorno::falso();
-    if entorno.is_some() {
+    let entorno = Entorno::falso().or_else(Entorno::real);
+    if entorno.as_ref().is_some_and(|e| !e.real) {
         contexto.config_mut().identifier.push_str(".pruebas");
     } else if cfg!(debug_assertions) {
         contexto.config_mut().identifier.push_str(".dev");
@@ -577,15 +585,20 @@ fn main() {
             let mut mudanza = Mudanza::NoHaceFalta;
             match entorno {
                 Some(entorno) => {
-                    if entorno::se_muda() {
-                        let (electron, destino) = (datos.join(CARPETA_DE_ELECTRON), datos.join(CARPETA_DE_PRUEBAS));
+                    let (real, electron) = (entorno.real, datos.join(CARPETA_DE_ELECTRON));
+                    let destino = datos.join(if real { CARPETA_DE_DATOS } else { CARPETA_DE_PRUEBAS });
+                    if real || entorno::se_muda() {
                         let mudar = || mudanza::mudar(&electron, &destino, |sitio| entorno.usar(sitio));
                         match mudanza::insistir(mudar, escritorio::preguntar_por_la_mudanza) {
                             Some(hecha) => mudanza = hecha,
                             None => std::process::exit(0),
                         }
                     }
-                    let propia = propia::armar(app.handle(), &datos.join(CARPETA_DE_PRUEBAS), entorno)?;
+                    let propia = propia::armar(app.handle(), &destino, entorno)?;
+                    if real {
+                        let freno = propia.freno.clone();
+                        mudanza::vigilar(electron, move || frenar_por_electron(&mut freno.lock().unwrap()));
+                    }
                     app.manage(Modo::Propia(propia));
                 }
                 None => {
@@ -729,6 +742,28 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn con_la_colmena_de_antes_abierta_esta_se_detiene_sin_pisar_otro_motivo() {
+        let (protegido, _) = archivo_protegido::de_prueba("freno-por-electron");
+        let mut freno = Freno::abrir(Box::new(protegido), Box::new(chrono::Local::now), Box::new(|_| {}));
+        let motivo = |freno: &mut Freno| match freno.estado() {
+            EstadoDelFreno::Frenado { motivo, hasta, .. } => Some((motivo, hasta)),
+            _ => None,
+        };
+        frenar_por_electron(&mut freno);
+        assert!(motivo(&mut freno).is_some_and(|(m, hasta)| m.contains("Colmena de antes") && hasta.is_none()));
+
+        // Reanudada con la otra abierta, se vuelve a detener.
+        freno.reanudar();
+        frenar_por_electron(&mut freno);
+        assert!(motivo(&mut freno).is_some());
+
+        freno.reanudar();
+        freno.frenar("Lo detuviste.".into(), None);
+        frenar_por_electron(&mut freno);
+        assert_eq!(motivo(&mut freno).unwrap().0, "Lo detuviste.");
+    }
 
     #[test]
     fn el_recorrido_queda_por_visto_con_la_clave_de_la_ventana() {
