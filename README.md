@@ -152,7 +152,7 @@ Va en las [releases de este repositorio](https://github.com/edlazo/Colmena/relea
 1. Subir `version` en `src-tauri/tauri.conf.json`.
 2. Con un token que pueda escribir en `edlazo/Colmena` en `GH_TOKEN`, y sin cambios sin commitear, correr `npm run publicar:rust`. Firma el instalador con la clave de `%USERPROFILE%\.tauri\colmena-rust.key` (la pública está en `tauri.conf.json`), sube la versión como borrador, la publica y recién al final cambia el `latest.json`. Si se corta a la mitad, alcanza con volver a correrlo.
 
-La clave privada no está en el repo: quien publique necesita una copia, y conviene guardar otra aparte. Si se pierde, las apps instaladas no aceptan más versiones y hay que volver a instalarlas a mano con una clave nueva. Quien la consiga puede publicar versiones que aceptan todas: antes de la primera publicación hay que cambiarla por una con contraseña (`npx tauri signer generate`, y la pública nueva en `tauri.conf.json`), que se pasa en `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` al publicar.
+La clave privada no está en el repo: quien publique necesita una copia, y conviene guardar otra aparte. Si se pierde, las apps instaladas no aceptan más versiones y hay que volver a instalarlas a mano con una clave nueva. Tiene contraseña, que se pasa en `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` al publicar: la clave sola no alcanza para publicar versiones que acepten todas. La contraseña tampoco está en el repo, y perderla es como perder la clave.
 
 ### Partes
 
