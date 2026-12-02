@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error: script de Node sin tipos.
 import { CHANNEL_TAG, manifest, prepareRelease, publishRelease, replaceAsset, uploadAsset } from '../scripts/publicar-rust.mjs'
@@ -29,6 +30,14 @@ describe('publicar Colmena (Rust)', () => {
       'POST /repos/edlazo/colmena-releases/releases {"tag_name":"rust-v0.1.1","name":"Colmena (Rust) 0.1.1","draft":true,"prerelease":true,"make_latest":"false"}',
       'PATCH /repos/edlazo/colmena-releases/releases/9 {"draft":false,"prerelease":true,"make_latest":"false"}'
     ])
+  })
+
+  it('se publica en el canal que miran las del modo real, que no es el de las de modo espejo', () => {
+    const endpoints = (file: string) => JSON.parse(readFileSync(`src-tauri/${file}`, 'utf8')).plugins.updater.endpoints
+
+    expect(endpoints('tauri.real.conf.json')).toEqual([`https://github.com/edlazo/colmena-releases/releases/download/${CHANNEL_TAG}/latest.json`])
+    expect(endpoints('tauri.conf.json')).toEqual(['https://github.com/edlazo/colmena-releases/releases/download/rust/latest.json'])
+    expect(CHANNEL_TAG).not.toBe('rust')
   })
 
   it('el canal fijo ya creado se reusa, y su latest.json se reemplaza', async () => {

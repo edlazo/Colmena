@@ -1,24 +1,25 @@
 // Publica una versión de Colmena (Rust) en el repositorio de releases (`npm run publicar:rust`, con GH_TOKEN). Va en el
 // mismo repositorio que la de Electron, pero como prerelease: la Colmena de Electron busca la última release que no es
-// prerelease, así que nunca la ve. Las apps de Rust leen el `latest.json` de la release fija `rust`, que se cambia
-// recién al final, con la versión ya subida y publicada.
+// prerelease, así que nunca la ve. Las apps del modo real leen el `latest.json` de la release fija `colmena`, que se
+// cambia recién al final, con la versión ya subida y publicada. Las de modo espejo miran otra, `rust`, donde no se
+// publica nada: si vieran esta, se actualizarían al modo real sin que nadie lo decida.
 //
 // El instalador se firma con la clave de Colmena (Rust), sin contraseña, en `%USERPROFILE%\.tauri\colmena-rust.key`
 // (o la ruta de COLMENA_RUST_KEY). TAURI_SIGNING_PRIVATE_KEY no sirve para elegirla: Tauri también acepta ahí la clave
 // misma, y el script se la pasa a Tauri como ruta. Sin esa clave, las apps instaladas no aceptan versiones nuevas.
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildReal } from './instalador-real.mjs'
 
 const API = 'https://api.github.com'
 const UPLOADS = 'https://uploads.github.com'
 const OWNER = 'edlazo'
 const REPO = 'colmena-releases'
 
-/** La release fija con el `latest.json` que leen las apps (`plugins.updater.endpoints` de tauri.conf.json). */
-export const CHANNEL_TAG = 'rust'
+/** La release fija con el `latest.json` que leen las apps del modo real (`endpoints` de tauri.real.conf.json). */
+export const CHANNEL_TAG = 'colmena'
 
 /** Prerelease y nunca "la última": así la Colmena de Electron no la toma por una versión suya. */
 const HIDDEN = { prerelease: true, make_latest: 'false' }
@@ -93,20 +94,15 @@ async function main() {
   const release = await prepareRelease({ token, tag: `rust-v${version}`, name: `Colmena (Rust) ${version}`, draft: true })
   console.log(`Release ${release.tag_name} lista para subir (${release.draft ? 'borrador' : 'ya publicada'}).`)
 
-  // Solo al publicar se firma: `npm run instalador:rust` arma el instalador sin la clave.
-  const config = join(mkdtempSync(join(tmpdir(), 'colmena-publicar-')), 'firmar.json')
-  writeFileSync(config, JSON.stringify({ bundle: { createUpdaterArtifacts: true } }))
-  const built = spawnSync(`npx tauri build --config "${config}"`, { stdio: 'inherit', shell: true, env: { ...process.env, TAURI_SIGNING_PRIVATE_KEY: key } })
-  if (built.status !== 0) throw new Error('tauri build falló: la release queda como borrador y se puede volver a correr.')
-
-  const installer = fileURLToPath(new URL(`../src-tauri/target/release/bundle/nsis/${conf.productName}_${version}_x64-setup.exe`, import.meta.url))
+  // Se publica la del modo real: es la que tienen instalada las personas. Si falla, la release queda como borrador.
+  const installer = await buildReal({ key })
   const signature = readFileSync(`${installer}.sig`, 'utf8').trim()
   // Sin espacios ni paréntesis: GitHub los cambia en el nombre de los archivos.
   const asset = await uploadAsset({ token, release, name: `Colmena-Rust_${version}_x64-setup.exe`, data: readFileSync(installer), contentType: 'application/octet-stream' })
   const published = await publishRelease({ token, release })
   console.log(`Publicada: ${published.html_url}`)
 
-  const channel = await prepareRelease({ token, tag: CHANNEL_TAG, name: 'Colmena (Rust): canal de versiones', draft: false })
+  const channel = await prepareRelease({ token, tag: CHANNEL_TAG, name: 'Colmena: canal de versiones', draft: false })
   const latest = JSON.stringify(manifest({ version, signature, url: asset.browser_download_url }), null, 2)
   await replaceAsset({ token, release: channel, name: 'latest.json', data: latest, contentType: 'application/json' })
   console.log(`Las apps de Colmena (Rust) ya ven la ${version}.`)

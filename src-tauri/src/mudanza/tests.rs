@@ -265,6 +265,37 @@ fn con_electron_abierta_se_reintenta_hasta_que_se_cierra_o_la_persona_deja() {
 }
 
 #[test]
+fn espera_un_rato_a_que_electron_termine_de_cerrarse_antes_de_preguntar() {
+    let (electron, rust) = carpetas("paciencia");
+    let candado = electron.join("lockfile");
+    let abrir = || OpenOptions::new().write(true).create(true).truncate(false).share_mode(7).open(&candado).unwrap();
+    let mut abierto = Some(abrir());
+    let mut esperas = 0;
+    let cerrar_a_la_tercera = || {
+        esperas += 1;
+        if esperas == 3 {
+            abierto.take();
+        }
+    };
+    assert_eq!(con_paciencia(|| mudar(&electron, &rust, origen_de), cerrar_a_la_tercera).unwrap(), Mudanza::Hecha);
+    assert_eq!(esperas, 3);
+
+    let _abierto = abrir();
+    let mut esperas = 0;
+    assert!(matches!(con_paciencia(|| mudar(&electron, &rust, origen_de), || esperas += 1), Err(ErrorDeMudanza::ElectronAbierta)));
+    assert_eq!(esperas, PACIENCIA);
+
+    // Lo que se reintenta a mano no vuelve a esperar.
+    let mut esperas = 0;
+    let mut mudar = con_paciencia_al_empezar(|| mudar(&electron, &rust, origen_de), || esperas += 1);
+    for _ in 0..3 {
+        assert!(matches!(mudar(), Err(ErrorDeMudanza::ElectronAbierta)));
+    }
+    drop(mudar);
+    assert_eq!(esperas, PACIENCIA);
+}
+
+#[test]
 fn con_datos_ilegibles_solo_se_sigue_sin_ellos_si_la_persona_quiere() {
     let (electron, rust) = carpetas("insistir-ilegible");
     fs::write(electron.join(BASE), prueba::base(&[9; 32], b"la base")).unwrap();

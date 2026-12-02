@@ -8,7 +8,8 @@
 
 !define COLMENA_RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define COLMENA_APROBADO_KEY "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
-!define COLMENA_RUN_NAME "ar.colmena.rust"
+; El identificador, que la plantilla define más abajo: la del modo real tiene otro, y así no se pisan.
+!define COLMENA_RUN_NAME "${BUNDLEID}"
 ; El argumento con que la app abre junto al reloj (OCULTA, en main.rs).
 !define COLMENA_ARG_OCULTA "--oculta"
 
@@ -130,7 +131,8 @@
   !insertmacro MUI_PAGEDECLARATION_FINISH
 !macroend
 
-; Solo con las pantallas: una actualización respeta lo que había.
+; Con las pantallas, lo que se eligió. En silencio (/S), lo que pide quien instala: /INICIO para iniciar con Windows y
+; /NOESCRITORIO para no dejar el acceso en el escritorio. Una actualización respeta lo que había.
 !macro NSIS_HOOK_POSTINSTALL
   ${If} $PassiveMode <> 1
   ${AndIfNot} ${Silent}
@@ -145,6 +147,18 @@
       WriteRegStr HKCU "${COLMENA_RUN_KEY}" "${COLMENA_RUN_NAME}" '"$INSTDIR\${MAINBINARYNAME}.exe" ${COLMENA_ARG_OCULTA}'
     ${Else}
       DeleteRegValue HKCU "${COLMENA_RUN_KEY}" "${COLMENA_RUN_NAME}"
+    ${EndIf}
+  ${ElseIf} ${Silent}
+  ${AndIf} $UpdateMode <> 1
+    ClearErrors
+    ${GetOptions} $CMDLINE "/INICIO" $0
+    ${IfNot} ${Errors}
+      WriteRegStr HKCU "${COLMENA_RUN_KEY}" "${COLMENA_RUN_NAME}" '"$INSTDIR\${MAINBINARYNAME}.exe" ${COLMENA_ARG_OCULTA}'
+    ${EndIf}
+    ClearErrors
+    ${GetOptions} $CMDLINE "/NOESCRITORIO" $0
+    ${IfNot} ${Errors}
+      Delete "$DESKTOP\${PRODUCTNAME}.lnk"
     ${EndIf}
   ${EndIf}
 !macroend
