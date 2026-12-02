@@ -4,6 +4,8 @@ App de escritorio para MIeL (Electron + TypeScript, en camino a Rust con Tauri: 
 
 Colmena es un proyecto independiente de estudiantes. No es una app oficial: no está desarrollada, avalada ni mantenida por la Universidad Nacional de La Matanza ni por los responsables de MIeL, y los nombres son de sus dueños.
 
+**Descargar:** la última versión está en [colmena-releases](https://github.com/edlazo/colmena-releases/releases/latest).
+
 ## Comandos
 
 | Comando | Qué hace |
@@ -22,7 +24,7 @@ El MIeL falso (`scripts/fake-miel.mjs`) define ahí mismo su cuenta de prueba y 
 
 ## Publicar una versión
 
-Las apps instaladas buscan versiones nuevas en [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), un repositorio aparte que tiene solo los instaladores.
+Las apps de Electron instaladas buscan versiones nuevas en [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), un repositorio aparte que tiene solo los instaladores. Sigue ahí porque esas apps no miran otro lugar.
 
 1. Subir `version` en `package.json` (por ejemplo de `0.2.0` a `0.2.1`). Una app solo se actualiza a una versión más alta que la suya.
 2. Con un token de GitHub que pueda escribir en `colmena-releases` en la variable `GH_TOKEN`, correr `npm run publicar`. Crea la release como borrador, sube el instalador, su `.blockmap` y `latest.yml` (lo que leen las apps para saber cuál es la última) y recién al final la publica. Si se corta a la mitad, la release queda como borrador, las apps no la ven, y alcanza con volver a correrlo.
@@ -145,10 +147,10 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 
 ### Publicar una versión de Colmena (Rust)
 
-Va en el mismo [edlazo/colmena-releases](https://github.com/edlazo/colmena-releases), como prerelease `rust-v…`: la Colmena de Electron solo mira la última release que no es prerelease, así que nunca la ve. Las apps del modo real leen el `latest.json` de la release fija `colmena`. Las de modo espejo miran otra, `rust`, donde no se publica nada: así ninguna se actualiza sola al modo real.
+Va en las [releases de este repositorio](https://github.com/edlazo/Colmena/releases), como prerelease `rust-v…`: hasta el cambio, la versión para todos es la de Electron, que está en colmena-releases. El tag queda en el commit del que se armó, que tiene que estar subido. Las apps del modo real leen el `latest.json` de la release fija `colmena`. Las de modo espejo miran otra, `rust`, donde no se publica nada: así ninguna se actualiza sola al modo real.
 
 1. Subir `version` en `src-tauri/tauri.conf.json`.
-2. Con `GH_TOKEN` como para `npm run publicar`, correr `npm run publicar:rust`. Firma el instalador con la clave de `%USERPROFILE%\.tauri\colmena-rust.key` (la pública está en `tauri.conf.json`), sube la versión como borrador, la publica y recién al final cambia el `latest.json`. Si se corta a la mitad, alcanza con volver a correrlo.
+2. Con un token que pueda escribir en `edlazo/Colmena` en `GH_TOKEN`, y sin cambios sin commitear, correr `npm run publicar:rust`. Firma el instalador con la clave de `%USERPROFILE%\.tauri\colmena-rust.key` (la pública está en `tauri.conf.json`), sube la versión como borrador, la publica y recién al final cambia el `latest.json`. Si se corta a la mitad, alcanza con volver a correrlo.
 
 La clave privada no está en el repo: quien publique necesita una copia, y conviene guardar otra aparte. Si se pierde, las apps instaladas no aceptan más versiones y hay que volver a instalarlas a mano con una clave nueva. Quien la consiga puede publicar versiones que aceptan todas: antes de la primera publicación hay que cambiarla por una con contraseña (`npx tauri signer generate`, y la pública nueva en `tauri.conf.json`), que se pasa en `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` al publicar.
 

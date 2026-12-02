@@ -1,4 +1,4 @@
-// Servidor de versiones falso para desarrollo: imita el canal de Colmena (Rust) en colmena-releases (el `latest.json`
+// Servidor de versiones falso para desarrollo: imita el canal de Colmena (Rust) en edlazo/Colmena (el `latest.json`
 // y el instalador) en esta PC, para probar las actualizaciones sin publicar nada. `npm run dev:actualizaciones` lo
 // abre y abre Colmena (Rust) con `npm run dev:rust`, que busca acá en vez de en GitHub.
 //

@@ -8,7 +8,7 @@
   },
   "plugins": {
     "updater": {
-      "endpoints": ["https://github.com/edlazo/colmena-releases/releases/download/colmena/latest.json"]
+      "endpoints": ["https://github.com/edlazo/Colmena/releases/download/colmena/latest.json"]
     }
   },
   "bundle": {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error: script de Node sin tipos.
-import { CHANNEL_TAG, checkKey, manifest, prepareRelease, publishRelease, replaceAsset, uploadAsset } from '../scripts/publicar-rust.mjs'
+import { CHANNEL_TAG, checkKey, checkSource, manifest, prepareRelease, publishRelease, replaceAsset, uploadAsset } from '../scripts/publicar-rust.mjs'
 
 type Release = { id: number; tag_name: string; draft: boolean; assets?: { id: number; name: string }[] }
 
@@ -42,24 +42,34 @@ describe('la clave de firma', () => {
 })
 
 describe('publicar Colmena (Rust)', () => {
-  it('la versión sale como prerelease que nunca es "la última", así la Colmena de Electron no la ve', async () => {
+  it('la versión sale como prerelease que nunca es "la última", con el tag en su commit', async () => {
     const gh = fakeGithub([{ id: 1, tag_name: 'v0.2.8', draft: false }])
 
     const release = await prepareRelease({ fetchFn: gh.fetchFn, token: 't', tag: 'rust-v0.1.1', name: 'Colmena (Rust) 0.1.1', draft: true })
-    await publishRelease({ fetchFn: gh.fetchFn, token: 't', release: { ...release, draft: true } })
+    await publishRelease({ fetchFn: gh.fetchFn, token: 't', release: { ...release, draft: true }, commit: 'abc123' })
 
     expect(gh.calls).toEqual([
-      'GET /repos/edlazo/colmena-releases/releases?per_page=100&page=1',
-      'POST /repos/edlazo/colmena-releases/releases {"tag_name":"rust-v0.1.1","name":"Colmena (Rust) 0.1.1","draft":true,"prerelease":true,"make_latest":"false"}',
-      'PATCH /repos/edlazo/colmena-releases/releases/9 {"draft":false,"prerelease":true,"make_latest":"false"}'
+      'GET /repos/edlazo/Colmena/releases?per_page=100&page=1',
+      'POST /repos/edlazo/Colmena/releases {"tag_name":"rust-v0.1.1","name":"Colmena (Rust) 0.1.1","draft":true,"prerelease":true,"make_latest":"false"}',
+      'PATCH /repos/edlazo/Colmena/releases/9 {"draft":false,"target_commitish":"abc123","prerelease":true,"make_latest":"false"}'
     ])
+  })
+
+  it('solo se publica un commit que está en GitHub y sin cambios aparte', async () => {
+    const gh = fakeGithub([])
+    const missing = async () => ({ ok: false, status: 422, json: async () => ({}), text: async () => 'No commit found' })
+
+    await checkSource({ fetchFn: gh.fetchFn, token: 't', commit: 'abc123', changes: '' })
+    expect(gh.calls).toEqual(['GET /repos/edlazo/Colmena/commits/abc123'])
+    await expect(checkSource({ fetchFn: gh.fetchFn, token: 't', commit: 'abc123', changes: ' M README.md' })).rejects.toThrow('sin commitear')
+    await expect(checkSource({ fetchFn: missing, token: 't', commit: 'abc123', changes: '' })).rejects.toThrow('abc123')
   })
 
   it('se publica en el canal que miran las del modo real, que no es el de las de modo espejo', () => {
     const endpoints = (file: string) => JSON.parse(readFileSync(`src-tauri/${file}`, 'utf8')).plugins.updater.endpoints
 
-    expect(endpoints('tauri.real.conf.json')).toEqual([`https://github.com/edlazo/colmena-releases/releases/download/${CHANNEL_TAG}/latest.json`])
-    expect(endpoints('tauri.conf.json')).toEqual(['https://github.com/edlazo/colmena-releases/releases/download/rust/latest.json'])
+    expect(endpoints('tauri.real.conf.json')).toEqual([`https://github.com/edlazo/Colmena/releases/download/${CHANNEL_TAG}/latest.json`])
+    expect(endpoints('tauri.conf.json')).toEqual(['https://github.com/edlazo/Colmena/releases/download/rust/latest.json'])
     expect(CHANNEL_TAG).not.toBe('rust')
   })
 
@@ -71,10 +81,10 @@ describe('publicar Colmena (Rust)', () => {
     await replaceAsset({ fetchFn: gh.fetchFn, token: 't', release, name: 'latest.json', data: '{"version":"0.1.1"}', contentType: 'application/json' })
 
     expect(gh.calls).toEqual([
-      'GET /repos/edlazo/colmena-releases/releases?per_page=100&page=1',
-      'POST /repos/edlazo/colmena-releases/releases/7/assets?name=latest.json.nuevo {"version":"0.1.1"}',
-      'DELETE /repos/edlazo/colmena-releases/releases/assets/3',
-      'PATCH /repos/edlazo/colmena-releases/releases/assets/9 {"name":"latest.json"}'
+      'GET /repos/edlazo/Colmena/releases?per_page=100&page=1',
+      'POST /repos/edlazo/Colmena/releases/7/assets?name=latest.json.nuevo {"version":"0.1.1"}',
+      'DELETE /repos/edlazo/Colmena/releases/assets/3',
+      'PATCH /repos/edlazo/Colmena/releases/assets/9 {"name":"latest.json"}'
     ])
   })
 
@@ -85,9 +95,9 @@ describe('publicar Colmena (Rust)', () => {
     await replaceAsset({ fetchFn: gh.fetchFn, token: 't', release: channel, name: 'latest.json', data: '{"version":"0.1.1"}', contentType: 'application/json' })
 
     expect(gh.calls).toEqual([
-      'DELETE /repos/edlazo/colmena-releases/releases/assets/4',
-      'POST /repos/edlazo/colmena-releases/releases/7/assets?name=latest.json.nuevo {"version":"0.1.1"}',
-      'PATCH /repos/edlazo/colmena-releases/releases/assets/9 {"name":"latest.json"}'
+      'DELETE /repos/edlazo/Colmena/releases/assets/4',
+      'POST /repos/edlazo/Colmena/releases/7/assets?name=latest.json.nuevo {"version":"0.1.1"}',
+      'PATCH /repos/edlazo/Colmena/releases/assets/9 {"name":"latest.json"}'
     ])
   })
 
@@ -98,7 +108,7 @@ describe('publicar Colmena (Rust)', () => {
     const release = await prepareRelease({ fetchFn: gh.fetchFn, token: 't', tag: CHANNEL_TAG, name: 'canal', draft: false })
 
     expect(release.id).toBe(7)
-    expect(gh.calls).toEqual(['GET /repos/edlazo/colmena-releases/releases?per_page=100&page=1', 'GET /repos/edlazo/colmena-releases/releases?per_page=100&page=2'])
+    expect(gh.calls).toEqual(['GET /repos/edlazo/Colmena/releases?per_page=100&page=1', 'GET /repos/edlazo/Colmena/releases?per_page=100&page=2'])
   })
 
   it('el instalador se sube tal cual', async () => {
@@ -106,7 +116,7 @@ describe('publicar Colmena (Rust)', () => {
 
     await uploadAsset({ fetchFn: gh.fetchFn, token: 't', release: { id: 9, assets: [] }, name: 'Colmena-Rust_0.1.1_x64-setup.exe', data: Buffer.from('MZ...'), contentType: 'application/octet-stream' })
 
-    expect(gh.calls).toEqual(['POST /repos/edlazo/colmena-releases/releases/9/assets?name=Colmena-Rust_0.1.1_x64-setup.exe <5 bytes>'])
+    expect(gh.calls).toEqual(['POST /repos/edlazo/Colmena/releases/9/assets?name=Colmena-Rust_0.1.1_x64-setup.exe <5 bytes>'])
   })
 
   it('el latest.json tiene la versión, la firma y el instalador para Windows de 64 bits', () => {
@@ -122,7 +132,7 @@ describe('publicar Colmena (Rust)', () => {
     const fetchFn = async () => ({ ok: false, status: 401, json: async () => ({}), text: async () => 'Bad credentials' })
 
     await expect(prepareRelease({ fetchFn, token: 't', tag: 'rust-v0.1.1', name: 'x', draft: true })).rejects.toThrow(
-      'GitHub respondió 401 a GET /repos/edlazo/colmena-releases/releases?per_page=100&page=1: Bad credentials'
+      'GitHub respondió 401 a GET /repos/edlazo/Colmena/releases?per_page=100&page=1: Bad credentials'
     )
   })
 })
