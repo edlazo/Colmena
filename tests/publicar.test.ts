@@ -41,6 +41,13 @@ describe('publicar', () => {
     expect(gh.calls).toHaveLength(1)
   })
 
+  it('no vuelve a publicar una versión ya publicada: hay que subir la versión antes', async () => {
+    const gh = fakeGithub([{ id: 5, tag_name: 'v0.2.2', draft: false }])
+
+    await expect(prepareRelease({ ...options, fetchFn: gh.fetchFn })).rejects.toThrow('La 0.2.2 ya está publicada: subí "version" en package.json.')
+    expect(gh.calls).toHaveLength(1)
+  })
+
   it('una que ya estaba publicada queda igual', async () => {
     const gh = fakeGithub([])
 
