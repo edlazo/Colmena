@@ -1,10 +1,10 @@
 # Colmena
 
-App de escritorio para MIeL (Electron + TypeScript, en camino a Rust con Tauri: ver [Migración a Rust](#migración-a-rust)). Especificación: <https://claude.ai/artifact/MHQHqZqrVqSqQ281pVFw77>
+App de escritorio para MIeL, en Rust con Tauri desde la versión 0.3.0. Hasta la 0.2.9 fue de Electron + TypeScript: ver [Migración a Rust](#migración-a-rust). Especificación: <https://claude.ai/artifact/MHQHqZqrVqSqQ281pVFw77>
 
 Colmena es un proyecto independiente de estudiantes. No es una app oficial: no está desarrollada, avalada ni mantenida por la Universidad Nacional de La Matanza ni por los responsables de MIeL, y los nombres son de sus dueños.
 
-**Descargar:** la última versión está en [colmena-releases](https://github.com/edlazo/colmena-releases/releases/latest).
+**Descargar:** la última versión es la `rust-v…` más nueva de las [releases de este repositorio](https://github.com/edlazo/Colmena/releases). Las de Electron, hasta la 0.2.9, siguen en [colmena-releases](https://github.com/edlazo/colmena-releases/releases).
 
 ## Comandos
 
@@ -147,7 +147,7 @@ Node, Rust, gh, CMake, NASM y libclang viven en `.herramientas/` (fuera de git),
 
 ### Publicar una versión de Colmena (Rust)
 
-Va en las [releases de este repositorio](https://github.com/edlazo/Colmena/releases), como prerelease `rust-v…`: hasta el cambio, la versión para todos es la de Electron, que está en colmena-releases. El tag queda en el commit del que se armó, que tiene que estar subido. Las apps del modo real leen el `latest.json` de la release fija `colmena`. Las de modo espejo miran otra, `rust`, donde no se publica nada: así ninguna se actualiza sola al modo real.
+Va en las [releases de este repositorio](https://github.com/edlazo/Colmena/releases), como prerelease `rust-v…`: desde el cambio es la versión para todos, y las de Electron siguen en colmena-releases. El tag queda en el commit del que se armó, que tiene que estar subido. Las apps del modo real leen el `latest.json` de la release fija `colmena`. Las de modo espejo miran otra, `rust`, donde no se publica nada: así ninguna se actualiza sola al modo real.
 
 1. Subir `version` en `src-tauri/tauri.conf.json`.
 2. Con un token que pueda escribir en `edlazo/Colmena` en `GH_TOKEN`, y sin cambios sin commitear, correr `npm run publicar:rust`. Firma el instalador con la clave de `%USERPROFILE%\.tauri\colmena-rust.key` (la pública está en `tauri.conf.json`), sube la versión como borrador, la publica y recién al final cambia el `latest.json`. Si se corta a la mitad, alcanza con volver a correrlo.
@@ -181,12 +181,12 @@ La clave privada no está en el repo: quien publique necesita una copia, y convi
 - [x] R3. Mudanza: copiar los datos de la Colmena de Electron (base, credenciales, sesión, freno, Google, material, modo simulación y tema) sin escribir en su carpeta y solo con ella cerrada, y dar el recorrido por visto. Por ahora se prueba con `COLMENA_MUDAR=si` y `npm run dev:rust`, que copia los datos de `npm run dev:fake` si Colmena (Rust) todavía no tiene los suyos
 - [x] R3. Instalador con el asistente de la de Electron: licencia, carpeta, carpeta del menú Inicio, tareas adicionales (acceso en el escritorio e iniciar con Windows) y resumen. Las pantallas están en `src-tauri/instalador.nsh`; las actualizaciones las saltean y respetan lo elegido la primera vez
 - [ ] R3. Actualizaciones con el actualizador de Tauri: las mismas que en Electron (buscar al abrir y una vez por día, bajar en segundo plano, "Actualizar" y la instalación al salir, nunca durante una entrega), solo con versiones firmadas con la clave de Colmena (Rust). Se prueban con `npm run dev:actualizaciones`. Falta darla por buena: que una versión publicada llegue sola a una PC con Colmena (Rust) instalada
-- [ ] R3. Modo real: los dos MIeL y Google, con los datos copiados de la Colmena de Electron. No se abre con esa app abierta y, si se abre después, se detiene. Existe solo en una versión release armada a propósito: `npm run instalador:real`, y la que publica `npm run publicar:rust`. `npm run instalador:rust` no lo prende, y sin él la app no trae ni la dirección de MIeL. Falta probarlo contra los sitios reales, que se hace en el cambio y lo decide una persona
-- [ ] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real. Está escrita (`src/main/relevo.ts`): instala la de Rust en silencio, respetando el inicio con Windows y el acceso del escritorio, la abre, saca los suyos y queda de puerta: si se la vuelve a abrir, abre la de Rust y busca versiones de Electron. Falta publicarla
+- [x] R3. Modo real: los dos MIeL y Google, con los datos copiados de la Colmena de Electron. No se abre con esa app abierta y, si se abre después, se detiene. Existe solo en una versión release armada a propósito: `npm run instalador:real`, y la que publica `npm run publicar:rust`. `npm run instalador:rust` no lo prende, y sin él la app no trae ni la dirección de MIeL. Probado contra los sitios reales el 2/12/2026, en una PC y con una vuelta en modo simulación
+- [x] R3. Cambio: la última versión de Electron instala Colmena (Rust), que copia los datos y recién ahí habla con el MIeL real. Está escrita (`src/main/relevo.ts`): instala la de Rust en silencio, respetando el inicio con Windows y el acceso del escritorio, la abre, saca los suyos y queda de puerta: si se la vuelve a abrir, abre la de Rust y busca versiones de Electron. Publicada el 2/12/2026: Electron 0.2.9, con Colmena (Rust) 0.3.0 adentro
 
 ### El cambio, paso a paso
 
-Cada paso lo hace una persona, y recién cuando el anterior está bien:
+Cada paso lo hace una persona, y recién cuando el anterior está bien. Se hicieron todos el 2/12/2026:
 
 1. Cambiar la clave de firma por una con contraseña (ver "Publicar una versión de Colmena (Rust)"). Al publicar va en `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, y `publicar:rust` revisa que sea la de la clave antes de crear la release.
 2. Poner en `src-tauri/tauri.conf.json` una versión más alta que la última de Electron.
