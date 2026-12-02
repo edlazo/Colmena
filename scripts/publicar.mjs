@@ -18,11 +18,13 @@ async function github(fetchFn, token, method, path, body) {
   return res.json()
 }
 
-/** Busca la release de la versión; si no existe, la crea como borrador. */
+/** Busca la release de la versión; si no existe, la crea como borrador. Si ya está publicada, corta: la versión de
+ * package.json no se subió, y electron-builder no la reemplaza (lo que armó no le llega a nadie). */
 export async function prepareRelease({ fetchFn = fetch, token, owner, repo, version }) {
   const tag = `v${version}`
   const releases = await github(fetchFn, token, 'GET', `/repos/${owner}/${repo}/releases?per_page=100`)
   const existing = releases.find((r) => r.tag_name === tag)
+  if (existing && !existing.draft) throw new Error(`La ${version} ya está publicada: subí "version" en package.json.`)
   if (existing) return existing
   return github(fetchFn, token, 'POST', `/repos/${owner}/${repo}/releases`, { tag_name: tag, name: version, draft: true })
 }
@@ -56,7 +58,7 @@ async function main() {
   const options = { token, owner, repo, version: pkg.version }
 
   const release = await prepareRelease(options)
-  console.log(`Release ${release.tag_name} lista para subir (${release.draft ? 'borrador' : 'ya publicada'}).`)
+  console.log(`Release ${release.tag_name} lista para subir.`)
 
   if (relevo) await (await import('./relevo.mjs')).prepareRelevo()
   // En un solo texto: con shell, Node avisa (DEP0190) si los argumentos van aparte.
