@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error: script de Node sin tipos.
-import { CHANNEL_TAG, checkKey, checkSource, manifest, prepareRelease, publishRelease, replaceAsset, uploadAsset } from '../scripts/publicar-rust.mjs'
+import { CHANNEL_TAG, checkKey, checkSource, installerUrl, manifest, prepareRelease, publishRelease, replaceAsset, uploadAsset } from '../scripts/publicar-rust.mjs'
 
 type Release = { id: number; tag_name: string; draft: boolean; assets?: { id: number; name: string }[] }
 
@@ -117,6 +117,12 @@ describe('publicar Colmena (Rust)', () => {
     await uploadAsset({ fetchFn: gh.fetchFn, token: 't', release: { id: 9, assets: [] }, name: 'Colmena-Rust_0.1.1_x64-setup.exe', data: Buffer.from('MZ...'), contentType: 'application/octet-stream' })
 
     expect(gh.calls).toEqual(['POST /repos/edlazo/Colmena/releases/9/assets?name=Colmena-Rust_0.1.1_x64-setup.exe <5 bytes>'])
+  })
+
+  it('el instalador se baja de la release publicada, no de la dirección provisoria del borrador', () => {
+    const published = { tag_name: 'rust-v0.3.0', assets: [{ browser_download_url: 'https://github.com/edlazo/Colmena/releases/download/untagged-1/x.exe' }] }
+
+    expect(installerUrl(published, 'Colmena-Rust_0.3.0_x64-setup.exe')).toBe('https://github.com/edlazo/Colmena/releases/download/rust-v0.3.0/Colmena-Rust_0.3.0_x64-setup.exe')
   })
 
   it('el latest.json tiene la versión, la firma y el instalador para Windows de 64 bits', () => {
