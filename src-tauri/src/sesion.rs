@@ -65,8 +65,12 @@ pub struct Respuesta {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ErrorDeMiel {
-    /// No se pudo hablar con MIeL: sin conexión, sin respuesta a tiempo o una respuesta cortada.
+    /// No se pudo abrir la conexión con MIeL: sin internet, o MIeL no la acepta.
     Red,
+    /// MIeL recibió el pedido pero no respondió a tiempo.
+    SinRespuesta,
+    /// La conexión se cortó a mitad del pedido o de la respuesta.
+    Cortada,
     /// Una entrega dejó de avanzar y MIeL no respondió a tiempo.
     SubidaSinRespuesta,
 }
@@ -75,6 +79,8 @@ impl ErrorDeMiel {
     pub fn mensaje(&self) -> &'static str {
         match self {
             ErrorDeMiel::Red => "No se pudo conectar con MIeL",
+            ErrorDeMiel::SinRespuesta => "MIeL no respondió en 30 segundos",
+            ErrorDeMiel::Cortada => "Se cortó la conexión con MIeL",
             // Llega tal cual a la pantalla, como detalle de por qué no se sabe si la entrega llegó.
             ErrorDeMiel::SubidaSinRespuesta => "MIeL no respondió en 60 segundos",
         }
@@ -211,10 +217,10 @@ impl SesionMiel {
         }
 
         let enviar = async {
-            let respuesta = armado.send().await.map_err(|_| ErrorDeMiel::Red)?;
+            let respuesta = armado.send().await.map_err(causa)?;
             let estado = respuesta.status().as_u16();
             let direccion = respuesta.uri().to_string();
-            let bytes = respuesta.bytes().await.map_err(|_| ErrorDeMiel::Red)?;
+            let bytes = respuesta.bytes().await.map_err(causa)?;
             Ok::<_, ErrorDeMiel>((estado, direccion, bytes))
         };
         let (estado, direccion, bytes) = if pedido.subida.is_some() {
@@ -236,6 +242,18 @@ impl SesionMiel {
         } else {
             Respuesta { estado, cuerpo: String::from_utf8_lossy(&bytes).into_owned(), bytes: None }
         })
+    }
+}
+
+/// Por qué un pedido se quedó sin respuesta, para decirlo en pantalla y anotarlo: "no se pudo conectar" solo no
+/// distingue a MIeL caído de una conexión cortada.
+fn causa(err: wreq::Error) -> ErrorDeMiel {
+    if err.is_timeout() {
+        ErrorDeMiel::SinRespuesta
+    } else if err.is_connect() {
+        ErrorDeMiel::Red
+    } else {
+        ErrorDeMiel::Cortada
     }
 }
 
@@ -364,6 +382,8 @@ mod tests {
                             "/no-existe" => ("404 Not Found", String::new(), b"no".to_vec()),
                             // Recibe el pedido entero y nunca responde.
                             "/muda" => std::future::pending().await,
+                            // Recibe el pedido entero y cierra la conexión sin responder.
+                            "/corta" => return,
                             _ => ("200 OK", String::new(), "pagina ñ".as_bytes().to_vec()),
                         };
                         let cabeza = format!("HTTP/1.1 {estado}\r\n{extra}Content-Length: {}\r\n\r\n", cuerpo.len());
@@ -666,5 +686,22 @@ mod tests {
         let mut sesion = sesion(&format!("http://127.0.0.1:{puerto}"), "sin-conexion");
 
         assert_eq!(sesion.pedir(&navegar("/")).await, Err(ErrorDeMiel::Red));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn si_miel_no_responde_a_tiempo_es_sin_respuesta() {
+        let (origen, _) = servidor().await;
+        let mut sesion = sesion(&origen, "sin-respuesta");
+
+        assert_eq!(sesion.pedir(&navegar("/muda")).await, Err(ErrorDeMiel::SinRespuesta));
+        assert_eq!(ErrorDeMiel::SinRespuesta.mensaje(), "MIeL no respondió en 30 segundos");
+    }
+
+    #[tokio::test]
+    async fn si_la_conexion_se_corta_sin_respuesta_es_cortada() {
+        let (origen, _) = servidor().await;
+        let mut sesion = sesion(&origen, "cortada");
+
+        assert_eq!(sesion.pedir(&navegar("/corta")).await, Err(ErrorDeMiel::Cortada));
     }
 }
