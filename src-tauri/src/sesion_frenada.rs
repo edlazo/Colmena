@@ -83,8 +83,14 @@ impl ErrorDePedido {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Final {
     Ok,
-    /// Respondió con un error (400 o más) o no respondió.
+    /// Respondió con un error (400 o más).
     Error,
+    /// No se pudo abrir la conexión.
+    SinConexion,
+    /// No respondió a tiempo.
+    SinRespuesta,
+    /// La conexión se cortó sin respuesta.
+    ConexionCortada,
     /// El freno no lo dejó salir.
     Frenado,
     /// Lo cortó el freno o quien lo pidió.
@@ -96,6 +102,9 @@ impl Final {
         match self {
             Final::Ok => "ok",
             Final::Error => "error",
+            Final::SinConexion => "sin conexión",
+            Final::SinRespuesta => "sin respuesta",
+            Final::ConexionCortada => "conexión cortada",
             Final::Frenado => "frenada",
             Final::Cortado => "cortada",
         }
@@ -233,7 +242,12 @@ impl<C: Canal> SesionFrenada<C> {
                 Ok(respuesta)
             }
             Err(err) => {
-                self.anotar(pedido, Final::Error, None);
+                let final_ = match err {
+                    ErrorDeMiel::Red => Final::SinConexion,
+                    ErrorDeMiel::SinRespuesta | ErrorDeMiel::SubidaSinRespuesta => Final::SinRespuesta,
+                    ErrorDeMiel::Cortada => Final::ConexionCortada,
+                };
+                self.anotar(pedido, final_, None);
                 Err(ErrorDePedido::Miel(err))
             }
         }

@@ -256,7 +256,8 @@ fn los_errores_se_explican_como_en_electron() {
 
 #[tokio::test]
 async fn anota_cada_pedido_sin_parametros_ni_formulario() {
-    let (mut sesion, registro, _, _) = registrada(vec![pagina(200), pagina(404), Err(ErrorDeMiel::Red)]);
+    let fallas = [Err(ErrorDeMiel::Red), Err(ErrorDeMiel::SinRespuesta), Err(ErrorDeMiel::Cortada)];
+    let (mut sesion, registro, _, _) = registrada([pagina(200), pagina(404)].into_iter().chain(fallas).collect());
     let ingreso = Pedido {
         metodo: Metodo::Post,
         formulario: Some(vec![("usuario".into(), "alumno".into()), ("clave".into(), "secreta".into())]),
@@ -265,9 +266,20 @@ async fn anota_cada_pedido_sin_parametros_ni_formulario() {
 
     sesion.pedir(&ingreso, Clase::Vuelta, None).await.unwrap();
     sesion.pedir(&navegar("/no-existe"), Clase::Vuelta, None).await.unwrap();
-    sesion.pedir(&navegar("/caido"), Clase::Vuelta, None).await.unwrap_err();
+    for ruta in ["/caido", "/lento", "/cortado"] {
+        sesion.pedir(&navegar(ruta), Clase::Vuelta, None).await.unwrap_err();
+    }
 
-    assert_eq!(registro.resumen(), ["Post /principal/event/login/ ok 200", "Get /no-existe error 404", "Get /caido error -"]);
+    assert_eq!(
+        registro.resumen(),
+        [
+            "Post /principal/event/login/ ok 200",
+            "Get /no-existe error 404",
+            "Get /caido sin conexión -",
+            "Get /lento sin respuesta -",
+            "Get /cortado conexión cortada -"
+        ]
+    );
     let anotado = format!("{:?}", registro.0.lock().unwrap());
     assert!(!anotado.contains("secreta") && !anotado.contains("alumno"));
 }
