@@ -29,6 +29,8 @@ use crate::entregas::en_la_app::{AlrededorEnLaApp, EntregasDeLaApp, PaginasDeLaA
 use crate::entregas::pendientes::EntregasPendientes;
 use crate::entregas::simulacion::Simulacion;
 use crate::entregas::Entregas;
+use crate::escritura::en_la_app::{BaseDeLaApp, EscrituraDeLaApp, PaginasEnLaApp};
+use crate::escritura::Escritura;
 use crate::entorno::{Entorno, Google, OrigenActual};
 use crate::escritorio;
 use crate::freno::{EstadoDelFreno, Freno};
@@ -102,6 +104,7 @@ pub struct Propia {
     pub base: Arc<Mutex<Base>>,
     pub recordatorios: Arc<Recordatorios>,
     pub entregas: Arc<EntregasDeLaApp>,
+    pub escritura: Arc<EscrituraDeLaApp>,
     pub simulacion: Arc<Simulacion>,
     pub pantalla_del_material: Arc<PantallaDelMaterial>,
     pub bajada_del_material: Arc<BajadaDeLaApp>,
@@ -219,6 +222,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, mut entorno: Entorno) -> Result<Pr
         avisador: avisador.clone(),
     };
     let entregas = Arc::new(Entregas::new(PaginasDeLaApp(servicio.clone()), alrededor, Arc::new(chrono::Local::now)));
+    let escritura = Arc::new(Escritura::new(PaginasEnLaApp(servicio.clone()), BaseDeLaApp(base.clone())));
     let _ = ciclo_de_la_sesion.set(ciclo.clone());
 
     let ventana = app.clone();
@@ -275,6 +279,7 @@ pub fn armar(app: &AppHandle, carpeta: &Path, mut entorno: Entorno) -> Result<Pr
         base,
         recordatorios,
         entregas,
+        escritura,
         simulacion,
         pantalla_del_material,
         bajada_del_material,

@@ -132,4 +132,21 @@ describe('createTauriApi', () => {
       }
     ])
   })
+
+  it('manda a Rust los pedidos para escribir mensajes como argumentos por nombre', async () => {
+    const fake = fakeBridge()
+    const api = createTauriApi(fake.bridge)
+    const respuesta = { comisionId: '1001', mensajeId: '70002', texto: 'Gracias.' }
+    const mensaje = { comisionId: '1001', destinatario: { tipo: 'tutores', id: '0' } as const, asunto: 'Consulta', texto: 'Hola.' }
+
+    await api.mensajes.teachers('1001')
+    await api.mensajes.reply(respuesta)
+    await api.mensajes.compose(mensaje)
+
+    expect(fake.calls).toEqual([
+      { command: 'mensajes_teachers', args: { comisionId: '1001' } },
+      { command: 'mensajes_reply', args: { pedido: respuesta } },
+      { command: 'mensajes_compose', args: { pedido: mensaje } }
+    ])
+  })
 })

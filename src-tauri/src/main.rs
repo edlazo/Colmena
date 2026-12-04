@@ -21,7 +21,6 @@ mod cuenta;
 mod entorno;
 mod entregas;
 mod escritorio;
-#[allow(dead_code)] // Lo usan el contrato y la comprobación de los mensajes, que van en sus propios PR.
 mod escritura;
 mod espejo;
 mod freno;
@@ -489,6 +488,33 @@ async fn entregas_send(request: tauri::ipc::Request<'_>, modo: State<'_, Modo>) 
     propia.entregas.enviar(pedido, archivo, envio).await
 }
 
+/// Los docentes a los que se les puede escribir en una comisión, leídos de MIeL en el momento.
+#[tauri::command]
+async fn mensajes_teachers(comision_id: Value, modo: State<'_, Modo>) -> Result<Vec<paginas::Docente>, String> {
+    let comision_id = datos::id_valido(&comision_id)?;
+    let propia = modo.propia()?;
+    let _prioridad = propia.servicio.con_prioridad();
+    propia.escritura.docentes(&comision_id).await
+}
+
+/// Responde un mensaje de la bandeja de entrada, a quien lo escribió.
+#[tauri::command]
+async fn mensajes_reply(pedido: Value, modo: State<'_, Modo>) -> Result<(), String> {
+    let pedido = escritura::datos::respuesta_valida(&pedido)?;
+    let propia = modo.propia()?;
+    let _prioridad = propia.servicio.con_prioridad();
+    propia.escritura.responder(pedido).await
+}
+
+/// Manda un mensaje nuevo a un docente o a todos los docentes de una comisión.
+#[tauri::command]
+async fn mensajes_compose(pedido: Value, modo: State<'_, Modo>) -> Result<(), String> {
+    let pedido = escritura::datos::mensaje_valido(&pedido)?;
+    let propia = modo.propia()?;
+    let _prioridad = propia.servicio.con_prioridad();
+    propia.escritura.redactar(pedido).await
+}
+
 #[tauri::command]
 fn entregas_countdown(on: bool, modo: State<Modo>) -> Result<(), String> {
     modo.propia()?.entregas.cuenta(on);
@@ -704,6 +730,9 @@ fn main() {
             entregas_form,
             entregas_send,
             entregas_countdown,
+            mensajes_teachers,
+            mensajes_reply,
+            mensajes_compose,
             entregas_get_simulation,
             entregas_set_simulation,
             material_get,

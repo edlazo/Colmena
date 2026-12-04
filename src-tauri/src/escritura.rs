@@ -1,12 +1,134 @@
-//! Los formularios para escribirle a MIeL: responder un mensaje recibido y redactar uno nuevo. Salen como
-//! los manda Chrome desde la página, en `multipart/form-data` y con el campo del archivo vacío, porque en esta
-//! etapa no hay adjuntos.
+//! Escribirle a MIeL: responder un mensaje recibido y redactar uno nuevo, solo a docentes. Se hace en el momento,
+//! fuera de las vueltas, y antes de mandar se revisa contra MIeL a quién se le escribe.
+//!
+//! Los formularios salen como los manda Chrome desde la página, en `multipart/form-data` y con el campo del
+//! archivo vacío, porque en esta etapa no hay adjuntos.
 
 use base64::prelude::*;
+use serde::Deserialize;
 
-use crate::paginas::{Destinatario, Respuesta};
+use crate::cliente::ErrorDeLectura;
+use crate::paginas::{Destinatario, Docente, Respuesta};
+use crate::sesion_frenada::ErrorDePedido;
 use crate::subida::{self, ArchivoSubido, Subida};
 use crate::vuelta::Azar;
+
+pub mod datos;
+pub mod en_la_app;
+
+/// El largo máximo del texto, contado como `length` de JavaScript (`MAX_TEXTO`).
+pub const MAX_TEXTO: usize = 5000;
+
+/// El largo máximo del asunto, contado igual (`MAX_ASUNTO`).
+pub const MAX_ASUNTO: usize = 200;
+
+/// Lo que la ventana pide responder: un mensaje de la bandeja de entrada, a quien lo escribió.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PedidoDeRespuesta {
+    pub comision_id: String,
+    pub mensaje_id: String,
+    pub texto: String,
+}
+
+/// Lo que la ventana pide redactar: un mensaje nuevo a un docente o a todos los docentes de la comisión.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PedidoDeMensaje {
+    pub comision_id: String,
+    pub destinatario: Destinatario,
+    pub asunto: String,
+    pub texto: String,
+}
+
+/// Lo que escribir le pide a MIeL: las páginas, o unas de mentira en los tests. Todo como pedidos del usuario.
+pub(crate) trait PaginasDeEscritura {
+    /// Los docentes de la página Redactar.
+    async fn docentes(&self, comision_id: &str) -> Result<Vec<Docente>, ErrorDeLectura>;
+    /// El formulario de respuesta del mensaje abierto; `None` si no se puede responder.
+    async fn formulario_de_respuesta(&self, comision_id: &str, mensaje_id: &str) -> Result<Option<Respuesta>, ErrorDeLectura>;
+    async fn responder(&self, comision_id: &str, subida: Subida) -> Result<(), ErrorDePedido>;
+    async fn redactar(&self, comision_id: &str, subida: Subida) -> Result<(), ErrorDePedido>;
+    /// Vuelve a entrar si la sesión venció: `true` si quedó adentro.
+    async fn retomar_la_sesion(&self) -> bool;
+}
+
+/// Lo que se sabe en la app, sin pedirle nada a MIeL.
+pub(crate) trait AlrededorDeLaEscritura {
+    /// Si la comisión es una de las que se siguen.
+    fn seguida(&self, comision_id: &str) -> Result<bool, String>;
+    /// Si el mensaje está guardado en la bandeja de entrada de esa comisión.
+    fn mensaje_guardado(&self, comision_id: &str, mensaje_id: &str) -> Result<bool, String>;
+}
+
+type Resultado<T> = Result<T, String>;
+
+pub struct Escritura<P, A> {
+    paginas: P,
+    alrededor: A,
+}
+
+impl<P: PaginasDeEscritura, A: AlrededorDeLaEscritura> Escritura<P, A> {
+    pub fn new(paginas: P, alrededor: A) -> Escritura<P, A> {
+        Escritura { paginas, alrededor }
+    }
+
+    /// Los docentes a los que se les puede escribir en una comisión que se sigue, leídos de MIeL en el momento.
+    pub async fn docentes(&self, comision_id: &str) -> Resultado<Vec<Docente>> {
+        self.revisar_la_comision(comision_id)?;
+        let leidos = match self.paginas.docentes(comision_id).await {
+            Err(err) if err.puede_ser_la_sesion_vencida() && self.paginas.retomar_la_sesion().await => self.paginas.docentes(comision_id).await,
+            otro => otro,
+        };
+        leidos.map_err(|err| err.mensaje())
+    }
+
+    /// Responde un mensaje a quien lo escribió, que tiene que ser un docente. Antes vuelve a abrir el mensaje en
+    /// MIeL: así la sesión se recupera antes de mandar, y no después, y se sabe a quién va.
+    pub async fn responder(&self, pedido: PedidoDeRespuesta) -> Resultado<()> {
+        let PedidoDeRespuesta { comision_id, mensaje_id, texto } = &pedido;
+        self.revisar_la_comision(comision_id)?;
+        if !self.alrededor.mensaje_guardado(comision_id, mensaje_id)? {
+            return Err("Ese mensaje no está en la bandeja de entrada de la materia".into());
+        }
+        let leido = match self.paginas.formulario_de_respuesta(comision_id, mensaje_id).await {
+            Err(err) if err.puede_ser_la_sesion_vencida() && self.paginas.retomar_la_sesion().await => {
+                self.paginas.formulario_de_respuesta(comision_id, mensaje_id).await
+            }
+            otro => otro,
+        };
+        let Some(formulario) = leido.map_err(|err| err.mensaje())? else {
+            return Err("MIeL no deja responder ese mensaje".into());
+        };
+        if formulario.responde_a != *mensaje_id {
+            return Err("MIeL mostró otro mensaje".into());
+        }
+        if formulario.destinatario.tipo != "tutor" {
+            return Err("Solo se les puede responder a los docentes".into());
+        }
+        let subida = respuesta(&formulario, texto, &mut crate::vuelta::azar());
+        self.paginas.responder(comision_id, subida).await.map_err(|err| err.mensaje())
+    }
+
+    /// Manda un mensaje nuevo a uno de los docentes que muestra Redactar en ese momento: así la sesión se recupera
+    /// antes de mandar y el destinatario se revisa contra MIeL, nunca contra lo que dice la ventana.
+    pub async fn redactar(&self, pedido: PedidoDeMensaje) -> Resultado<()> {
+        let PedidoDeMensaje { comision_id, destinatario, asunto, texto } = &pedido;
+        let docentes = self.docentes(comision_id).await?;
+        if !docentes.iter().any(|d| d.tipo == destinatario.tipo && d.id == destinatario.id) {
+            return Err("El destinatario no es docente de la materia".into());
+        }
+        let subida = mensaje_nuevo(destinatario, asunto, texto, &mut crate::vuelta::azar());
+        self.paginas.redactar(comision_id, subida).await.map_err(|err| err.mensaje())
+    }
+
+    fn revisar_la_comision(&self, comision_id: &str) -> Resultado<()> {
+        match self.alrededor.seguida(comision_id)? {
+            true => Ok(()),
+            false => Err("Solo se les puede escribir a los docentes de una materia que se sigue".into()),
+        }
+    }
+}
 
 /// El formulario "Responder" de un mensaje abierto, solo a quien lo escribió.
 pub fn respuesta(respuesta: &Respuesta, texto: &str, azar: &mut Azar) -> Subida {
@@ -73,6 +195,9 @@ fn escapar(renglon: &str) -> String {
     }
     html
 }
+
+#[cfg(test)]
+mod tests_del_servicio;
 
 #[cfg(test)]
 mod tests {
