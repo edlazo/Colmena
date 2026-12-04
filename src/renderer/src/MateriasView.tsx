@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { MateriaDetalle, MateriaResumen, MensajeDeMateria, PracticaDeMateria } from '../../shared/materias'
+import type { MateriaDetalle, MateriaResumen, PracticaDeMateria } from '../../shared/materias'
 import type { ReminderStatus } from '../../shared/panel'
 import { Hex, Icon } from './ui'
 import { useNow } from './usePanel'
 import { DeliveryDialog } from './DeliveryDialog'
+import { MessageDialog, type MessageTarget } from './MessageDialog'
 import { MaterialTab } from './MaterialView'
 import { calendar, counting, deadline, docente, grupo, hasDelivery, inOrder, isStamp, personName, postedAt, practicaLine, practicaStatus, sentence, URGENCY_TONE, type Tone } from './view/materias'
 import { countdown, dayAndTime, hexCountdown, longDate, urgency } from './view/time'
@@ -152,7 +153,7 @@ function MateriaPanel({ materia, onPractica }: { materia: MateriaDetalle; onPrac
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className={tab === 'practicas' ? 'tabpanel' : 'tabpanel panel'}>
         {tab === 'practicas' && <PracticasTab practicas={materia.practicas} now={now} onPick={onPractica} />}
-        {tab === 'mensajes' && <MensajesTab mensajes={materia.mensajes} now={now} />}
+        {tab === 'mensajes' && <MensajesTab materia={materia} now={now} />}
         {tab === 'foros' && <ForosTab materia={materia} now={now} />}
         {tab === 'calendario' && <CalendarioTab materia={materia} now={now} />}
         {tab === 'material' && <MaterialTab materiaId={materia.id} />}
@@ -200,51 +201,69 @@ function PracticasTab({ practicas, now, onPick }: { practicas: PracticaDeMateria
   )
 }
 
-function MensajesTab({ mensajes, now }: { mensajes: MensajeDeMateria[]; now: Date }) {
+function MensajesTab({ materia, now }: { materia: MateriaDetalle; now: Date }) {
+  const mensajes = materia.mensajes
   const [selected, setSelected] = useState(mensajes[0]?.id ?? null)
-  if (mensajes.length === 0) return <Empty>No hay mensajes de docentes.</Empty>
-  const m = mensajes.find((x) => x.id === selected) ?? mensajes[0]!
+  const [writing, setWriting] = useState<MessageTarget | null>(null)
+  const m = mensajes.find((x) => x.id === selected) ?? mensajes[0]
 
   return (
-    <div className="mail">
-      <ul className="rows mail-list">
-        {mensajes.map((x) => (
-          <li key={x.id}>
-            <button type="button" className="row row-button" aria-current={x.id === m.id ? 'true' : undefined} onClick={() => setSelected(x.id)}>
-              <span className="row-main">
-                <span className="row-title">{x.asunto}</span>
-                <span className="hint">
-                  {personName(x.remitente)}. {postedAt(x.fecha, now)}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <article className="mail-read" aria-labelledby="mensaje">
-        <h3 id="mensaje">{m.asunto}</h3>
-        <p className="hint">
-          De {personName(m.remitente)}
-          {m.rol ? `, ${m.rol}` : ''}. {postedAt(m.fecha, now)}.
-        </p>
-        {m.texto ? (
-          <div className="mail-text">
-            {m.texto.split(/\n\s*\n/).map((para, i) => (
-              <p key={i}>{para}</p>
+    <>
+      <div className="mail-bar">
+        <p className="hint">Solo se guardan los mensajes de docentes.</p>
+        <button type="button" className="btn btn-secondary btn-small" onClick={() => setWriting({ tipo: 'nuevo' })}>
+          <Icon name="edit" />
+          Redactar
+        </button>
+      </div>
+      {!m ? (
+        <Empty>No hay mensajes de docentes.</Empty>
+      ) : (
+        <div className="mail">
+          <ul className="rows mail-list">
+            {mensajes.map((x) => (
+              <li key={x.id}>
+                <button type="button" className="row row-button" aria-current={x.id === m.id ? 'true' : undefined} onClick={() => setSelected(x.id)}>
+                  <span className="row-main">
+                    <span className="row-title">{x.asunto}</span>
+                    <span className="hint">
+                      {personName(x.remitente)}. {postedAt(x.fecha, now)}
+                    </span>
+                  </span>
+                </button>
+              </li>
             ))}
-          </div>
-        ) : (
-          <p className="hint">La app todavía no abrió este mensaje. Se ve completo en MIeL.</p>
-        )}
-        <div className="mail-foot">
-          <button type="button" className="btn btn-primary" onClick={() => open(m.enlace)}>
-            <Icon name="reply" />
-            Responder en MIeL
-          </button>
-          <p className="hint">La app solo muestra los mensajes: para responder, se abre MIeL.</p>
+          </ul>
+          <article className="mail-read" aria-labelledby="mensaje">
+            <h3 id="mensaje">{m.asunto}</h3>
+            <p className="hint">
+              De {personName(m.remitente)}
+              {m.rol ? `, ${m.rol}` : ''}. {postedAt(m.fecha, now)}.
+            </p>
+            {m.texto ? (
+              <div className="mail-text">
+                {m.texto.split(/\n\s*\n/).map((para, i) => (
+                  <p key={i}>{para}</p>
+                ))}
+              </div>
+            ) : (
+              <p className="hint">La app todavía no abrió este mensaje. Se ve completo en MIeL.</p>
+            )}
+            <div className="mail-foot">
+              <button type="button" className="btn btn-primary" onClick={() => setWriting({ tipo: 'respuesta', mensaje: m })}>
+                <Icon name="reply" />
+                Responder
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => open(m.enlace)}>
+                <Icon name="open_in_new" />
+                Ver en MIeL
+              </button>
+            </div>
+          </article>
         </div>
-      </article>
-    </div>
+      )}
+      {writing && <MessageDialog materia={materia} target={writing} onClose={() => setWriting(null)} />}
+    </>
   )
 }
 
