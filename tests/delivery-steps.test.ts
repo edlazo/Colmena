@@ -104,7 +104,8 @@ describe('antes de pedir el formulario', () => {
   it('con el freno activado pide "Reanudar"; si vuelve solo, dice que hay que esperar', () => {
     expect(brakeBlock(null)).toBeNull()
     expect(brakeBlock({ status: 'running' })).toBeNull()
-    expect(brakeBlock({ status: 'stopped', motivo: 'Lo detuviste con "Detener todo".', since: '', until: null })).toMatch(/tocá "Reanudar"/)
+    expect(brakeBlock({ status: 'stopped', motivo: 'Lo detuviste con "Detener todo".', since: '', until: null })).toMatch(/Para entregar, tocá "Reanudar"/)
+    expect(brakeBlock({ status: 'stopped', motivo: 'Lo detuviste.', since: '', until: null }, 'mandar el mensaje')).toMatch(/Para mandar el mensaje, tocá "Reanudar"/)
     expect(brakeBlock({ status: 'stopped', motivo: 'Se llegó a 300 peticiones en el día.', since: '', until: '2026-10-17T03:00:00.000Z' })).toMatch(/Cuando vuelva/)
     expect(brakeBlock({ status: 'cooling', motivo: 'Hubo 3 errores seguidos.', until: '' })).toMatch(/Cuando vuelva/)
   })
