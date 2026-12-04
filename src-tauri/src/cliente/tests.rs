@@ -333,6 +333,67 @@ async fn ante_un_error_de_miel_o_la_pagina_de_ingreso_la_entrega_falla_sin_volve
     }
 }
 
+#[tokio::test]
+async fn lo_que_se_lee_para_escribir_un_mensaje_sale_como_pedido_del_usuario() {
+    let respuestas = vec![(200, pagina!("mensaje")), (200, pagina!("redactar")), (200, pagina!("enviados")), (200, pagina!("enviado"))];
+    let (mut c, pedidos, freno) = en_una_vuelta(respuestas);
+
+    let respuesta = c.formulario_de_respuesta("1001", "70002").await.unwrap().unwrap();
+    assert_eq!((respuesta.responde_a.as_str(), respuesta.destinatario.id.as_str()), ("70002", "501"));
+    let docentes = c.docentes_para_redactar("1001").await.unwrap();
+    assert_eq!(docentes.iter().map(|d| d.nombre.as_str()).collect::<Vec<_>>(), ["Todos los tutores", "Docente, Ana", "AYUDANTE, BRUNO"]);
+    assert_eq!(c.enviados("1001").await.unwrap()[0].id, "70601");
+    assert_eq!(c.enviado("1001", "70601").await.unwrap().para, "Docente, Ana");
+
+    assert_eq!(
+        rutas(&pedidos),
+        [
+            "/mensajeria/verEntrada/comision/1001/pag/1/from/entrada/id/70002",
+            "/mensajeria/redactar/comision/1001",
+            "/mensajeria/salida/comision/1001",
+            "/mensajeria/verSalida/comision/1001/pag/1/from/salida/id/70601",
+        ]
+    );
+    assert_eq!(freno.lock().unwrap().lugar_en_la_vuelta(), crate::freno::POR_VUELTA);
+}
+
+fn mensaje() -> Subida {
+    let todos = crate::paginas::Destinatario { tipo: "tutores".into(), id: "0".into() };
+    crate::escritura::mensaje_nuevo(&todos, "Consulta", "Hola.", &mut crate::vuelta::azar())
+}
+
+#[tokio::test]
+async fn responder_y_redactar_salen_una_sola_vez_a_su_direccion_como_pedidos_del_usuario() {
+    let (mut c, pedidos, freno) = en_una_vuelta(vec![(200, pagina!("enviados")), (200, pagina!("enviados"))]);
+
+    c.responder("1001", mensaje()).await.unwrap();
+    c.redactar("1002", mensaje()).await.unwrap();
+
+    let pedidos = pedidos.lock().unwrap();
+    let salieron: Vec<_> = pedidos.iter().map(|p| (p.metodo, p.ruta.as_str(), p.subida.is_some())).collect();
+    assert_eq!(
+        salieron,
+        [
+            (Metodo::Post, "/mensajeria/event/enviarRespuesta/comision/1001", true),
+            (Metodo::Post, "/mensajeria/event/enviarMensaje/comision/1002", true),
+        ]
+    );
+    assert_eq!(freno.lock().unwrap().lugar_en_la_vuelta(), crate::freno::POR_VUELTA);
+}
+
+#[tokio::test]
+async fn ante_un_error_de_miel_o_la_pagina_de_ingreso_el_mensaje_falla_sin_volver_a_mandarlo() {
+    let casos = [
+        ((500, ""), "MIeL respondió 500 al mensaje"),
+        ((200, r#"<html><form id="formLogin"></form></html>"#), "MIeL respondió al mensaje con la página de ingreso"),
+    ];
+    for (respuesta, error) in casos {
+        let (mut c, pedidos, _) = en_una_vuelta(vec![respuesta]);
+        assert_eq!(c.redactar("1001", mensaje()).await, Err(ErrorDePedido::Inesperada(error.into())));
+        assert_eq!(pedidos.lock().unwrap().len(), 1);
+    }
+}
+
 const ARCHIVO: &str = "/contenido/event/descargarElemento/comision/1001/a/guia.pdf/id/77001";
 
 #[tokio::test]
