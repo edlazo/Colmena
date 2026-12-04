@@ -140,13 +140,15 @@ describe('createTauriApi', () => {
     const mensaje = { comisionId: '1001', destinatario: { tipo: 'tutores', id: '0' } as const, asunto: 'Consulta', texto: 'Hola.' }
 
     await api.mensajes.teachers('1001')
-    await api.mensajes.reply(respuesta)
-    await api.mensajes.compose(mensaje)
+    const token = '0f8e5c1a-3b2d-4c6e-9a7b-1d2e3f4a5b6c'
+
+    await api.mensajes.reply(respuesta, token)
+    await api.mensajes.compose(mensaje, token)
 
     expect(fake.calls).toEqual([
       { command: 'mensajes_teachers', args: { comisionId: '1001' } },
-      { command: 'mensajes_reply', args: { pedido: respuesta } },
-      { command: 'mensajes_compose', args: { pedido: mensaje } }
+      { command: 'mensajes_reply', args: { pedido: respuesta, token } },
+      { command: 'mensajes_compose', args: { pedido: mensaje, token } }
     ])
   })
 })

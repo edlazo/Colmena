@@ -497,22 +497,23 @@ async fn mensajes_teachers(comision_id: Value, modo: State<'_, Modo>) -> Result<
     propia.escritura.docentes(&comision_id).await
 }
 
-/// Responde un mensaje de la bandeja de entrada, a quien lo escribió.
+/// Responde un mensaje de la bandeja de entrada, a quien lo escribió, y lo busca en la bandeja de enviados. La misma
+/// confirmación (`token`) sale una sola vez.
 #[tauri::command]
-async fn mensajes_reply(pedido: Value, modo: State<'_, Modo>) -> Result<(), String> {
-    let pedido = escritura::datos::respuesta_valida(&pedido)?;
+async fn mensajes_reply(pedido: Value, token: Value, modo: State<'_, Modo>) -> Result<escritura::ResultadoDeMensaje, String> {
+    let (pedido, token) = (escritura::datos::respuesta_valida(&pedido)?, escritura::datos::token_valido(&token)?);
     let propia = modo.propia()?;
     let _prioridad = propia.servicio.con_prioridad();
-    propia.escritura.responder(pedido).await
+    propia.escritura.responder(pedido, token).await
 }
 
-/// Manda un mensaje nuevo a un docente o a todos los docentes de una comisión.
+/// Manda un mensaje nuevo a un docente o a todos los docentes de una comisión, como `mensajes_reply`.
 #[tauri::command]
-async fn mensajes_compose(pedido: Value, modo: State<'_, Modo>) -> Result<(), String> {
-    let pedido = escritura::datos::mensaje_valido(&pedido)?;
+async fn mensajes_compose(pedido: Value, token: Value, modo: State<'_, Modo>) -> Result<escritura::ResultadoDeMensaje, String> {
+    let (pedido, token) = (escritura::datos::mensaje_valido(&pedido)?, escritura::datos::token_valido(&token)?);
     let propia = modo.propia()?;
     let _prioridad = propia.servicio.con_prioridad();
-    propia.escritura.redactar(pedido).await
+    propia.escritura.redactar(pedido, token).await
 }
 
 #[tauri::command]
@@ -566,7 +567,8 @@ async fn updates_install(app: AppHandle, modo: State<'_, Modo>, actualizaciones:
 /// Windows.
 fn armar_las_actualizaciones(app: &AppHandle) -> Actualizaciones {
     let mirar = app.clone();
-    let entregando = move || matches!(mirar.state::<Modo>().inner(), Modo::Propia(propia) if propia.entregas.en_curso());
+    // Ni durante una entrega ni mientras sale un mensaje.
+    let entregando = move || matches!(mirar.state::<Modo>().inner(), Modo::Propia(propia) if propia.entregas.en_curso() || propia.escritura.en_curso());
     let version = app.package_info().version.to_string();
     let actualizaciones = Arc::new(ActualizacionesDeLaApp::new(ActualizadorDeTauri::de_la_app(app), version, Arc::new(chrono::Local::now), entregando));
     let avisar = app.clone();

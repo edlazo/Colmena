@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::{AlrededorDeLaEscritura, Escritura, PaginasDeEscritura};
+use super::{AlrededorDeLaEscritura, Escritura, PaginasDeEscritura, SinConfirmar};
 use crate::base::Base;
 use crate::cliente::ErrorDeLectura;
-use crate::paginas::{Docente, Respuesta};
+use crate::paginas::{Docente, MensajeEnviado, MensajeEnviadoCompleto, Respuesta};
 use crate::servicio_de_sesion::{EstadoDeSesion, ServicioDeSesion};
 use crate::sesion::SesionMiel;
 use crate::sesion_frenada::ErrorDePedido;
@@ -34,6 +34,14 @@ impl PaginasDeEscritura for PaginasEnLaApp {
         self.0.con_el_cliente(async move |c| c.redactar(comision_id, subida).await).await
     }
 
+    async fn enviados(&self, comision_id: &str) -> Result<Vec<MensajeEnviado>, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.enviados(comision_id).await).await
+    }
+
+    async fn enviado(&self, comision_id: &str, id: &str) -> Result<MensajeEnviadoCompleto, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.enviado(comision_id, id).await).await
+    }
+
     async fn retomar_la_sesion(&self) -> bool {
         matches!(self.0.retomar().await, EstadoDeSesion::Adentro { .. })
     }
@@ -48,6 +56,30 @@ impl AlrededorDeLaEscritura for BaseDeLaApp {
 
     fn mensaje_guardado(&self, comision_id: &str, mensaje_id: &str) -> Result<bool, String> {
         mensaje_guardado(self.0.lock().unwrap().conexion(), comision_id, mensaje_id).map_err(|err| err.to_string())
+    }
+
+    fn sin_confirmar(&self, comision_id: &str) -> Result<Option<SinConfirmar>, String> {
+        let guardado = self.0.lock().unwrap().ajuste(&clave_sin_confirmar(comision_id)).map_err(|err| err.to_string())?;
+        // Uno que no se entiende no sirve para buscar: se sigue como si no estuviera.
+        Ok(guardado.and_then(|json| serde_json::from_str(&json).ok()))
+    }
+
+    fn anotar_sin_confirmar(&self, comision_id: &str, pendiente: Option<&SinConfirmar>) -> Result<(), String> {
+        let json = pendiente.map(|p| serde_json::to_string(p).map_err(|err| err.to_string())).transpose()?;
+        let clave = clave_sin_confirmar(comision_id);
+        self.0.lock().unwrap().escribir(|tx| anotar(tx, &clave, json.as_deref())).map(|_| ()).map_err(|err| err.to_string())
+    }
+}
+
+/// En los ajustes de la base, que se borran con los datos de la cuenta.
+fn clave_sin_confirmar(comision_id: &str) -> String {
+    format!("mensaje_sin_confirmar:{comision_id}")
+}
+
+fn anotar(base: &Connection, clave: &str, json: Option<&str>) -> rusqlite::Result<usize> {
+    match json {
+        Some(json) => base.execute("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?1, ?2)", [clave, json]),
+        None => base.execute("DELETE FROM ajustes WHERE clave = ?1", [clave]),
     }
 }
 
@@ -85,6 +117,19 @@ mod tests {
     fn solo_se_sigue_una_comision_marcada_como_seguida() {
         let base = base();
         assert_eq!((seguida(&base, "1001"), seguida(&base, "1002"), seguida(&base, "1003")), (Ok(true), Ok(false), Ok(false)));
+    }
+
+    #[test]
+    fn lo_sin_confirmar_se_anota_por_comision_en_los_ajustes_y_se_olvida() {
+        let base = base();
+        let leer = |comision: &str| base.query_row("SELECT valor FROM ajustes WHERE clave = ?1", [clave_sin_confirmar(comision)], |f| f.get::<_, String>(0)).optional().unwrap();
+
+        anotar(&base, &clave_sin_confirmar("1001"), Some("{}")).unwrap();
+        anotar(&base, &clave_sin_confirmar("1001"), Some("{\"otro\":1}")).unwrap();
+        assert_eq!((leer("1001").as_deref(), leer("1002")), (Some("{\"otro\":1}"), None));
+
+        anotar(&base, &clave_sin_confirmar("1001"), None).unwrap();
+        assert_eq!(leer("1001"), None);
     }
 
     #[test]
