@@ -119,6 +119,11 @@ export function createTauriApi(bridge: TauriBridge): AppApi {
       setSimulation: (on) => call(IpcChannel.entregasSetSimulation, { on }),
       onWindowAway: (listener) => subscribe(IpcChannel.entregasWindowAway, () => listener())
     },
+    mensajes: {
+      teachers: (comisionId) => call(IpcChannel.mensajesTeachers, { comisionId }),
+      reply: (pedido) => call(IpcChannel.mensajesReply, { pedido }),
+      compose: (pedido) => call(IpcChannel.mensajesCompose, { pedido })
+    },
     theme: {
       set: (theme) => call(IpcChannel.themeSet, { theme })
     },

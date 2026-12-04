@@ -3,6 +3,7 @@ import type { BrakeState } from './brake'
 import type { CalendarState } from './calendar'
 import type { EnvioDeEntrega, FormularioDeEntrega, PedidoDeEntrega, ResultadoDeEntrega } from './entregas'
 import type { MateriaDetalle, MateriaResumen } from './materias'
+import type { Docente, PedidoDeMensaje, PedidoDeRespuesta } from './mensajes'
 import type {
   AperturaDeMaterial,
   BusquedaDeMaterial,
@@ -123,6 +124,15 @@ export interface AppApi {
     /** Avisa que la ventana se escondió junto al reloj o se minimizó: la cuenta para deshacer se cancela. */
     onWindowAway(listener: () => void): () => void
   }
+  /** Escribirles a los docentes de una materia que se sigue. Solo en Colmena (Rust). */
+  mensajes: {
+    /** Lee de MIeL, en el momento, a qué docentes se les puede escribir desde Redactar. */
+    teachers(comisionId: string): Promise<Docente[]>
+    /** El proceso principal vuelve a abrir el mensaje en MIeL y le responde a quien lo escribió, si es docente. */
+    reply(pedido: PedidoDeRespuesta): Promise<void>
+    /** El proceso principal revisa en Redactar que el destinatario sea docente y manda el mensaje. */
+    compose(pedido: PedidoDeMensaje): Promise<void>
+  }
   /** El modo de la interfaz. Se guarda en esta PC y se aplica al abrir la app. */
   theme: {
     set(theme: Theme): Promise<Theme>
@@ -209,6 +219,9 @@ export const IpcChannel = {
   entregasCountdown: 'entregas:countdown',
   entregasGetSimulation: 'entregas:getSimulation',
   entregasSetSimulation: 'entregas:setSimulation',
+  mensajesTeachers: 'mensajes:teachers',
+  mensajesReply: 'mensajes:reply',
+  mensajesCompose: 'mensajes:compose',
   themeSet: 'theme:set',
   updatesGetState: 'updates:getState',
   updatesCheck: 'updates:check',
