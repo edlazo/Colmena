@@ -1,5 +1,6 @@
 //! Lo que se le pide a MIeL, como `src/core/miel/client.ts`: entrar, consultar si la sesión sigue viva,
-//! abrir las páginas que lee la vuelta y mandar una entrega. Cada pedido pasa por el freno de emergencia.
+//! abrir las páginas que lee la vuelta, mandar una entrega y escribir mensajes. Cada pedido pasa por el freno de
+//! emergencia.
 
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -7,8 +8,8 @@ use tokio_util::sync::CancellationToken;
 use crate::chrome::Ajax;
 use crate::freno::{Clase, RUTA_DE_INGRESO};
 use crate::paginas::{
-    self, BandejaDeEntrada, CarpetaMaterial, Comision, ErrorDePagina, Evento, MensajeCompleto, PaginaDeEntrega, PasoHistorial,
-    Practica, PublicacionForo, TemaForo,
+    self, BandejaDeEntrada, CarpetaMaterial, Comision, Docente, ErrorDePagina, Evento, MensajeCompleto, MensajeEnviado,
+    MensajeEnviadoCompleto, PaginaDeEntrega, PasoHistorial, Practica, PublicacionForo, Respuesta as RespuestaAMensaje, TemaForo,
 };
 use crate::sesion::{Metodo, Pedido, Respuesta};
 use crate::sesion_frenada::{Canal, ErrorDePedido, SesionFrenada};
@@ -301,6 +302,58 @@ impl<C: Canal> ClienteMiel<C> {
 
     async fn pedir(&mut self, pedido: &Pedido) -> Result<Respuesta, ErrorDePedido> {
         self.sesion.pedir(pedido, Clase::Vuelta, None).await
+    }
+}
+
+/// Escribir mensajes: lo que se lee para armarlos y comprobarlos, y el envío.
+#[allow(dead_code)] // Lo usan el contrato y la comprobación de los mensajes, que van en sus propios PR.
+impl<C: Canal> ClienteMiel<C> {
+    /// Lo que hace falta para responder un mensaje, que está en la página del mensaje abierto.
+    /// `None` si el mensaje no se puede responder.
+    pub async fn formulario_de_respuesta(&mut self, comision_id: &str, mensaje_id: &str) -> Lectura<Option<RespuestaAMensaje>> {
+        let html = self.abrir_a_mano(format!("/mensajeria/verEntrada/comision/{comision_id}/pag/1/from/entrada/id/{mensaje_id}")).await?;
+        Ok(paginas::formulario_de_respuesta(&html)?)
+    }
+
+    /// Los docentes a los que se les puede escribir en una comisión, de la página Redactar.
+    pub async fn docentes_para_redactar(&mut self, comision_id: &str) -> Lectura<Vec<Docente>> {
+        let html = self.abrir_a_mano(format!("/mensajeria/redactar/comision/{comision_id}")).await?;
+        Ok(paginas::formulario_de_redactar(&html)?)
+    }
+
+    /// La primera página de la bandeja de enviados, para comprobar que un mensaje salió.
+    pub async fn enviados(&mut self, comision_id: &str) -> Lectura<Vec<MensajeEnviado>> {
+        let html = self.abrir_a_mano(format!("/mensajeria/salida/comision/{comision_id}")).await?;
+        Ok(paginas::enviados(&html)?)
+    }
+
+    /// Un mensaje enviado abierto, para comparar su texto con el que se mandó.
+    pub async fn enviado(&mut self, comision_id: &str, id: &str) -> Lectura<MensajeEnviadoCompleto> {
+        let html = self.abrir_a_mano(format!("/mensajeria/verSalida/comision/{comision_id}/pag/1/from/salida/id/{id}")).await?;
+        Ok(paginas::enviado(&html)?)
+    }
+
+    /// Manda una respuesta, armada con `escritura::respuesta`. Una sola vez, como una entrega: si falla, no
+    /// se sabe si salió, y solo la bandeja de enviados lo dice.
+    pub async fn responder(&mut self, comision_id: &str, subida: Subida) -> Result<(), ErrorDePedido> {
+        self.mandar_mensaje(format!("/mensajeria/event/enviarRespuesta/comision/{comision_id}"), subida).await
+    }
+
+    /// Manda un mensaje nuevo, armado con `escritura::mensaje_nuevo`. Una sola vez, como `responder`.
+    pub async fn redactar(&mut self, comision_id: &str, subida: Subida) -> Result<(), ErrorDePedido> {
+        self.mandar_mensaje(format!("/mensajeria/event/enviarMensaje/comision/{comision_id}"), subida).await
+    }
+
+    async fn mandar_mensaje(&mut self, ruta: String, subida: Subida) -> Result<(), ErrorDePedido> {
+        let pedido = Pedido { metodo: Metodo::Post, ruta, formulario: None, ajax: None, bajada: false, subida: Some(subida) };
+        let respuesta = self.sesion.pedir(&pedido, Clase::Manual, None).await?;
+        if !(200..300).contains(&respuesta.estado) {
+            return Err(ErrorDePedido::Inesperada(format!("MIeL respondió {} al mensaje", respuesta.estado)));
+        }
+        if paginas::es_pagina_de_ingreso(&respuesta.cuerpo) {
+            return Err(ErrorDePedido::Inesperada("MIeL respondió al mensaje con la página de ingreso".into()));
+        }
+        Ok(())
     }
 }
 
