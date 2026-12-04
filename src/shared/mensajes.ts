@@ -32,3 +32,17 @@ export interface PedidoDeMensaje {
   asunto: string
   texto: string
 }
+
+/** Cómo figura en la bandeja de enviados de MIeL un mensaje que salió. */
+export interface MensajeEnMiel {
+  id: string
+  /** Fecha y hora de MIeL, como `aaaa-mm-ddThh:mm:ss`. */
+  fecha: string
+}
+
+/**
+ * - `enviado`: salió y figura en la bandeja de enviados, con su texto.
+ * - `sinConfirmar`: salió hacia MIeL pero no se sabe si llegó. Al volver a intentarlo en esa materia, primero se lo
+ *   busca en enviados: si está y es el mismo texto, no sale de nuevo.
+ */
+export type ResultadoDeMensaje = { estado: 'enviado'; enMiel: MensajeEnMiel } | { estado: 'sinConfirmar'; detalle: string }

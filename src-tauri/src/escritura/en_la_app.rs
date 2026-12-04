@@ -7,7 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use super::{AlrededorDeLaEscritura, Escritura, PaginasDeEscritura};
 use crate::base::Base;
 use crate::cliente::ErrorDeLectura;
-use crate::paginas::{Docente, Respuesta};
+use crate::paginas::{Docente, MensajeEnviado, MensajeEnviadoCompleto, Respuesta};
 use crate::servicio_de_sesion::{EstadoDeSesion, ServicioDeSesion};
 use crate::sesion::SesionMiel;
 use crate::sesion_frenada::ErrorDePedido;
@@ -32,6 +32,14 @@ impl PaginasDeEscritura for PaginasEnLaApp {
 
     async fn redactar(&self, comision_id: &str, subida: Subida) -> Result<(), ErrorDePedido> {
         self.0.con_el_cliente(async move |c| c.redactar(comision_id, subida).await).await
+    }
+
+    async fn enviados(&self, comision_id: &str) -> Result<Vec<MensajeEnviado>, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.enviados(comision_id).await).await
+    }
+
+    async fn enviado(&self, comision_id: &str, id: &str) -> Result<MensajeEnviadoCompleto, ErrorDeLectura> {
+        self.0.con_el_cliente(async |c| c.enviado(comision_id, id).await).await
     }
 
     async fn retomar_la_sesion(&self) -> bool {

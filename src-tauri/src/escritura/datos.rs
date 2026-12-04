@@ -28,6 +28,14 @@ pub fn mensaje_valido(valor: &Value) -> Result<PedidoDeMensaje, String> {
     })
 }
 
+/// El número de cada confirmación de la ventana, un UUID: la misma confirmación sale una sola vez.
+pub fn token_valido(valor: &Value) -> Result<String, String> {
+    match valor.as_str() {
+        Some(token) if token.len() == 36 && token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || b == b'-') => Ok(token.into()),
+        _ => Err("Confirmación inválida".into()),
+    }
+}
+
 /// Un docente (`tutor`) o todos los docentes (`tutores`, siempre con 0). Nunca alumnos ni grupos.
 fn destinatario_valido(valor: &Value) -> Result<Destinatario, String> {
     let invalido = || "Destinatario inválido".to_string();
@@ -115,6 +123,14 @@ mod tests {
         for (cambio, error) in casos {
             let campo = cambio.0;
             assert_eq!(mensaje_valido(&con(cambio)), Err(error.to_string()), "{campo}");
+        }
+    }
+
+    #[test]
+    fn la_confirmacion_es_un_uuid() {
+        assert_eq!(token_valido(&json!("0f8e5c1a-3b2d-4c6e-9a7b-1d2e3f4a5b6c")), Ok("0f8e5c1a-3b2d-4c6e-9a7b-1d2e3f4a5b6c".into()));
+        for invalido in [json!("0F8E5C1A-3B2D-4C6E-9A7B-1D2E3F4A5B6C"), json!("1"), json!(null), json!("0f8e5c1a-3b2d-4c6e-9a7b-1d2e3f4a5b6/")] {
+            assert_eq!(token_valido(&invalido), Err("Confirmación inválida".into()), "{invalido}");
         }
     }
 

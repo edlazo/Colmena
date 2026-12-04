@@ -9,6 +9,7 @@
 //   POST /__pruebas/entregas-mudas   prende o apaga: la próxima entrega se guarda pero MIeL no responde
 //   POST /__pruebas/entregas-tardias prende o apaga: la próxima entrega figura en MIeL recién a los 2 minutos
 //   POST /__pruebas/material-roto    prende o apaga: los archivos del material responden 404
+//   POST /__pruebas/mensajes-mudos   prende o apaga: el próximo mensaje se guarda pero MIeL no responde
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -56,6 +57,8 @@ let lateDeliveries = false
 const LATE_MS = 2 * 60_000
 /** Mensajes mandados desde la app (respuestas y nuevos), del más viejo al más nuevo. */
 const sentMessages = []
+/** Con `/__pruebas/mensajes-mudos`, un mensaje se guarda pero nunca se responde: la app tiene que buscarlo en enviados. */
+let muteMessages = false
 /** Los docentes de Redactar y de la respuesta de prueba, por `tipo[]` y número (sin el número de comisión delante). */
 const TEACHERS = { 'tutores[]': { 0: 'Todos los tutores' }, 'tutor[]': { 501: 'Docente, Ana', 502: 'AYUDANTE, BRUNO' } }
 /** Con `/__pruebas/material-roto`, los archivos del material no se pueden bajar. */
@@ -372,9 +375,16 @@ async function handle(req, res) {
       return res.end(message)
     }
     console.log(`  mensaje ${message.id} para ${message.para} en ${comision}`)
+    // El mensaje quedó guardado, pero la respuesta no llega nunca.
+    if (muteMessages) return
     res.statusCode = 302
     res.setHeader('Location', `/mensajeria/salida/comision/${comision}`)
     return res.end()
+  }
+
+  if (req.method === 'POST' && pathname === '/__pruebas/mensajes-mudos') {
+    muteMessages = !muteMessages
+    return res.end(muteMessages ? 'los mensajes no responden' : 'los mensajes responden')
   }
 
   if (req.method === 'POST' && pathname === '/__pruebas/mensaje-nuevo') {

@@ -3,7 +3,7 @@ import type { BrakeState } from './brake'
 import type { CalendarState } from './calendar'
 import type { EnvioDeEntrega, FormularioDeEntrega, PedidoDeEntrega, ResultadoDeEntrega } from './entregas'
 import type { MateriaDetalle, MateriaResumen } from './materias'
-import type { Docente, PedidoDeMensaje, PedidoDeRespuesta } from './mensajes'
+import type { Docente, PedidoDeMensaje, PedidoDeRespuesta, ResultadoDeMensaje } from './mensajes'
 import type {
   AperturaDeMaterial,
   BusquedaDeMaterial,
@@ -128,10 +128,14 @@ export interface AppApi {
   mensajes: {
     /** Lee de MIeL, en el momento, a qué docentes se les puede escribir desde Redactar. */
     teachers(comisionId: string): Promise<Docente[]>
-    /** El proceso principal vuelve a abrir el mensaje en MIeL y le responde a quien lo escribió, si es docente. */
-    reply(pedido: PedidoDeRespuesta): Promise<void>
-    /** El proceso principal revisa en Redactar que el destinatario sea docente y manda el mensaje. */
-    compose(pedido: PedidoDeMensaje): Promise<void>
+    /**
+     * El proceso principal vuelve a abrir el mensaje en MIeL, le responde a quien lo escribió si es docente y lo busca
+     * en la bandeja de enviados. La misma confirmación (`token`, un UUID) sale una sola vez, y mientras sale un
+     * mensaje no sale otro. Si se rechaza, no salió nada.
+     */
+    reply(pedido: PedidoDeRespuesta, token: string): Promise<ResultadoDeMensaje>
+    /** El proceso principal revisa en Redactar que el destinatario sea docente y manda el mensaje, como `reply`. */
+    compose(pedido: PedidoDeMensaje, token: string): Promise<ResultadoDeMensaje>
   }
   /** El modo de la interfaz. Se guarda en esta PC y se aplica al abrir la app. */
   theme: {
