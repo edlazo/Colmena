@@ -321,14 +321,12 @@ impl<C: Canal> ClienteMiel<C> {
     }
 
     /// La primera página de la bandeja de enviados, para comprobar que un mensaje salió.
-    #[allow(dead_code)] // La usa la comprobación de los mensajes, que va en su propio PR.
     pub async fn enviados(&mut self, comision_id: &str) -> Lectura<Vec<MensajeEnviado>> {
         let html = self.abrir_a_mano(format!("/mensajeria/salida/comision/{comision_id}")).await?;
         Ok(paginas::enviados(&html)?)
     }
 
     /// Un mensaje enviado abierto, para comparar su texto con el que se mandó.
-    #[allow(dead_code)] // La usa la comprobación de los mensajes, que va en su propio PR.
     pub async fn enviado(&mut self, comision_id: &str, id: &str) -> Lectura<MensajeEnviadoCompleto> {
         let html = self.abrir_a_mano(format!("/mensajeria/verSalida/comision/{comision_id}/pag/1/from/salida/id/{id}")).await?;
         Ok(paginas::enviado(&html)?)

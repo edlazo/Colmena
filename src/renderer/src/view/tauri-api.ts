@@ -121,8 +121,8 @@ export function createTauriApi(bridge: TauriBridge): AppApi {
     },
     mensajes: {
       teachers: (comisionId) => call(IpcChannel.mensajesTeachers, { comisionId }),
-      reply: (pedido) => call(IpcChannel.mensajesReply, { pedido }),
-      compose: (pedido) => call(IpcChannel.mensajesCompose, { pedido })
+      reply: (pedido, token) => call(IpcChannel.mensajesReply, { pedido, token }),
+      compose: (pedido, token) => call(IpcChannel.mensajesCompose, { pedido, token })
     },
     theme: {
       set: (theme) => call(IpcChannel.themeSet, { theme })
