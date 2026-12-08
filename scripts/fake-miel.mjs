@@ -26,6 +26,9 @@ const PAGES = [
   [/^\/principal\/interno\/$/, 'interno'],
   [/^\/mensajeria\/entrada\/comision\/(\d+)$/, 'mensajes'],
   [/^\/mensajeria\/verEntrada\/comision\/(\d+)\/pag\/1\/from\/entrada\/id\/(\d+)$/, 'mensaje'],
+  [/^\/mensajeria\/redactar\/comision\/(\d+)$/, 'redactar'],
+  [/^\/mensajeria\/salida\/comision\/(\d+)$/, 'enviados'],
+  [/^\/mensajeria\/verSalida\/comision\/(\d+)\/pag\/1\/from\/salida\/id\/(\d+)$/, 'enviado'],
   [/^\/forov2\/temas\/comision\/(\d+)$/, 'foro'],
   [/^\/forov2\/mensajes\/comision\/(\d+)\/tema\/(\d+)$/, 'tema'],
   [/^\/portafolio\/practicas\/comision\/(\d+)$/, 'practicas'],
@@ -51,6 +54,10 @@ let muteDeliveries = false
 /** Con `/__pruebas/entregas-tardias`, una entrega figura recién a los 2 minutos: la comprobación no la encuentra. */
 let lateDeliveries = false
 const LATE_MS = 2 * 60_000
+/** Mensajes mandados desde la app (respuestas y nuevos), del más viejo al más nuevo. */
+const sentMessages = []
+/** Los docentes de Redactar y de la respuesta de prueba, por `tipo[]` y número (sin el número de comisión delante). */
+const TEACHERS = { 'tutores[]': { 0: 'Todos los tutores' }, 'tutor[]': { 501: 'Docente, Ana', 502: 'AYUDANTE, BRUNO' } }
 /** Con `/__pruebas/material-roto`, los archivos del material no se pueden bajar. */
 let brokenMaterial = false
 
@@ -215,6 +222,64 @@ async function readMultipart(req) {
 
 const GROUPS = { 7003: 'Grupo 03' }
 
+const pad = (n) => String(n).padStart(2, '0')
+const timestamp = (now) =>
+  `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+
+/**
+ * Un mensaje que manda la app: solo a docentes de la lista y con texto. Devuelve el mensaje guardado, o el
+ * motivo por el que MIeL lo rechazaría.
+ */
+function receiveMessage(comision, fields, reply) {
+  const recipients = Object.keys(fields).filter((name) => name.endsWith('[]'))
+  if (recipients.length !== 1) return 'Un solo destinatario'
+  const id = fields[recipients[0]].replace(comision === '1001' ? '' : new RegExp(`^${comision}`), '')
+  const para = TEACHERS[recipients[0]]?.[id]
+  if (!para) return 'El destinatario no es docente de la comisión'
+  const html = Buffer.from(fields.texto ?? '', 'base64').toString('utf8')
+  if (!html.trim()) return 'Falta el texto'
+  if (reply && !/^\d+$/.test(fields.respondeA ?? '')) return 'Falta el mensaje que se responde'
+  if (!reply && !(fields.asunto ?? '').trim()) return 'Falta el asunto'
+  const message = {
+    id: String(70700 + sentMessages.length),
+    comision,
+    fecha: timestamp(new Date()),
+    para,
+    asunto: reply ? 'RE: Entrega del TP 1' : fields.asunto.trim(),
+    html
+  }
+  sentMessages.push(message)
+  return message
+}
+
+/** Los mensajes mandados desde la app arriba de la bandeja de enviados, igual que en MIeL. */
+function withSent(html, comision) {
+  const rows = sentMessages
+    .filter((m) => m.comision === comision)
+    .reverse()
+    .map((m) => `<tr>
+                <td>${m.fecha.slice(0, 10)}</td>
+                <td>${escapeHtml(m.para)}</td>
+                <td class="w3-right-align"></td>
+                <td><a class="verMensaje" href="https://miel.unlam.edu.ar/mensajeria/verSalida/comision/${comision}/pag/1/from/salida/id/${m.id}">${escapeHtml(m.asunto)}</a></td>
+                <td class="w3-right-align"></td>
+                <td class="w3-hide-small"></td>
+            </tr>`)
+  return html.replace('<tbody>', `<tbody>\n${rows.join('\n')}`)
+}
+
+/** Un mensaje mandado desde la app, abierto: la página de prueba con sus datos. */
+async function sentPage(message) {
+  const html = await readFile(new URL('../fixtures/miel/enviado.html', import.meta.url), 'utf8')
+  return html
+    .replace('<h1 class="w3-left">Consulta sobre el TP 1</h1>', `<h1 class="w3-left">${escapeHtml(message.asunto)}</h1>`)
+    .replace('Para: Docente, Ana', `Para: ${escapeHtml(message.para)}`)
+    .replace('20/10/2026 21:05:40', message.fecha)
+    .replace(/(<div class="w3-section contrastify">)[\s\S]*?(<\/div>)/, (_match, open, close) => `${open}${message.html}${close}`)
+    .replace('/enviado/70601', `/enviado/${message.id}`)
+    .replaceAll('/comision/1001', `/comision/${message.comision}`)
+}
+
 /** Sesiones con login hecho, por valor de la cookie PHPSESSID. */
 const logged = new Set()
 
@@ -277,12 +342,11 @@ async function handle(req, res) {
     }
     const key = `${comision}/${fields.codPractica}`
     const now = new Date()
-    const pad = (n) => String(n).padStart(2, '0')
     deliveries.set(key, [
       ...(deliveries.get(key) ?? []),
       {
         id: String(96001 + [...deliveries.values()].flat().length),
-        fecha: `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+        fecha: timestamp(now),
         archivo: file.name,
         grupo: fields.grupal === 'on' ? (GROUPS[fields.grupo] ?? `Grupo ${fields.grupo}`) : null,
         mensaje: fields.observaciones ?? '',
@@ -294,6 +358,22 @@ async function handle(req, res) {
     if (muteDeliveries) return
     res.statusCode = 302
     res.setHeader('Location', `/portafolio/entregas/comision/${comision}/id/${fields.codPractica}`)
+    return res.end()
+  }
+
+  // Responder y Redactar: como en MIeL, el formulario se manda con el navegador y vuelve a la bandeja de enviados.
+  const escrito = /^\/mensajeria\/event\/(enviarRespuesta|enviarMensaje)\/comision\/(\d+)$/.exec(pathname)
+  if (req.method === 'POST' && escrito && logged.has(sid)) {
+    const comision = escrito[2]
+    const { fields } = await readMultipart(req)
+    const message = receiveMessage(comision, fields, escrito[1] === 'enviarRespuesta')
+    if (typeof message === 'string') {
+      res.statusCode = 400
+      return res.end(message)
+    }
+    console.log(`  mensaje ${message.id} para ${message.para} en ${comision}`)
+    res.statusCode = 302
+    res.setHeader('Location', `/mensajeria/salida/comision/${comision}`)
     return res.end()
   }
 
@@ -350,7 +430,10 @@ async function handle(req, res) {
   for (const [pattern, name] of PAGES) {
     const match = pattern.exec(pathname)
     if (req.method === 'GET' && match && logged.has(sid)) {
+      const sent = name === 'enviado' && sentMessages.find((m) => m.comision === match[1] && m.id === match[2])
+      if (sent) return res.end(await sentPage(sent))
       const html = await internalPage(name, match[1], match[2])
+      if (name === 'enviados') return res.end(withSent(html, match[1]))
       return res.end(name === 'practicas' ? withDeliveredList(html, match[1]) : html)
     }
   }

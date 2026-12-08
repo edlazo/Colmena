@@ -21,6 +21,8 @@ mod cuenta;
 mod entorno;
 mod entregas;
 mod escritorio;
+#[allow(dead_code)] // Lo usan el contrato y la comprobación de los mensajes, que van en sus propios PR.
+mod escritura;
 mod espejo;
 mod freno;
 mod guardado;
