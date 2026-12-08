@@ -60,6 +60,11 @@ const ESPERA_AL_SALIR: Duration = Duration::from_secs(10);
 /// Lo más que espera "Salir" a que termine de subir una entrega que sigue avanzando (`UPLOAD_QUIT_MAX_MS`).
 const ESPERA_A_LA_ENTREGA_AL_SALIR: Duration = Duration::from_secs(5 * 60);
 
+/// Lo más que espera "Salir" a que termine el mensaje que está saliendo y se lo busque en la bandeja de enviados.
+/// Cada pedido a MIeL tiene su propio límite; esto es para no quedar colgado si se suman. Si se pasa, el mensaje ya
+/// quedó anotado como sin confirmar.
+const ESPERA_AL_MENSAJE_AL_SALIR: Duration = Duration::from_secs(3 * 60);
+
 /// Lo más que espera "Salir" a que termine de desconectarse Google Calendar de la cuenta que cerró sesión. Cada pedido
 /// a Google tiene su propio límite; esto es para no quedar colgado si se suman varios.
 const ESPERA_A_GOOGLE_AL_SALIR: Duration = Duration::from_secs(60);
@@ -337,7 +342,7 @@ impl Propia {
         }
     }
 
-    /// Antes de salir, como `before-quit`: espera la entrega que esté subiendo, frena la sincronización y espera
+    /// Antes de salir, como `before-quit`: espera la entrega que esté subiendo y el mensaje que esté saliendo, frena la sincronización y espera
     /// la vuelta en curso, guarda los pedidos que el registro juntó en memoria y, si la ventana estaba a la vista,
     /// anota el cierre. Con la ventana escondida queda el momento en que se escondió: lo de después no se vio.
     pub async fn al_salir(&self, ventana_a_la_vista: bool) {
@@ -345,6 +350,10 @@ impl Propia {
         // MIeL no responde tiene su propio límite, y si avanza muy despacio, este tope.
         if tokio::time::timeout(ESPERA_A_LA_ENTREGA_AL_SALIR, self.entregas.al_cerrar()).await.is_err() {
             eprintln!("La entrega en camino tardó demasiado: se sale igual.");
+        }
+        // Un mensaje que sale también: cortado, no se sabría si llegó.
+        if tokio::time::timeout(ESPERA_AL_MENSAJE_AL_SALIR, self.escritura.al_cerrar()).await.is_err() {
+            eprintln!("El mensaje en camino tardó demasiado: se sale igual.");
         }
         if !self.desconexiones.esperar(ESPERA_A_GOOGLE_AL_SALIR).await {
             eprintln!("Desconectar Google Calendar tardó demasiado: se sale igual.");

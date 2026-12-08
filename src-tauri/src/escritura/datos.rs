@@ -14,6 +14,7 @@ pub fn respuesta_valida(valor: &Value) -> Result<PedidoDeRespuesta, String> {
         comision_id: id_valido(campo("comisionId"))?,
         mensaje_id: id_valido(campo("mensajeId"))?,
         texto: texto_valido(campo("texto"))?,
+        mandar_igual: mandar_igual_valido(campo("mandarIgual"))?,
     })
 }
 
@@ -25,7 +26,25 @@ pub fn mensaje_valido(valor: &Value) -> Result<PedidoDeMensaje, String> {
         destinatario: destinatario_valido(campo("destinatario"))?,
         asunto: asunto_valido(campo("asunto"))?,
         texto: texto_valido(campo("texto"))?,
+        mandar_igual: mandar_igual_valido(campo("mandarIgual"))?,
     })
+}
+
+/// Si falta, no: solo la ventana lo pide, cuando la persona eligió mandarlo igual.
+fn mandar_igual_valido(valor: &Value) -> Result<bool, String> {
+    match valor {
+        Value::Null => Ok(false),
+        Value::Bool(si) => Ok(*si),
+        _ => Err("Pedido inválido".into()),
+    }
+}
+
+/// El número de cada confirmación de la ventana, un UUID: la misma confirmación sale una sola vez.
+pub fn token_valido(valor: &Value) -> Result<String, String> {
+    match valor.as_str() {
+        Some(token) if token.len() == 36 && token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || b == b'-') => Ok(token.into()),
+        _ => Err("Confirmación inválida".into()),
+    }
 }
 
 /// Un docente (`tutor`) o todos los docentes (`tutores`, siempre con 0). Nunca alumnos ni grupos.
@@ -76,7 +95,7 @@ mod tests {
 
     #[test]
     fn la_respuesta_trae_la_comision_el_mensaje_y_el_texto() {
-        let esperada = PedidoDeRespuesta { comision_id: "1001".into(), mensaje_id: "70002".into(), texto: "Gracias.".into() };
+        let esperada = PedidoDeRespuesta { comision_id: "1001".into(), mensaje_id: "70002".into(), texto: "Gracias.".into(), mandar_igual: false };
         assert_eq!(respuesta_valida(&json!({ "comisionId": "1001", "mensajeId": "70002", "texto": "Gracias." })), Ok(esperada));
 
         assert_eq!(respuesta_valida(&json!(["1001"])), Err("Pedido inválido".into()));
@@ -91,6 +110,7 @@ mod tests {
             destinatario: Destinatario { tipo: "tutor".into(), id: "501".into() },
             asunto: "Consulta".into(),
             texto: "Hola.".into(),
+            mandar_igual: false,
         };
         assert_eq!(mensaje_valido(&mensaje()), Ok(esperado));
         let a_todos = con(("destinatario", json!({ "tipo": "tutores", "id": "0" })));
@@ -115,6 +135,22 @@ mod tests {
         for (cambio, error) in casos {
             let campo = cambio.0;
             assert_eq!(mensaje_valido(&con(cambio)), Err(error.to_string()), "{campo}");
+        }
+    }
+
+    #[test]
+    fn mandarlo_igual_es_aparte_y_si_falta_es_que_no() {
+        assert!(!mensaje_valido(&mensaje()).unwrap().mandar_igual);
+        assert!(mensaje_valido(&con(("mandarIgual", json!(true)))).unwrap().mandar_igual);
+        assert!(respuesta_valida(&json!({ "comisionId": "1001", "mensajeId": "7", "texto": "a", "mandarIgual": true })).unwrap().mandar_igual);
+        assert_eq!(mensaje_valido(&con(("mandarIgual", json!("true")))), Err("Pedido inválido".into()));
+    }
+
+    #[test]
+    fn la_confirmacion_es_un_uuid() {
+        assert_eq!(token_valido(&json!("0f8e5c1a-3b2d-4c6e-9a7b-1d2e3f4a5b6c")), Ok("0f8e5c1a-3b2d-4c6e-9a7b-1d2e3f4a5b6c".into()));
+        for invalido in [json!("0F8E5C1A-3B2D-4C6E-9A7B-1D2E3F4A5B6C"), json!("1"), json!(null), json!("0f8e5c1a-3b2d-4c6e-9a7b-1d2e3f4a5b6/")] {
+            assert_eq!(token_valido(&invalido), Err("Confirmación inválida".into()), "{invalido}");
         }
     }
 
