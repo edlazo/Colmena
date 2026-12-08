@@ -7,6 +7,8 @@ import type { AppSection, Toast } from '../shared/notifications'
 import type { SyncState } from '../shared/sync'
 import type { UpdateState } from '../shared/updates'
 
+const SOLO_EN_RUST = 'Escribir mensajes solo está en Colmena (Rust)'
+
 const api: AppApi = {
   auth: {
     getState: () => ipcRenderer.invoke(IpcChannel.authGetState),
@@ -107,6 +109,12 @@ const api: AppApi = {
       ipcRenderer.on(IpcChannel.entregasWindowAway, handler)
       return () => ipcRenderer.removeListener(IpcChannel.entregasWindowAway, handler)
     }
+  },
+  // Escribir mensajes llegó después de la última versión de Electron: solo está en Colmena (Rust).
+  mensajes: {
+    teachers: () => Promise.reject(new Error(SOLO_EN_RUST)),
+    reply: () => Promise.reject(new Error(SOLO_EN_RUST)),
+    compose: () => Promise.reject(new Error(SOLO_EN_RUST))
   },
   theme: {
     set: (theme) => ipcRenderer.invoke(IpcChannel.themeSet, theme)

@@ -306,7 +306,6 @@ impl<C: Canal> ClienteMiel<C> {
 }
 
 /// Escribir mensajes: lo que se lee para armarlos y comprobarlos, y el envío.
-#[allow(dead_code)] // Lo usan el contrato y la comprobación de los mensajes, que van en sus propios PR.
 impl<C: Canal> ClienteMiel<C> {
     /// Lo que hace falta para responder un mensaje, que está en la página del mensaje abierto.
     /// `None` si el mensaje no se puede responder.
@@ -322,12 +321,14 @@ impl<C: Canal> ClienteMiel<C> {
     }
 
     /// La primera página de la bandeja de enviados, para comprobar que un mensaje salió.
+    #[allow(dead_code)] // La usa la comprobación de los mensajes, que va en su propio PR.
     pub async fn enviados(&mut self, comision_id: &str) -> Lectura<Vec<MensajeEnviado>> {
         let html = self.abrir_a_mano(format!("/mensajeria/salida/comision/{comision_id}")).await?;
         Ok(paginas::enviados(&html)?)
     }
 
     /// Un mensaje enviado abierto, para comparar su texto con el que se mandó.
+    #[allow(dead_code)] // La usa la comprobación de los mensajes, que va en su propio PR.
     pub async fn enviado(&mut self, comision_id: &str, id: &str) -> Lectura<MensajeEnviadoCompleto> {
         let html = self.abrir_a_mano(format!("/mensajeria/verSalida/comision/{comision_id}/pag/1/from/salida/id/{id}")).await?;
         Ok(paginas::enviado(&html)?)
