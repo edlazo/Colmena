@@ -85,12 +85,12 @@ export const secondsLeft = (startedAt: number, now: number) => Math.max(0, Math.
 
 /**
  * Por qué no se puede pedir nada a MIeL ahora, o `null` si se puede. Esperar no siempre alcanza:
- * con el freno activado hay que tocar "Reanudar".
+ * con el freno activado hay que tocar "Reanudar". `para`: lo que se quiere hacer, como "entregar".
  */
-export function brakeBlock(state: BrakeState | null): string | null {
+export function brakeBlock(state: BrakeState | null, para = 'entregar'): string | null {
   if (!state || state.status === 'running') return null
   if (state.status === 'stopped' && state.until === null) {
-    return `El freno de emergencia está activado: ${state.motivo} Para entregar, tocá "Reanudar".`
+    return `El freno de emergencia está activado: ${state.motivo} Para ${para}, tocá "Reanudar".`
   }
   return `Colmena no está pidiendo nada a MIeL por ahora: ${state.motivo} Cuando vuelva, vas a poder seguir.`
 }
